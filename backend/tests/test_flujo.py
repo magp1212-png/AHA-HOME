@@ -2038,3 +2038,11 @@ def test_el_cerebro_aprende_los_tiempos_de_servicio(client):
     central = next(x for x in e["viajes"] if x["zona"] == "Central" and x["tramo"] == "Hora pico")
     assert central["n"] == 5 and central["usa"] == "aprendida" and e["llegadas"]["detectadas"] == 5
     assert e["profesionales"][0]["servicios"] == 5
+
+
+def test_portada_dice_compra_en_tu_tienda():
+    from app.routers.interfaz import SUBTITULO_ANTERIOR, limpiar
+    nuevo = "Desde la compra en tu tienda hasta tu casa, con tu compra instalada y sin cajas que botar."
+    assert limpiar({})["portada"]["subtitulo"] == nuevo
+    assert limpiar({"portada": {"subtitulo": SUBTITULO_ANTERIOR}})["portada"]["subtitulo"] == nuevo  # diseño ya publicado
+    assert limpiar({"portada": {"subtitulo": "Otro texto propio"}})["portada"]["subtitulo"] == "Otro texto propio"

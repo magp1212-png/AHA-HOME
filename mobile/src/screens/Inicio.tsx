@@ -35,7 +35,7 @@ export default function Inicio() {
         </Pressable>
         <Text style={{ color: C.marino, fontSize: 24, fontWeight: "900", textAlign: "center", marginTop: 8 }}>{ui?.portada.titulo || "Hacemos todo por ti"}</Text>
         <Text style={{ color: C.gris, fontSize: 15, textAlign: "center", lineHeight: 21 }}>
-          {ui?.portada.subtitulo || "Desde la caja de Damasco hasta tu casa, con tu compra instalada y sin cajas que botar."}
+          {ui?.portada.subtitulo || "Desde la compra en tu tienda hasta tu casa, con tu compra instalada y sin cajas que botar."}
         </Text>
         <View style={{ gap: 8, marginTop: 6 }}>
           {pasos.map((p) => (
