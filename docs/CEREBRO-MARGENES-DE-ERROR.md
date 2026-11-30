@@ -107,7 +107,7 @@ Cero errores no existe: el tráfico, la lluvia o un teléfono sin señal no los 
 
 **Dónde se ve en el panel (menú Operación):**
 - **Cerebro AHA**: solo el CEO, con su clave de acceso propia. La primera vez se crea ahí mismo, y se cierra sola tras 15 minutos sin uso. Tras 5 intentos fallidos se bloquea 15 minutos. Ahí están el botón **ON / OFF**, el modo de trabajo, los aciertos y los pesos.
-- **Asignaciones por aprobar**: el centro de control aprueba o corrige lo que propone el cerebro, diciendo por qué. No ve ni cambia el cerebro.
+- **Departamento de ventas → Asignaciones por aprobar** (menú que se pliega, con contador): ventas y el centro de control aprueban o corrigen lo que propone el cerebro, diciendo por qué. A ventas le llega un aviso por cada servicio o asignación por aprobar. No ven ni cambian el cerebro.
 
 **Botón ON / OFF.** Si el cerebro interfiere, el CEO lo apaga. Mientras está apagado, la app sigue repartiendo sola con las reglas clásicas: guardia de la zona, quien tenga menos trabajo y quien esté más cerca, sin puntuación ni IA. Las órdenes que esperaban aprobación se asignan en el acto y no cuentan como errores del cerebro. La revisión de la orden, el pin y el plazo para aceptar siguen funcionando, porque son reglas fijas y no IA. Al apagarlo o encenderlo se avisa al centro de control, y queda anotado en la auditoría.
 

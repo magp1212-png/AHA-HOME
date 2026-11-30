@@ -42,12 +42,11 @@
     { g: "Técnicos instaladores", i: "🔧", hijos: [["tecnicos", "Técnicos y ayudantes"], ["verificaciones_tecnicos", "Verificaciones", "verifTec"]] },
     { sec: "OPERACIÓN" },
     { k: "ordenes", t: "Órdenes", i: "🛒" },
-    { k: "asignaciones", t: "Asignaciones por aprobar", i: "🧭" },
     { k: "cerebro", t: "Cerebro AHA", i: "🧠", ceo: true },
     { g: "Centro de soporte", i: "◎", hijos: [["mensajeria", "Mensajería"], ["reportes", "Reportes", "rep"], ["resenas", "Reseñas"]] },
     { k: "anuncios", t: "Banners y aliados", i: "▤" },
     { sec: "VENTAS Y FINANZAS" },
-    { k: "ventas", t: "Departamento de ventas", i: "📈" },
+    { g: "Departamento de ventas", i: "📈", hijos: [["ventas", "Panel de ventas"], ["asignaciones", "Asignaciones por aprobar", "asig"]] },
     { g: "Finanzas", i: "💼", hijos: [["finanzas", "Finanzas y contabilidad"], ["transacciones", "Transacciones"], ["liquidaciones", "Liquidaciones"]] },
     { sec: "NEGOCIO" },
     { k: "tasa", t: "Tasa BCV", i: "💱" },
@@ -63,7 +62,7 @@
     { k: "historial", t: "Historial de actividad", i: "📒", ceo: true },
   ];
   const TITULOS = { inicio: ["Tableros", "Panel principal"], tecnicos: ["Técnicos instaladores", "Técnicos y ayudantes"], empresas: ["Registros", "Empresas aliadas"], clientes: ["Registros", "Clientes"],
-    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], asignaciones: ["Operación", "Asignaciones por aprobar"], cerebro: ["Operación", "Cerebro AHA"], transacciones: ["Finanzas", "Transacciones"],
+    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], asignaciones: ["Ventas", "Asignaciones por aprobar"], cerebro: ["Operación", "Cerebro AHA"], transacciones: ["Finanzas", "Transacciones"],
     mensajeria: ["Centro de soporte", "Mensajería"], liquidaciones: ["Finanzas", "Liquidaciones"], verificaciones: ["Técnicos", "Verificaciones"], verificaciones_tecnicos: ["Técnicos instaladores", "Verificaciones"], transportistas: ["Conductores", "Conductores y ayudantes"],
     verificaciones_transportistas: ["Conductores", "Verificaciones"], reportes: ["Centro de soporte", "Reportes"],
     resenas: ["Centro de soporte", "Reseñas"], auditoria: ["Administración", "Auditoría del equipo"], usuarios: ["Administración", "Usuarios y permisos"], correos: ["Administración", "Correos corporativos"], historial: ["Administración", "Historial de actividad"], sistemas: ["Administración", "Departamento de sistemas"],
@@ -71,7 +70,7 @@
 
   // Permiso que necesita cada pantalla (el CEO lo asigna a cada usuario)
   const PERM_RUTA = { inicio: "ver_tablero", clientes: "ver_clientes", empresas: "ver_empresas", tecnicos: "ver_tecnicos", verificaciones: "ver_tecnicos", transportistas: "ver_tecnicos", verificaciones_tecnicos: "ver_tecnicos", verificaciones_transportistas: "ver_tecnicos",
-    ordenes: "ver_ordenes", asignaciones: "ver_ordenes", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
+    ordenes: "ver_ordenes", asignaciones: "ver_ventas", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
     anuncios: "banners", finanzas: "ver_finanzas", diseno: "diseno", ventas: "ver_ventas", tasa: "ver_tablero", precios: "ver_tablero", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
   const puede = (k) => S.yo?.es_ceo || !PERM_RUTA[k] || (S.yo?.permisos || []).includes(PERM_RUTA[k]);
   const puedeHacer = (p) => S.yo?.es_ceo || (S.yo?.permisos || []).includes(p);
@@ -1627,6 +1626,7 @@
       const primera = Object.keys(PERM_RUTA).find((k) => puede(k)); S.ruta = S.yo.rol === "sistemas" ? "sistemas" : primera || "sinpermisos"; location.hash = S.ruta;
     }
     if (puedeHacer("ver_tablero")) try { const r = await datos(30); S.cuentas = { verif: r.verificaciones_pendientes, verifTec: r.verif_tecnicos, verifTra: r.verif_transportistas, rep: r.reportes_abiertos }; S.notif = r.verificaciones_pendientes + r.reportes_abiertos; } catch { /* sin datos */ }
+    if (puede("asignaciones")) try { const a = await api("/supervisor/asignaciones/cuenta"); S.cuentas = { ...(S.cuentas || {}), asig: a.pendientes }; S.notif = (S.notif || 0) + a.pendientes; } catch { /* sin datos */ }
     const [g, t] = TITULOS[S.ruta] || ["", S.ruta];
     if (!soloContenido || !$(".main")) {
       app.innerHTML = `<div class="top"><button class="hamb" id="hamb">☰</button><div class="marca"><svg><use href="#logo"/></svg>AHA HOME</div>

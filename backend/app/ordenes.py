@@ -109,6 +109,12 @@ def poner_cuadrilla(db: Session, orden: Orden, tec: Tecnico | None, ayudantes: l
     orden.ayudantes = list(ayudantes if ayudantes is not None else (ayudantes_disponibles(tec) if tec else []))
 
 
+def avisar_ventas(db: Session, orden: Orden, titulo: str, texto: str) -> None:
+    """Departamento de ventas: le llega cada servicio o asignación por aprobar."""
+    for u in db.scalars(select(User).where(User.activo.is_(True), User.rol == "ventas")):
+        notificar(db, u.id, titulo, texto, orden.id)
+
+
 def avisar_cuadrilla(db: Session, orden: Orden) -> None:
     texto = f"{descripcion(orden)} · {orden.fecha} {orden.franja} · {orden.direccion}"
     notificar(db, orden.tecnico.user_id, f"Nueva orden {orden.codigo}", texto, orden.id)
@@ -137,7 +143,7 @@ def asignar(db: Session, orden: Orden, actor: User | None, nota: str = "Asignaci
     if not tec:
         poner_cuadrilla(db, orden, None)
         orden.sugerido_id, orden.oferta_vence = None, None
-        if automatico:
+        if modo:
             cerebro.anotar(db, orden, modo, None)
         return None
     if modo == "sugerir":
@@ -146,11 +152,14 @@ def asignar(db: Session, orden: Orden, actor: User | None, nota: str = "Asignaci
         db.add(Evento(orden_id=orden.id, estado=orden.estado, nota=f"El cerebro sugiere a {tec.user.nombre}: falta que el centro de control lo apruebe",
                       actor_id=actor.id if actor else None))
         cerebro.anotar(db, orden, modo, tec)
-        avisar_seguimiento(db, orden, f"Aprobar asignación de {orden.codigo}",
-                           f"El cerebro sugiere a {tec.user.nombre} ({tec.tienda.nombre}). Apruébalo o elige a otro.")
+        titulo, texto = f"Aprobar asignación de {orden.codigo}", f"El cerebro sugiere a {tec.user.nombre} ({tec.tienda.nombre}). Apruébalo o elige a otro."
+        avisar_seguimiento(db, orden, titulo, texto)
+        avisar_ventas(db, orden, titulo, texto)
         return None
     dar_orden(db, orden, tec, actor, nota if modo != "revision" else nota + " (por revisar)")
-    if automatico:
+    if modo == "revision":
+        avisar_ventas(db, orden, f"Revisar asignación de {orden.codigo}", f"El cerebro asignó a {tec.user.nombre}. Revisa si está bien o elige a otro.")
+    if modo:  # con el cerebro apagado no se anota: no es una decisión suya
         cerebro.anotar(db, orden, modo, tec)
     return tec
 

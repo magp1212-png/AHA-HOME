@@ -18,6 +18,7 @@ from .auth import limpiar_tel, perfil
 
 router = APIRouter(prefix="/supervisor", tags=["supervisor"])
 control = require("tecnico_supervisor", "supervisor")
+asigna = require("tecnico_supervisor", "supervisor", "ventas")  # el departamento de ventas también aprueba asignaciones
 
 # Quién puede crear qué usuario
 PUEDE_CREAR = {
@@ -120,7 +121,7 @@ class Reasignar(BaseModel):
 
 
 @router.post("/ordenes/{orden_id}/reasignar")
-def reasignar(orden_id: int, body: Reasignar, user: User = Depends(control), db: Session = Depends(get_db)):
+def reasignar(orden_id: int, body: Reasignar, user: User = Depends(asigna), db: Session = Depends(get_db)):
     o = orden_controlada(db, user, orden_id)
     svc.exigir_estado(o, "solicitud_enviada", "tecnico_asignado", "cita_confirmada")
     anteriores = ([o.tecnico] if o.tecnico else []) + list(o.ayudantes)
@@ -499,7 +500,7 @@ def activar_respaldo(tec_id: int, body: Activo, user: User = Depends(control), d
 
 # ---------- Cerebro de asignación: aprobar sugerencias, medir aciertos, modo y pesos ----------
 @router.post("/ordenes/{orden_id}/aprobar")
-def aprobar(orden_id: int, user: User = Depends(control), db: Session = Depends(get_db)):
+def aprobar(orden_id: int, user: User = Depends(asigna), db: Session = Depends(get_db)):
     """Modo «Sugerir»: la persona aprueba al profesional que propuso el cerebro."""
     o = orden_controlada(db, user, orden_id)
     svc.exigir_estado(o, "solicitud_enviada")
@@ -509,7 +510,7 @@ def aprobar(orden_id: int, user: User = Depends(control), db: Session = Depends(
 
 
 @router.post("/ordenes/{orden_id}/visto-bueno")
-def visto_bueno(orden_id: int, user: User = Depends(control), db: Session = Depends(get_db)):
+def visto_bueno(orden_id: int, user: User = Depends(asigna), db: Session = Depends(get_db)):
     """Modo «Automático con revisión»: la persona revisó la asignación y está bien."""
     o = orden_controlada(db, user, orden_id)
     d = cerebro.ultima_decision(db, o.id)
@@ -536,8 +537,14 @@ def _pendientes(db: Session, user: User) -> list[dict]:
     return filas
 
 
+@router.get("/asignaciones/cuenta")
+def cuenta_asignaciones(user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Para el contador del menú: cuántas asignaciones esperan aprobación o revisión."""
+    return {"pendientes": len(_pendientes(db, user))}
+
+
 @router.get("/asignaciones")
-def asignaciones(user: User = Depends(control), db: Session = Depends(get_db)):
+def asignaciones(user: User = Depends(asigna), db: Session = Depends(get_db)):
     """Centro de control: lo que el cerebro sugirió (o asignó en modo revisión) y espera una persona."""
     return {"activo": cerebro.activo(db), "modo": cerebro.modo(db), "modo_texto": cerebro.MODOS[cerebro.modo(db)], "pendientes": _pendientes(db, user)}
 

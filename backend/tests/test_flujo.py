@@ -1845,4 +1845,18 @@ def test_cerebro_apagado_reparte_con_reglas_clasicas(client):
     o2 = nueva(client, agente)
     assert o2["estado"] == "tecnico_asignado" and o2["cerebro"]["sugerido"] is None
     assert client.get("/supervisor/asignaciones", headers=login(client, "supervisor@ahahome.test")).json()["activo"] is False
+    from app.models import User
+    from app.security import hash_password
+    with SessionLocal() as db:
+        db.add(User(nombre="Ventas", email="ventas@ahahome.test", telefono="04140009999", rol="ventas", password_hash=hash_password("aha12345")))
+        db.commit()
+    ventas = login(client, "ventas@ahahome.test")
+    assert client.get("/supervisor/asignaciones", headers=ventas).status_code == 200
+    # Con el cerebro encendido y en «Sugerir», a ventas le llega el aviso y el contador del menú sube
+    client.put("/supervisor/cerebro/encendido", json={"activo": True}, headers=ceo)
+    o3 = nueva(client, agente)
+    assert f"Aprobar asignación de {o3['codigo']}" in titulos(client, ventas)
+    pend = client.get("/supervisor/asignaciones", headers=ventas).json()["pendientes"]
+    assert [p["codigo"] for p in pend] == [o3["codigo"]]
+    assert client.get("/supervisor/asignaciones/cuenta", headers=ventas).json()["pendientes"] == 1
     assert client.put("/supervisor/cerebro/encendido", json={"activo": True}, headers=ceo).json()["activo"] is True
