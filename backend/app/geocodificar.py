@@ -17,7 +17,8 @@ import urllib.request
 from .municipios import MUNICIPIOS
 
 log = logging.getLogger("ahahome.geocodificar")
-CARACAS = (10.40, -67.10, 10.56, -66.70)  # sur, oeste, norte, este: un pin fuera de aquí no se acepta
+DISTRITO = ("Libertador", "Chacao", "Baruta", "Sucre", "El Hatillo")  # Distrito Metropolitano
+CARACAS = (10.15, -67.45, 10.66, -66.30)  # Gran Caracas (sur, oeste, norte, este): un pin fuera de aquí no se acepta
 
 # Sectores conocidos que no son parroquias, con su punto aproximado
 SECTORES = {
@@ -75,10 +76,18 @@ def _osm(direccion: str) -> tuple[float, float] | None:
 def por_nombre(texto: str) -> tuple[float, float, str] | None:
     """Busca en la dirección el nombre de un sector o de una parroquia de Caracas (el más largo gana)."""
     t = _sin_acentos(texto)
+    # Primero las ciudades de los alrededores (Guatire, Guarenas, Los Teques, La Guaira…): muchas urbanizaciones se llaman
+    # igual que sectores de Caracas («Las Mercedes, Guatire»), así que si la dirección nombra la ciudad, la ciudad manda.
+    afuera = [(_sin_acentos(n.split(" (")[0]), la, ln) for m, ps in MUNICIPIOS.items() if m not in DISTRITO for n, (_, la, ln) in ps.items()]
+    hallados = [c for c in afuera if c[0] in t]
+    if hallados:
+        nombre, lat, lng = max(hallados, key=lambda c: len(c[0]))
+        return lat, lng, nombre
     candidatos = [(k, v[0], v[1]) for k, v in SECTORES.items()]
-    for ps in MUNICIPIOS.values():
-        for nombre, (_, lat, lng) in ps.items():
-            candidatos.append((_sin_acentos(nombre.split(" (")[0]), lat, lng))
+    for m, ps in MUNICIPIOS.items():
+        if m in DISTRITO:
+            for nombre, (_, lat, lng) in ps.items():
+                candidatos.append((_sin_acentos(nombre.split(" (")[0]), lat, lng))
     hallados = [c for c in candidatos if c[0] in t]
     if not hallados:
         return None

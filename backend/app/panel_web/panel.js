@@ -844,7 +844,9 @@
     const TX = { traslado: "Traslado", instalacion: "Instalación", traslado_instalacion: "Traslado e instalación" };
     const act = r.actual, fal = r.faltan_para_pico;
     const OPC = [["", "Toda Caracas"], ["z:Oeste", "Zona Oeste"], ["z:Central", "Zona Centro"], ["z:Este", "Zona Este"],
-      ["m:Libertador", "Libertador"], ["m:Chacao", "Chacao"], ["m:Baruta", "Baruta"], ["m:Sucre", "Sucre"], ["m:El Hatillo", "El Hatillo"]];
+      ["m:Libertador", "Libertador"], ["m:Chacao", "Chacao"], ["m:Baruta", "Baruta"], ["m:Sucre", "Sucre"], ["m:El Hatillo", "El Hatillo"],
+      ["m:La Guaira (Vargas)", "La Guaira (Vargas)"], ["m:Plaza (Guarenas)", "Plaza (Guarenas)"], ["m:Zamora (Guatire)", "Zamora (Guatire)"],
+      ["m:Los Salias", "Los Salias"], ["m:Carrizal", "Carrizal"], ["m:Guaicaipuro (Los Teques)", "Guaicaipuro (Los Teques)"]];
     $(raiz).innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>¿Cuánta gente necesito? · ${esc(r.seleccion)} · clientes de ${esc(r.tienda)}</b>
         <div class="total" style="margin-top:4px">El Genio lo calcula con su base de datos. Elige una zona o un municipio, o escribe las órdenes por día que esperas.</div>
         <form id="dotf" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:10px">

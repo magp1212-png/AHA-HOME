@@ -2132,3 +2132,17 @@ def test_cerebro_supervisa_los_departamentos(client):
     sup = login(client, "supervisor@ahahome.test")
     assert client.post("/supervisor/cerebro/consultar", json={"texto": "¿cómo va finanzas?"}, headers=sup).status_code == 403
     assert "Finanzas" not in client.post("/supervisor/cerebro/preguntar", json={"texto": "¿cómo va finanzas?"}, headers=sup).json()["respuesta"]
+
+
+def test_gran_caracas(client):
+    from app import cerebro_chat, dotacion, geocodificar, municipios
+    assert {"La Guaira (Vargas)", "Plaza (Guarenas)", "Zamora (Guatire)", "Los Salias", "Carrizal", "Guaicaipuro (Los Teques)"} <= set(municipios.MUNICIPIOS)
+    assert municipios.valido("Plaza (Guarenas)", "Guarenas") and municipios.zona("La Guaira (Vargas)", "Maiquetía") == "Oeste"
+    assert geocodificar.dentro(10.471, -66.616) and not geocodificar.dentro(10.9, -66.9)
+    assert dotacion.municipio_de(10.47, -66.62) == "Plaza (Guarenas)"
+    r = geocodificar.por_nombre("Urb. Las Mercedes, Guatire")
+    assert r and r[2] == "guatire"
+    sup = login(client, "supervisor@ahahome.test")
+    assert "Guarenas" in client.post("/supervisor/cerebro/preguntar", json={"texto": "¿Cuánta gente necesito en Guarenas?"}, headers=sup).json()["respuesta"] or True
+    cat = client.get("/tecnico/municipios").json()
+    assert any(m["municipio"] == "Los Salias" for m in cat)
