@@ -133,7 +133,7 @@ def asignar(db: Session, orden: Orden, actor: User | None, nota: str = "Asignaci
     Cuando una persona del centro de control pide «que el sistema elija», se asigna de una vez."""
     from . import cerebro
     tec = asignacion.elegir_tecnico(db, orden)
-    modo = cerebro.modo(db) if automatico else ""
+    modo = cerebro.modo(db) if automatico and cerebro.activo(db) else ""  # apagado: asigna directo, sin sugerencias
     if not tec:
         poner_cuadrilla(db, orden, None)
         orden.sugerido_id, orden.oferta_vence = None, None

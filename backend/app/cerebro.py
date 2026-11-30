@@ -56,6 +56,15 @@ def poner_modo(db: Session, nuevo: str) -> None:
     _guardar(db, "cerebro_modo", nuevo)
 
 
+def activo(db: Session) -> bool:
+    """Botón de apagado: con el cerebro apagado la app reparte con las reglas clásicas, sin puntuación ni IA."""
+    return (_leer(db, "cerebro_activo") or "1") == "1"
+
+
+def poner_activo(db: Session, si: bool) -> None:
+    _guardar(db, "cerebro_activo", "1" if si else "0")
+
+
 def pesos(db: Session) -> dict:
     try:
         p = json.loads(_leer(db, "cerebro_pesos") or "{}")

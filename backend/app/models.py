@@ -917,7 +917,7 @@ class DecisionCerebro(Base):
     modo: Mapped[str] = mapped_column(String(12))                    # sugerir | revision | automatico
     sugerido_id: Mapped[int | None] = mapped_column(Integer)         # a quién eligió el cerebro
     final_id: Mapped[int | None] = mapped_column(Integer)            # con quién quedó la orden
-    resultado: Mapped[str] = mapped_column(String(14), default="pendiente")  # pendiente | acierto | corregida | sin_candidato
+    resultado: Mapped[str] = mapped_column(String(14), default="pendiente")  # pendiente | acierto | corregida | sin_candidato | anulada
     motivo: Mapped[str] = mapped_column(String(300), default="")
     user_id: Mapped[int | None] = mapped_column(Integer)             # quién aprobó o corrigió
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)

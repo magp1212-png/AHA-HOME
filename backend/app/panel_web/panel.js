@@ -9,7 +9,7 @@
   document.documentElement.dataset.tema = localStorage.getItem("ahahome.panel.tema") || "claro";  // como en el catálogo de pantallas: claro de entrada
 
   async function api(ruta, opts = {}) {
-    const r = await fetch(ruta, { method: opts.method || (opts.body ? "POST" : "GET"), headers: { "Content-Type": "application/json", ...(S.token ? { Authorization: "Bearer " + S.token } : {}), ...(S.sesion ? { "X-Sesion": S.sesion } : {}) },
+    const r = await fetch(ruta, { method: opts.method || (opts.body ? "POST" : "GET"), headers: { "Content-Type": "application/json", ...(S.token ? { Authorization: "Bearer " + S.token } : {}), ...(S.sesion ? { "X-Sesion": S.sesion } : {}), ...(opts.headers || {}) },
       body: opts.body ? JSON.stringify(opts.body) : undefined });
     if (r.status === 401) { salir(); throw new Error("Inicia sesión de nuevo"); }
     const j = await r.json().catch(() => ({}));
@@ -42,7 +42,8 @@
     { g: "Técnicos instaladores", i: "🔧", hijos: [["tecnicos", "Técnicos y ayudantes"], ["verificaciones_tecnicos", "Verificaciones", "verifTec"]] },
     { sec: "OPERACIÓN" },
     { k: "ordenes", t: "Órdenes", i: "🛒" },
-    { k: "cerebro", t: "Cerebro de asignación", i: "🧠" },
+    { k: "asignaciones", t: "Asignaciones por aprobar", i: "🧭" },
+    { k: "cerebro", t: "Cerebro AHA", i: "🧠", ceo: true },
     { g: "Centro de soporte", i: "◎", hijos: [["mensajeria", "Mensajería"], ["reportes", "Reportes", "rep"], ["resenas", "Reseñas"]] },
     { k: "anuncios", t: "Banners y aliados", i: "▤" },
     { sec: "VENTAS Y FINANZAS" },
@@ -62,7 +63,7 @@
     { k: "historial", t: "Historial de actividad", i: "📒", ceo: true },
   ];
   const TITULOS = { inicio: ["Tableros", "Panel principal"], tecnicos: ["Técnicos instaladores", "Técnicos y ayudantes"], empresas: ["Registros", "Empresas aliadas"], clientes: ["Registros", "Clientes"],
-    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], cerebro: ["Operación", "Cerebro de asignación"], transacciones: ["Finanzas", "Transacciones"],
+    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], asignaciones: ["Operación", "Asignaciones por aprobar"], cerebro: ["Operación", "Cerebro AHA"], transacciones: ["Finanzas", "Transacciones"],
     mensajeria: ["Centro de soporte", "Mensajería"], liquidaciones: ["Finanzas", "Liquidaciones"], verificaciones: ["Técnicos", "Verificaciones"], verificaciones_tecnicos: ["Técnicos instaladores", "Verificaciones"], transportistas: ["Conductores", "Conductores y ayudantes"],
     verificaciones_transportistas: ["Conductores", "Verificaciones"], reportes: ["Centro de soporte", "Reportes"],
     resenas: ["Centro de soporte", "Reseñas"], auditoria: ["Administración", "Auditoría del equipo"], usuarios: ["Administración", "Usuarios y permisos"], correos: ["Administración", "Correos corporativos"], historial: ["Administración", "Historial de actividad"], sistemas: ["Administración", "Departamento de sistemas"],
@@ -70,7 +71,7 @@
 
   // Permiso que necesita cada pantalla (el CEO lo asigna a cada usuario)
   const PERM_RUTA = { inicio: "ver_tablero", clientes: "ver_clientes", empresas: "ver_empresas", tecnicos: "ver_tecnicos", verificaciones: "ver_tecnicos", transportistas: "ver_tecnicos", verificaciones_tecnicos: "ver_tecnicos", verificaciones_transportistas: "ver_tecnicos",
-    ordenes: "ver_ordenes", cerebro: "ver_ordenes", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
+    ordenes: "ver_ordenes", asignaciones: "ver_ordenes", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
     anuncios: "banners", finanzas: "ver_finanzas", diseno: "diseno", ventas: "ver_ventas", tasa: "ver_tablero", precios: "ver_tablero", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
   const puede = (k) => S.yo?.es_ceo || !PERM_RUTA[k] || (S.yo?.permisos || []).includes(PERM_RUTA[k]);
   const puedeHacer = (p) => S.yo?.es_ceo || (S.yo?.permisos || []).includes(p);
@@ -623,56 +624,93 @@
   // ---------- Negocio: tasa, tarifas y QR ----------
   const esSA = () => S.yo?.rol === "superadmin";
   const editaPrecios = () => esSA() && puedeHacer("precios"), editaTasa = () => esSA() && puedeHacer("tasa");
-  // ---------- Cerebro de asignación: sugerencias por aprobar, aciertos, modo y pesos ----------
-  async function pagCerebro(main) {
-    const c = await api("/supervisor/cerebro");
-    const e = c.estadisticas, chip = (n, t) => `<span class="est ${n}">${esc(t)}</span>`;
+  // ---------- Asignaciones por aprobar (centro de control) ----------
+  async function pagAsignaciones(main) {
+    const c = await api("/supervisor/asignaciones");
     const caja = "width:100%;height:36px;border-radius:8px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 10px";
     const ficha = (f) => (f ? `${esc(f.nombre)} <span class="total">· ${esc(f.tipo_perfil || "")} · ${esc(f.tienda)}</span>` : "—");
-    const pend = c.pendientes.map((x) => `<tr><td class="nombre">${esc(x.codigo)}<div class="total">${esc(x.fecha)} ${esc(x.franja)} · ${esc(x.zona)}</div></td>
-      <td>${esc(x.servicio)}<div class="total">${esc(x.direccion)}</div>${x.revision.map((a) => `<div style="font-size:12.5px;display:flex;gap:6px;align-items:baseline"><span style="width:8px;height:8px;border-radius:50%;flex:none;background:${a.nivel === "falta" ? "#D64545" : "#E0A100"}"></span>${esc(a.texto)}</div>`).join("")}</td>
-      <td>${ficha(x.modo === "sugerir" ? x.sugerido : x.asignado)}${x.requiere_dos ? `<div>${chip("info", "Van 2 personas")}</div>` : ""}</td>
+    const punto = (n) => `<span style="width:8px;height:8px;border-radius:50%;flex:none;background:${n === "falta" ? "#D64545" : "#E0A100"}"></span>`;
+    const filas = c.pendientes.map((x) => `<tr><td class="nombre">${esc(x.codigo)}<div class="total">${esc(x.fecha)} ${esc(x.franja)} · ${esc(x.zona)}</div></td>
+      <td>${esc(x.servicio)}<div class="total">${esc(x.direccion)}</div>${x.revision.map((a) => `<div style="font-size:12.5px;display:flex;gap:6px;align-items:baseline">${punto(a.nivel)}${esc(a.texto)}</div>`).join("")}</td>
+      <td>${ficha(x.modo === "sugerir" ? x.sugerido : x.asignado)}${x.requiere_dos ? `<div><span class="est info">Van 2 personas</span></div>` : ""}</td>
       <td style="white-space:nowrap">${x.modo === "sugerir" ? `<button class="btn pri" data-ap="${x.orden_id}">Aprobar</button>` : `<button class="btn pri" data-vb="${x.orden_id}">Está bien</button>`}
         <button class="btn sec" data-co="${x.orden_id}">Elegir a otro</button></td></tr>`).join("");
-    const pct = e.porcentaje == null ? "—" : e.porcentaje + " %";
-    main.innerHTML += `<p class="total" style="margin-top:-6px">El cerebro reparte las órdenes. Aquí se aprueban sus sugerencias, se mide cuánto acierta y, solo el CEO, se cambia su modo y sus pesos.</p>
-      <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px">
-        <div class="card"><div class="tit">Modo</div><div class="grande" style="font-size:20px">${esc(c.modos[c.modo])}</div></div>
-        <div class="card"><div class="tit">Aciertos · ${e.dias} días</div><div class="grande">${pct}</div><div class="total">meta ${e.meta} % · ${e.revisadas} revisadas</div></div>
-        <div class="card"><div class="tit">Corregidas</div><div class="grande">${e.corregidas}</div><div class="total">${e.pendientes} por revisar</div></div>
-        <div class="card"><div class="tit">Sin profesional</div><div class="grande">${e.sin_candidato}</div><div class="total">órdenes sin candidato</div></div></div>
-      <div class="card" style="margin-bottom:14px;min-height:0"><b>${e.listo_para_subir ? "✓ " : ""}${esc(e.recomendacion)}</b>
-        ${e.motivos_correccion.length ? `<div class="total" style="margin-top:8px">Por qué se corrige: ${e.motivos_correccion.map((m) => `${esc(m.motivo)} (${m.veces})`).join(" · ")}</div>` : ""}</div>
-      <div class="tabla" style="margin-bottom:14px"><div class="barra"><b style="flex:1">Por aprobar o revisar</b><span class="total">${c.pendientes.length}</span></div>
-        <table><thead><tr><th>Orden</th><th>Servicio y revisión</th><th>${c.modo === "sugerir" ? "Sugerido" : "Asignado"}</th><th></th></tr></thead><tbody>${pend || `<tr><td colspan="4" class="total">No hay nada pendiente.</td></tr>`}</tbody></table></div>
-      <p class="error" id="ec"></p>
-      <div class="grid" style="grid-template-columns:1fr 1.3fr;gap:12px">
-        <div class="card"><div class="tit">Modo de trabajo</div>
-          ${Object.entries(c.modos).map(([k, t]) => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="modo" value="${k}" ${k === c.modo ? "checked" : ""} ${c.puede_cambiar ? "" : "disabled"}> ${esc(t)}</label>`).join("")}
-          ${c.puede_cambiar ? `<button class="btn pri" id="gm" style="margin-top:8px">Cambiar modo</button>` : `<p class="total">Solo el CEO cambia el modo.</p>`}</div>
-        <div class="card"><div class="tit">Pesos de la decisión</div>
-          ${Object.entries(c.pesos).map(([k, v]) => `<div style="display:grid;grid-template-columns:190px 1fr 44px;gap:10px;align-items:center;padding:4px 0"><span>${esc(c.pesos_texto[k])}</span>
-            <input type="range" min="0" max="60" value="${v}" data-pk="${k}"><b data-pv="${k}">${v}</b></div>`).join("")}
-          <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sec" id="sp">Probar con las órdenes de la semana</button>${c.puede_cambiar ? `<button class="btn pri" id="ap">Aplicar si mejora</button>` : ""}</div>
-          <div id="rs" class="total" style="margin-top:10px">Antes de cambiar los pesos, se prueban con las órdenes de los últimos 7 días. Solo se aplican si el resultado no empeora.</div></div></div>`;
+    main.innerHTML += `<p class="total" style="margin-top:-6px">${c.activo ? `El cerebro trabaja en modo <b>${esc(c.modo_texto)}</b>. Aquí apruebas lo que sugiere o corriges lo que asignó; cada corrección, con su motivo, le enseña.`
+        : "<b>El Cerebro AHA está apagado</b>: las órdenes se reparten solas con las reglas clásicas (guardia de la zona, menos trabajo y más cerca)."}</p>
+      <div class="tabla"><div class="barra"><b style="flex:1">Por aprobar o revisar</b><span class="total">${c.pendientes.length}</span></div>
+        <table><thead><tr><th>Orden</th><th>Servicio y revisión</th><th>Profesional</th><th></th></tr></thead><tbody>${filas || `<tr><td colspan="4" class="total">No hay nada pendiente.</td></tr>`}</tbody></table></div>
+      <p class="error" id="ec"></p>`;
     const err = (x) => ($("#ec").textContent = x.message);
     main.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.ap}/aprobar`, { body: {} }).then(() => pintar()).catch(err)));
     main.querySelectorAll("[data-vb]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.vb}/visto-bueno`, { body: {} }).then(() => pintar()).catch(err)));
     main.querySelectorAll("[data-co]").forEach((b) => (b.onclick = () => {
-      const fila = b.closest("td");
-      fila.innerHTML = `<input id="mt" placeholder="¿Por qué? (le enseña al cerebro)" style="${caja};margin-bottom:6px"><button class="btn pri" id="ok">Que el sistema elija otro</button>`;
+      b.closest("td").innerHTML = `<input id="mt" placeholder="¿Por qué? (le enseña al cerebro)" style="${caja};margin-bottom:6px"><button class="btn pri" id="ok">Que el sistema elija otro</button>`;
       $("#ok").onclick = () => api(`/supervisor/ordenes/${b.dataset.co}/reasignar`, { body: { motivo: $("#mt").value } }).then(() => pintar()).catch(err);
     }));
+  }
+
+  // ---------- Cerebro AHA: solo el CEO, con su clave. ON/OFF, modo, aciertos y pesos ----------
+  async function pagCerebro(main) {
+    const cab = () => (S.llaveCerebro ? { "X-Cerebro": S.llaveCerebro } : {});
+    const caja = "width:100%;height:42px;border-radius:10px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 12px";
+    let c = null;
+    if (S.llaveCerebro) c = await api("/supervisor/cerebro", { headers: cab() }).catch(() => { S.llaveCerebro = null; return null; });
+    if (!c) {
+      const a = await api("/supervisor/cerebro/acceso");
+      main.innerHTML += `<div class="card" style="max-width:440px;margin:30px auto;text-align:center">
+        <div style="font-size:40px">🔒</div><div class="tit" style="margin:6px 0">${a.tiene_clave ? "Escribe tu clave del Cerebro AHA" : "Crea tu clave del Cerebro AHA"}</div>
+        <p class="total">${a.tiene_clave ? "Solo el CEO entra aquí. Se cierra solo tras 15 minutos sin uso." : "Primera vez: elige una clave de al menos 6 caracteres. Solo tú la sabrás; no se la des a nadie."}</p>
+        <form id="fc" style="display:grid;gap:8px;margin-top:10px"><input id="k1" type="password" autocomplete="off" placeholder="Clave" style="${caja}">
+          ${a.tiene_clave ? "" : `<input id="k2" type="password" autocomplete="off" placeholder="Repite la clave" style="${caja}">`}
+          <button class="btn pri" type="submit">${a.tiene_clave ? "Entrar" : "Crear clave y entrar"}</button></form><p class="error" id="ek"></p></div>`;
+      $("#k1").focus();
+      $("#fc").onsubmit = (ev) => {
+        ev.preventDefault();
+        const k = $("#k1").value;
+        if (!a.tiene_clave && k !== $("#k2").value) { $("#ek").textContent = "Las dos claves no coinciden"; return; }
+        api(a.tiene_clave ? "/supervisor/cerebro/abrir" : "/supervisor/cerebro/clave", { body: { clave: k } })
+          .then((r) => { S.llaveCerebro = r.llave; pintar(); }).catch((x) => ($("#ek").textContent = x.message));
+      };
+      return;
+    }
+    const e = c.estadisticas, pct = e.porcentaje == null ? "—" : e.porcentaje + " %";
+    main.innerHTML += `<div style="display:flex;gap:10px;align-items:center;margin:-6px 0 12px"><p class="total" style="flex:1;margin:0">Solo tú entras aquí. Desde aquí enciendes o apagas el cerebro, eliges cómo trabaja y le enseñas.</p>
+        <button class="btn sec" id="cc">🔒 Cerrar con clave</button></div>
+      <div class="card" style="display:flex;gap:16px;align-items:center;margin-bottom:14px;min-height:0;border:2px solid ${c.activo ? "#1E8A4C" : "#D64545"}">
+        <button id="onoff" role="switch" aria-checked="${c.activo}" aria-label="Cerebro AHA encendido o apagado" style="width:92px;height:46px;border-radius:999px;border:0;cursor:pointer;position:relative;flex:none;background:${c.activo ? "#1E8A4C" : "#8A8FA8"}">
+          <span style="position:absolute;top:5px;${c.activo ? "right:5px" : "left:5px"};width:36px;height:36px;border-radius:50%;background:#fff"></span>
+          <b style="position:absolute;top:13px;${c.activo ? "left:12px" : "right:10px"};color:#fff;font-size:14px">${c.activo ? "ON" : "OFF"}</b></button>
+        <div style="flex:1"><b style="font-size:17px">${c.activo ? "Cerebro AHA encendido" : "Cerebro AHA apagado"}</b>
+          <div class="total">${c.activo ? "Reparte las órdenes con su puntuación y su modo de trabajo." : "La app reparte sola con las reglas clásicas: guardia de la zona, quien tenga menos trabajo y quien esté más cerca. Sin puntuación ni IA."}</div></div>
+        <input id="mo" placeholder="Motivo (opcional)" style="${caja};max-width:240px"></div>
+      <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px">
+        <div class="card"><div class="tit">Aciertos · ${e.dias} días</div><div class="grande">${pct}</div><div class="total">meta ${e.meta} % · ${e.revisadas} revisadas</div></div>
+        <div class="card"><div class="tit">Corregidas</div><div class="grande">${e.corregidas}</div><div class="total">${e.pendientes} por revisar</div></div>
+        <div class="card"><div class="tit">Sin profesional</div><div class="grande">${e.sin_candidato}</div><div class="total">órdenes sin candidato</div></div></div>
+      <div class="card" style="margin-bottom:14px;min-height:0"><b>${e.listo_para_subir ? "✓ " : ""}${esc(e.recomendacion)}</b>
+        ${e.motivos_correccion.length ? `<div class="total" style="margin-top:8px">Por qué lo corrigen: ${e.motivos_correccion.map((m) => `${esc(m.motivo)} (${m.veces})`).join(" · ")}</div>` : ""}</div>
+      <p class="error" id="ec"></p>
+      <div class="grid" style="grid-template-columns:1fr 1.3fr;gap:12px;${c.activo ? "" : "opacity:.55"}">
+        <div class="card"><div class="tit">Modo de trabajo</div>
+          ${Object.entries(c.modos).map(([k, t]) => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="modo" value="${k}" ${k === c.modo ? "checked" : ""}> ${esc(t)}</label>`).join("")}
+          <button class="btn pri" id="gm" style="margin-top:8px">Cambiar modo</button></div>
+        <div class="card"><div class="tit">Enseñar al cerebro: pesos de la decisión</div>
+          ${Object.entries(c.pesos).map(([k, v]) => `<div style="display:grid;grid-template-columns:190px 1fr 44px;gap:10px;align-items:center;padding:4px 0"><span>${esc(c.pesos_texto[k])}</span>
+            <input type="range" min="0" max="60" value="${v}" data-pk="${k}" aria-label="${esc(c.pesos_texto[k])}"><b data-pv="${k}">${v}</b></div>`).join("")}
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sec" id="sp">Probar con las órdenes de la semana</button><button class="btn pri" id="ap">Aplicar si mejora</button></div>
+          <div id="rs" class="total" style="margin-top:10px">Antes de cambiar los pesos se prueban con las órdenes de los últimos 7 días. Solo se aplican si el resultado no empeora.</div></div></div>`;
+    const err = (x) => { if (/clave/i.test(x.message)) { S.llaveCerebro = null; pintar(); } else $("#ec").textContent = x.message; };
+    $("#cc").onclick = () => api("/supervisor/cerebro/cerrar", { body: {}, headers: cab() }).finally(() => { S.llaveCerebro = null; pintar(); });
+    $("#onoff").onclick = () => api("/supervisor/cerebro/encendido", { method: "PUT", body: { activo: !c.activo, motivo: $("#mo").value }, headers: cab() }).then(() => pintar()).catch(err);
     const pesos = () => Object.fromEntries([...main.querySelectorAll("[data-pk]")].map((r) => [r.dataset.pk, Number(r.value)]));
     main.querySelectorAll("[data-pk]").forEach((r) => (r.oninput = () => (main.querySelector(`[data-pv="${r.dataset.pk}"]`).textContent = r.value)));
     const mostrar = (sim) => {
       const f = (x) => `${x.km_promedio} km de distancia promedio · desigualdad ${x.desigualdad} · ${x.sin_profesional} sin profesional`;
-      $("#rs").innerHTML = `<div>${chip(sim.mejora ? "ok" : "mal", sim.veredicto)}</div><div style="margin-top:6px">Ahora: ${f(sim.actual)}</div><div>Con los pesos nuevos: ${f(sim.nuevo)}</div><div>${sim.ordenes} órdenes probadas · cambian ${sim.cambian}</div>`;
+      $("#rs").innerHTML = `<b>${sim.mejora ? "✓" : "✕"} ${esc(sim.veredicto)}</b><div style="margin-top:6px">Ahora: ${f(sim.actual)}</div><div>Con los pesos nuevos: ${f(sim.nuevo)}</div><div>${sim.ordenes} órdenes probadas · cambian ${sim.cambian}</div>`;
     };
-    $("#sp").onclick = () => api("/supervisor/cerebro/simular", { body: pesos() }).then(mostrar).catch(err);
-    const ap = $("#ap"); if (ap) ap.onclick = () => api("/supervisor/cerebro/pesos", { method: "PUT", body: pesos() }).then((r) => { mostrar(r.simulacion); setTimeout(pintar, 1500); })
-      .catch((x) => { err(x); });
-    const gm = $("#gm"); if (gm) gm.onclick = () => api("/supervisor/cerebro/modo", { method: "PUT", body: { modo: main.querySelector("[name=modo]:checked").value } }).then(() => pintar()).catch(err);
+    $("#sp").onclick = () => api("/supervisor/cerebro/simular", { body: pesos(), headers: cab() }).then(mostrar).catch(err);
+    $("#ap").onclick = () => api("/supervisor/cerebro/pesos", { method: "PUT", body: pesos(), headers: cab() }).then((r) => { mostrar(r.simulacion); setTimeout(pintar, 1500); }).catch(err);
+    $("#gm").onclick = () => api("/supervisor/cerebro/modo", { method: "PUT", body: { modo: main.querySelector("[name=modo]:checked").value }, headers: cab() }).then(() => pintar()).catch(err);
   }
 
   async function pagTasa(main) {
@@ -1585,7 +1623,7 @@
       if (!["supervisor", "superadmin", "ventas", "sistemas"].includes(S.yo.rol)) { salir(); alert("El panel es solo para el equipo de oficina (superadmin, centro de control y ventas). La caja usa la app."); return; }
     }
     if (S.yo.clave_temporal) return cambioObligatorio(app);
-    if (!puede(S.ruta) && !(S.ruta === "usuarios" && S.yo.es_ceo) && !(S.ruta === "auditoria" && S.yo.es_ceo) && !(S.ruta === "correos" && S.yo.es_ceo) && !(S.ruta === "historial" && S.yo.es_ceo)) {
+    if (!puede(S.ruta) && !(S.ruta === "usuarios" && S.yo.es_ceo) && !(S.ruta === "auditoria" && S.yo.es_ceo) && !(S.ruta === "correos" && S.yo.es_ceo) && !(S.ruta === "historial" && S.yo.es_ceo) && !(S.ruta === "cerebro" && S.yo.es_ceo)) {
       const primera = Object.keys(PERM_RUTA).find((k) => puede(k)); S.ruta = S.yo.rol === "sistemas" ? "sistemas" : primera || "sinpermisos"; location.hash = S.ruta;
     }
     if (puedeHacer("ver_tablero")) try { const r = await datos(30); S.cuentas = { verif: r.verificaciones_pendientes, verifTec: r.verif_tecnicos, verifTra: r.verif_transportistas, rep: r.reportes_abiertos }; S.notif = r.verificaciones_pendientes + r.reportes_abiertos; } catch { /* sin datos */ }
@@ -1630,6 +1668,7 @@
       else if (S.ruta === "auditoria") await auditoria(main);
       else if (S.ruta === "tasa") await pagTasa(main);
       else if (S.ruta === "cerebro") await pagCerebro(main);
+      else if (S.ruta === "asignaciones") await pagAsignaciones(main);
       else if (S.ruta === "tarifas") await pagTarifas(main);
       else if (S.ruta === "precios") await pagPrecios(main);
       else if (S.ruta === "qrs") await pagQrs(main);

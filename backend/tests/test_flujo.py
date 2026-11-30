@@ -1779,7 +1779,7 @@ def test_modo_sugerir_mide_aciertos_y_correcciones(client):
     agente, sup = login(client, "agente@ahahome.test"), login(client, "supervisor@ahahome.test")
     o = nueva(client, agente)
     assert o["estado"] == "solicitud_enviada" and o["tecnico"] is None and o["cerebro"]["sugerido"]
-    c = client.get("/supervisor/cerebro", headers=sup).json()
+    c = client.get("/supervisor/asignaciones", headers=sup).json()
     assert c["modo"] == "sugerir" and c["pendientes"][0]["codigo"] == o["codigo"]
     # Aprobar: acierto
     a = client.post(f"/supervisor/ordenes/{o['id']}/aprobar", headers=sup).json()
@@ -1790,13 +1790,25 @@ def test_modo_sugerir_mide_aciertos_y_correcciones(client):
         otro = db.scalar(select(Tecnico.id).where(Tecnico.es_ayudante.is_(False), Tecnico.verificado.is_(True),
                                                   Tecnico.id != o2["cerebro"]["sugerido"]["id"]))
     assert client.post(f"/supervisor/ordenes/{o2['id']}/reasignar", json={"tecnico_id": otro, "motivo": "Conoce al cliente"}, headers=sup).status_code == 200
-    e = client.get("/supervisor/cerebro", headers=sup).json()["estadisticas"]
+    # El Cerebro AHA es solo del CEO y con su clave
+    assert client.get("/supervisor/cerebro", headers=sup).status_code == 403
+    _ceo()
+    ceo = login(client, "superadmin@ahahome.test")
+    assert client.get("/supervisor/cerebro", headers=ceo).status_code == 423
+    assert not client.get("/supervisor/cerebro/acceso", headers=ceo).json()["tiene_clave"]
+    llave = client.post("/supervisor/cerebro/clave", json={"clave": "cerebro2026"}, headers=ceo).json()["llave"]
+    assert client.post("/supervisor/cerebro/abrir", json={"clave": "otra-clave"}, headers=ceo).status_code == 403
+    llave = client.post("/supervisor/cerebro/abrir", json={"clave": "cerebro2026"}, headers=ceo).json()["llave"]
+    ceo_llave = ceo | {"X-Cerebro": llave}
+    e = client.get("/supervisor/cerebro", headers=ceo_llave).json()["estadisticas"]
     assert e["aciertos"] == 1 and e["corregidas"] == 1 and e["porcentaje"] == 50.0
     assert e["motivos_correccion"][0]["motivo"] == "Conoce al cliente" and not e["listo_para_subir"]
-    # Solo el CEO cambia el modo
+    # Solo el CEO cambia el modo, y con la llave abierta
     assert client.put("/supervisor/cerebro/modo", json={"modo": "automatico"}, headers=sup).status_code == 403
-    _ceo()
-    assert client.put("/supervisor/cerebro/modo", json={"modo": "revision"}, headers=login(client, "superadmin@ahahome.test")).json()["modo"] == "revision"
+    assert client.put("/supervisor/cerebro/modo", json={"modo": "automatico"}, headers=ceo).status_code == 423
+    assert client.put("/supervisor/cerebro/modo", json={"modo": "revision"}, headers=ceo_llave).json()["modo"] == "revision"
+    client.post("/supervisor/cerebro/cerrar", headers=ceo_llave)
+    assert client.get("/supervisor/cerebro", headers=ceo_llave).status_code == 423
 
 
 def test_pesos_solo_cambian_si_la_simulacion_no_empeora(client):
@@ -1804,11 +1816,11 @@ def test_pesos_solo_cambian_si_la_simulacion_no_empeora(client):
     hoy = dt.date.today()
     for i in range(3):
         nueva(client, agente, fecha=hoy.isoformat(), lat=10.49 + i * 0.01, lng=-66.93 + i * 0.03)
-    sup = login(client, "supervisor@ahahome.test")
-    sim = client.post("/supervisor/cerebro/simular", json={"tiempo": 30, "equidad": 25, "calidad": 20, "ruta": 15, "experiencia": 10}, headers=sup).json()
-    assert sim["ordenes"] >= 3 and sim["cambian"] == 0 and sim["mejora"]
     _ceo()
     ceo = login(client, "superadmin@ahahome.test")
+    ceo = ceo | {"X-Cerebro": client.post("/supervisor/cerebro/clave", json={"clave": "cerebro2026"}, headers=ceo).json()["llave"]}
+    sim = client.post("/supervisor/cerebro/simular", json={"tiempo": 30, "equidad": 25, "calidad": 20, "ruta": 15, "experiencia": 10}, headers=ceo).json()
+    assert sim["ordenes"] >= 3 and sim["cambian"] == 0 and sim["mejora"]
     assert client.put("/supervisor/cerebro/pesos", json={"tiempo": 0, "equidad": 0, "calidad": 0, "ruta": 0, "experiencia": 0}, headers=ceo).status_code == 422
     r = client.put("/supervisor/cerebro/pesos", json={"tiempo": 35, "equidad": 25, "calidad": 20, "ruta": 10, "experiencia": 10}, headers=ceo)
     assert r.status_code in (200, 409)
@@ -1816,3 +1828,21 @@ def test_pesos_solo_cambian_si_la_simulacion_no_empeora(client):
         assert "No conviene" in r.json()["detail"]["mensaje"]
     else:
         assert r.json()["pesos"]["tiempo"] == 35
+
+
+def test_cerebro_apagado_reparte_con_reglas_clasicas(client):
+    _modo("sugerir")
+    agente = login(client, "agente@ahahome.test")
+    o = nueva(client, agente)
+    assert o["tecnico"] is None and o["cerebro"]["sugerido"]
+    _ceo()
+    ceo = login(client, "superadmin@ahahome.test")
+    ceo = ceo | {"X-Cerebro": client.post("/supervisor/cerebro/clave", json={"clave": "cerebro2026"}, headers=ceo).json()["llave"]}
+    r = client.put("/supervisor/cerebro/encendido", json={"activo": False, "motivo": "Prueba"}, headers=ceo).json()
+    assert r["activo"] is False
+    # Lo que esperaba aprobación quedó asignado, y lo nuevo se asigna directo aunque el modo sea «Sugerir»
+    assert client.get(f"/ordenes/{o['id']}", headers=agente).json()["estado"] == "tecnico_asignado"
+    o2 = nueva(client, agente)
+    assert o2["estado"] == "tecnico_asignado" and o2["cerebro"]["sugerido"] is None
+    assert client.get("/supervisor/asignaciones", headers=login(client, "supervisor@ahahome.test")).json()["activo"] is False
+    assert client.put("/supervisor/cerebro/encendido", json={"activo": True}, headers=ceo).json()["activo"] is True

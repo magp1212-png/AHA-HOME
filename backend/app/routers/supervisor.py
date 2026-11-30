@@ -1,7 +1,7 @@
 """Centro de control: técnico supervisor (su tienda), equipo supervisor y superadmin (todas las tiendas)."""
 import datetime as dt
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -10,7 +10,7 @@ from .. import asignacion, cerebro
 from .. import ordenes as svc
 from ..db import get_db
 from ..deps import current_user, require, exigir_permiso
-from ..models import (DOCUMENTOS_OBLIGATORIOS, GRUPOS, ROLES, TIPOS_DOCUMENTO, Documento, Incidencia, Orden, PerfilCambio, Tecnico, Tienda, documentos_pendientes,
+from ..models import (ConfigSistema, DOCUMENTOS_OBLIGATORIOS, GRUPOS, ROLES, TIPOS_DOCUMENTO, Documento, Incidencia, Orden, PerfilCambio, Tecnico, Tienda, documentos_pendientes,
                       User, ahora)
 from ..notificar import notificar
 from ..security import hash_password
@@ -536,17 +536,117 @@ def _pendientes(db: Session, user: User) -> list[dict]:
     return filas
 
 
-@router.get("/cerebro")
-def ver_cerebro(user: User = Depends(control), db: Session = Depends(get_db)):
-    return {"modo": cerebro.modo(db), "modos": cerebro.MODOS, "pesos": cerebro.pesos(db), "pesos_texto": cerebro.PESO_TEXTO,
-            "estadisticas": cerebro.estadisticas(db), "pendientes": _pendientes(db, user),
-            "puede_cambiar": user.rol == "superadmin" and bool(user.es_ceo)}
+@router.get("/asignaciones")
+def asignaciones(user: User = Depends(control), db: Session = Depends(get_db)):
+    """Centro de control: lo que el cerebro sugirió (o asignó en modo revisión) y espera una persona."""
+    return {"activo": cerebro.activo(db), "modo": cerebro.modo(db), "modo_texto": cerebro.MODOS[cerebro.modo(db)], "pendientes": _pendientes(db, user)}
+
+
+# ---------- Cerebro AHA: solo el CEO, con su clave de acceso ----------
+import secrets as _secrets
+import time as _time
+
+_LLAVES: dict[str, float] = {}           # llave de sesión del Cerebro AHA → vence (segundos)
+_FALLOS: dict[int, list[float]] = {}     # intentos fallidos por usuario
+MINUTOS_LLAVE = 15
 
 
 def solo_ceo(user: User = Depends(current_user)) -> User:
     if user.rol != "superadmin" or not user.es_ceo:
-        raise HTTPException(403, "Solo el CEO cambia el modo y los pesos del cerebro")
+        raise HTTPException(403, "El Cerebro AHA es solo para el CEO")
     return user
+
+
+def con_llave(x_cerebro: str = Header(default=""), user: User = Depends(solo_ceo)) -> User:
+    vence = _LLAVES.get(x_cerebro)
+    if not vence or vence < _time.time():
+        _LLAVES.pop(x_cerebro, None)
+        raise HTTPException(423, "Escribe tu clave del Cerebro AHA")
+    _LLAVES[x_cerebro] = _time.time() + MINUTOS_LLAVE * 60  # se mantiene abierto mientras se usa
+    return user
+
+
+class ClaveCerebro(BaseModel):
+    clave: str = Field(min_length=6, max_length=64)
+    nueva: str | None = Field(default=None, min_length=6, max_length=64)
+
+
+@router.get("/cerebro/acceso")
+def acceso_cerebro(user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+    return {"tiene_clave": bool(db.get(ConfigSistema, "cerebro_clave"))}
+
+
+@router.post("/cerebro/clave")
+def crear_clave(body: ClaveCerebro, user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+    """La primera vez el CEO crea su clave; para cambiarla escribe la actual y la nueva."""
+    from ..security import hash_password, verify_password
+    c = db.get(ConfigSistema, "cerebro_clave")
+    if c:
+        if not body.nueva:
+            raise HTTPException(409, "Ya tienes clave: escribe la actual y la nueva para cambiarla")
+        if not verify_password(body.clave, c.valor):
+            raise HTTPException(403, "La clave actual no es correcta")
+        c.valor = hash_password(body.nueva)
+    else:
+        db.add(ConfigSistema(clave="cerebro_clave", valor=hash_password(body.clave)))
+    db.commit()
+    return abrir_cerebro(ClaveCerebro(clave=body.nueva or body.clave), user, db)
+
+
+@router.post("/cerebro/abrir")
+def abrir_cerebro(body: ClaveCerebro, user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+    from ..security import verify_password
+    ahora_ = _time.time()
+    fallos = [t for t in _FALLOS.get(user.id, []) if t > ahora_ - 900]
+    if len(fallos) >= 5:
+        raise HTTPException(429, "Demasiados intentos: espera 15 minutos")
+    c = db.get(ConfigSistema, "cerebro_clave")
+    if not c:
+        raise HTTPException(409, "Primero crea tu clave del Cerebro AHA")
+    if not verify_password(body.clave, c.valor):
+        _FALLOS[user.id] = fallos + [ahora_]
+        raise HTTPException(403, f"Clave incorrecta ({4 - len(fallos)} intentos más)")
+    _FALLOS.pop(user.id, None)
+    llave = _secrets.token_urlsafe(24)
+    _LLAVES[llave] = ahora_ + MINUTOS_LLAVE * 60
+    return {"llave": llave, "minutos": MINUTOS_LLAVE}
+
+
+@router.post("/cerebro/cerrar")
+def cerrar_cerebro(x_cerebro: str = Header(default=""), user: User = Depends(solo_ceo)):
+    _LLAVES.pop(x_cerebro, None)
+    return {"ok": True}
+
+
+@router.get("/cerebro")
+def ver_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    return {"activo": cerebro.activo(db), "modo": cerebro.modo(db), "modos": cerebro.MODOS, "pesos": cerebro.pesos(db), "pesos_texto": cerebro.PESO_TEXTO,
+            "estadisticas": cerebro.estadisticas(db), "puede_cambiar": True}
+
+
+class Encendido(BaseModel):
+    activo: bool
+    motivo: str = Field(default="", max_length=200)
+
+
+@router.put("/cerebro/encendido")
+def encender_cerebro(body: Encendido, user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Apagado: la app sigue repartiendo con las reglas clásicas (guardia de la zona, menos trabajo, más cerca)."""
+    cerebro.poner_activo(db, body.activo)
+    if not body.activo:
+        # Lo que esperaba aprobación se reparte ya con las reglas clásicas
+        for o in db.scalars(select(Orden).where(Orden.sugerido_id.is_not(None), Orden.estado == "solicitud_enviada")).all():
+            o.sugerido_id = None
+            svc.asignar(db, o, user, "Cerebro apagado: asignación clásica", automatico=False)
+            d = cerebro.ultima_decision(db, o.id)
+            if d and d.resultado == "pendiente":
+                d.resultado, d.motivo, d.resuelto_en = "anulada", "Cerebro apagado", ahora()  # no cuenta como error del cerebro
+    for u in db.scalars(select(User).where(User.rol.in_(("supervisor", "superadmin")), User.activo.is_(True))).all():
+        notificar(db, u.id, "Cerebro AHA " + ("encendido" if body.activo else "apagado"),
+                  "El cerebro vuelve a repartir las órdenes." if body.activo else
+                  "Las órdenes se reparten con las reglas clásicas, sin IA" + (f": {body.motivo.strip()}" if body.motivo.strip() else "."), None)
+    db.commit()
+    return ver_cerebro(user, db)
 
 
 class Modo(BaseModel):
@@ -554,7 +654,7 @@ class Modo(BaseModel):
 
 
 @router.put("/cerebro/modo")
-def cambiar_modo(body: Modo, user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+def cambiar_modo(body: Modo, user: User = Depends(con_llave), db: Session = Depends(get_db)):
     if body.modo not in cerebro.MODOS:
         raise HTTPException(422, "Modo inválido")
     antes = cerebro.modo(db)
@@ -573,7 +673,7 @@ class Pesos(BaseModel):
 
 
 @router.post("/cerebro/simular")
-def simular_pesos(body: Pesos, user: User = Depends(control), db: Session = Depends(get_db)):
+def simular_pesos(body: Pesos, user: User = Depends(con_llave), db: Session = Depends(get_db)):
     """Prueba los pesos nuevos con las órdenes de los últimos días, sin cambiar nada."""
     if not sum(body.model_dump(exclude={"dias"}).values()):
         raise HTTPException(422, "Al menos un peso debe ser mayor que cero")
@@ -581,7 +681,7 @@ def simular_pesos(body: Pesos, user: User = Depends(control), db: Session = Depe
 
 
 @router.put("/cerebro/pesos")
-def cambiar_pesos(body: Pesos, user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+def cambiar_pesos(body: Pesos, user: User = Depends(con_llave), db: Session = Depends(get_db)):
     """Solo se aplican si la simulación muestra que no empeoran el resultado."""
     nuevos = body.model_dump(exclude={"dias"})
     if not sum(nuevos.values()):

@@ -105,7 +105,11 @@ Cero errores no existe: el tráfico, la lluvia o un teléfono sin señal no los 
 | 5 | **Arrancar con supervisión.** Modo «Sugerir» de inicio: el cerebro propone y el centro de control aprueba o elige a otro (diciendo por qué). El panel muestra el porcentaje de aciertos de los últimos 30 días, y recomienda subir de modo cuando acierta el 95 % o más en al menos 50 órdenes. Solo el CEO cambia el modo. | Hecho (versión de prueba) |
 | 6 | **Nunca cambiar las reglas a ciegas.** Los pesos se prueban con las órdenes de los últimos 7 días; el sistema compara la distancia promedio, el reparto del trabajo y las órdenes sin profesional. Solo se aplican si no empeoran. Solo el CEO los cambia. | Hecho (versión de prueba) |
 
-**Dónde se ve:** en el panel, menú Operación → **Cerebro de asignación**.
+**Dónde se ve en el panel (menú Operación):**
+- **Cerebro AHA**: solo el CEO, con su clave de acceso propia. La primera vez se crea ahí mismo, y se cierra sola tras 15 minutos sin uso. Tras 5 intentos fallidos se bloquea 15 minutos. Ahí están el botón **ON / OFF**, el modo de trabajo, los aciertos y los pesos.
+- **Asignaciones por aprobar**: el centro de control aprueba o corrige lo que propone el cerebro, diciendo por qué. No ve ni cambia el cerebro.
+
+**Botón ON / OFF.** Si el cerebro interfiere, el CEO lo apaga. Mientras está apagado, la app sigue repartiendo sola con las reglas clásicas: guardia de la zona, quien tenga menos trabajo y quien esté más cerca, sin puntuación ni IA. Las órdenes que esperaban aprobación se asignan en el acto y no cuentan como errores del cerebro. La revisión de la orden, el pin y el plazo para aceptar siguen funcionando, porque son reglas fijas y no IA. Al apagarlo o encenderlo se avisa al centro de control, y queda anotado en la auditoría.
 
 ---
 

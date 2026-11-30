@@ -75,6 +75,7 @@ def elegir_tecnico(db: Session, orden: Orden, pesos_: dict | None = None, carga_
     guardia = grupo_de_guardia(fecha)
     lat = orden.lat if orden.lat is not None else orden.tienda.lat
     lng = orden.lng if orden.lng is not None else orden.tienda.lng
+    clasico = pesos_ is None and not cerebro.activo(db)
     p = pesos_ or cerebro.pesos(db)
     calif = calif if calif is not None else cerebro.calificaciones(db)
     cargar = carga_fn or (lambda tid, f: carga(db, tid, f))
@@ -91,6 +92,10 @@ def elegir_tecnico(db: Session, orden: Orden, pesos_: dict | None = None, carga_
             return None
         cargas = {t.id: cargar(t.id, orden.fecha) for t in lista}
         minimo = min(cargas.values())
+        if clasico:
+            # Cerebro apagado: reglas clásicas, gana quien tiene menos órdenes y, a igualdad, quien vive más cerca
+            return min(lista, key=lambda t: (cargas[t.id], distancia_km(t.lat if t.lat is not None else t.tienda.lat,
+                                                                         t.lng if t.lng is not None else t.tienda.lng, lat, lng), t.id))
 
         def puntos(t):
             vivo = en_vivo and bool(t.comparte_ubicacion and t.ubicacion_en and (ahora_utc() - t.ubicacion_en).total_seconds() <= MINUTOS_UBICACION_AL_DIA * 60)
