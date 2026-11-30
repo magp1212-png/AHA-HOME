@@ -228,6 +228,9 @@ tr:hover td{background:rgba(255,255,255,.05)}
 .cam-menu{position:absolute;right:0;top:48px;width:380px;max-height:520px;display:flex;flex-direction:column;border-radius:22px;z-index:40;overflow:hidden;
   background:var(--vidrio);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);border:1px solid var(--filo);box-shadow:0 30px 60px rgba(0,0,0,.45),inset 0 1px 0 var(--brillo)}
 .cam-menu[hidden]{display:none}
+/* Bandeja de notificaciones casi opaca: lo que está detrás ya no se mezcla con los avisos */
+.cam-menu{background:rgba(22,25,50,.97)}
+[data-tema="claro"] .cam-menu{background:rgba(255,255,255,.97);box-shadow:0 24px 54px rgba(33,36,77,.22),inset 0 1px 0 var(--brillo)}
 .cm-cab{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--borde)}
 .cm-lista{overflow:auto;padding:6px}
 .cm-i{display:grid;grid-template-columns:34px 1fr;gap:10px;padding:10px;border-radius:14px;cursor:pointer;position:relative}.cm-i:hover{background:var(--vidrio2)}
