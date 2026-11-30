@@ -16,6 +16,9 @@ from . import config
 from .models import Orden, Tecnico, Tienda, User
 
 VECINAS = {"Oeste": ("Central",), "Central": ("Oeste", "Este"), "Este": ("Central",)}
+# Precaución al crecer: nadie recibe más de estas órdenes en un día (la Guardia Retén queda como reserva)
+import os as _os
+MAX_ORDENES_DIA = int(_os.environ.get("AHAHOME_MAX_ORDENES_DIA", "6"))
 CERRADAS = ("completado", "cancelado")
 
 
@@ -113,11 +116,23 @@ def elegir_tecnico(db: Session, orden: Orden, pesos_: dict | None = None, carga_
 
 
 def niveles(orden: Orden, todos: list, cargar) -> list[tuple[str, list]]:
-    """Los niveles en orden de preferencia: el primero que tenga a alguien es donde compite la puntuación."""
+    """Los niveles en orden de preferencia: el primero que tenga a alguien es donde compite la puntuación.
+
+    El cerebro mira su base de datos: qué zonas tienen equipo propio de guardia hoy (gente de una tienda de esa zona).
+    - Zona con equipo propio: la atiende su equipo; la zona vecina ayuda solo si tiene a alguien sin órdenes.
+    - Zona sin equipo propio (por ejemplo, en el piloto con una sola tienda): la cubre la gente de guardia de las tiendas
+      que existen, y gana el más cercano por puntaje. Al abrir una tienda en esa zona, pasa sola a tener equipo propio.
+    Además, nadie recibe más de MAX_ORDENES_DIA órdenes al día (precaución para no sobrecargar al crecer)."""
     guardia = grupo_de_guardia(dt.date.fromisoformat(orden.fecha))
     # El respaldo del día y la Guardia Retén, una vez activados, trabajan como uno más de la guardia
     refuerzo = lambda t: (t.grupo == "RETEN" and t.reten_activo) or t.respaldo_activo_fecha == orden.fecha
+    todos = [t for t in todos if cargar(t.id, orden.fecha) < MAX_ORDENES_DIA]
+    de_guardia = [t for t in todos if t.grupo == guardia or refuerzo(t)]
+    zonas_con_equipo = {t.tienda.zona for t in de_guardia}
     reten = [t for t in todos if refuerzo(t)]
+    if orden.zona not in zonas_con_equipo:
+        return [("De guardia de las tiendas más cercanas (la zona no tiene equipo propio)", de_guardia),
+                ("Guardia Retén o respaldo", reten)]
     return [("De guardia en la zona", [t for t in todos if (t.grupo == guardia or refuerzo(t)) and t.tienda.zona == orden.zona]),
             ("De guardia en la zona vecina, sin órdenes", [t for t in todos if t.grupo == guardia and t.tienda.zona in VECINAS.get(orden.zona, ())
                                                           and cargar(t.id, orden.fecha) == 0]),

@@ -746,7 +746,15 @@ def tiempos_cerebro(dias: int = 90, user: User = Depends(con_llave), db: Session
     return llegada.estadistica(db, max(7, min(365, dias)))
 
 
-ORDENES_EQUILIBRIO = 30
+ORDENES_EQUILIBRIO = 30  # tope de la prueba
+
+
+def _volumen_del_dia(db: Session) -> int:
+    """Un día realista: el promedio de órdenes por día de los últimos 30 días, con 20 % de margen (entre 10 y 30)."""
+    desde = (asignacion.hoy() - dt.timedelta(days=30)).isoformat()
+    filas = db.execute(select(Orden.fecha, func.count(Orden.id)).where(Orden.fecha >= desde, Orden.estado != "cancelado").group_by(Orden.fecha)).all()
+    prom = (sum(n for _, n in filas) / len(filas)) if filas else 0
+    return max(10, min(ORDENES_EQUILIBRIO, round(prom * 1.2)))
 
 
 def _prueba_equilibrio(db: Session, tienda) -> dict:
@@ -768,7 +776,8 @@ def _prueba_equilibrio(db: Session, tienda) -> dict:
     reparto: dict[int, int] = {}
     kms, sin, por_zona = [], 0, {}
     calif = cerebro.calificaciones(db)
-    for i in range(ORDENES_EQUILIBRIO):
+    total = _volumen_del_dia(db)
+    for i in range(total):
         m, parroquia, zona_p, lat, lng = rnd.choices(puntos, weights=pesos_lugar)[0]
         zona = {"Oeste": "Oeste", "Centro": "Central", "Este": "Este"}.get(zona_p, "Central")
         tipo = rnd.choice(["traslado", "instalacion", "traslado_instalacion"])
@@ -793,21 +802,31 @@ def _prueba_equilibrio(db: Session, tienda) -> dict:
     filas = sorted(({"id": t.id, "nombre": t.user.nombre, "ordenes": reparto.get(t.id, 0)} for t in guardia), key=lambda x: -x["ordenes"])
     otros = [{"id": tid, "nombre": db.get(Tecnico, tid).user.nombre, "ordenes": n} for tid, n in reparto.items() if tid not in {t.id for t in guardia}]
     ns = [x["ordenes"] for x in filas]
-    dif = (max(ns) - min(ns)) if ns else 0
+    # Parejo se mide entre quienes pueden hacer lo mismo (mixto con mixto, conductor con conductor, instalador con instalador)
+    perfil = {t.id: ("M" if t.conduce and t.instala else "C" if t.conduce else "I") for t in guardia}
+    grupos: dict[str, list[int]] = {}
+    for x in filas:
+        grupos.setdefault(perfil[x["id"]], []).append(x["ordenes"])
+    dif = max((max(v) - min(v) for v in grupos.values() if len(v) > 1), default=0)
     km = round(statistics.mean(kms), 1) if kms else None
     problemas = []
-    if sin:
-        problemas.append(f"{sin} de {ORDENES_EQUILIBRIO} órdenes quedarían sin profesional: falta gente de guardia o de retén en " +
-                         ", ".join(z for z, v in por_zona.items() if v["sin"]))
-    if ns and dif > max(2, round(ORDENES_EQUILIBRIO / max(1, len(ns)) * 0.5)):
-        problemas.append(f"El trabajo queda disparejo: uno recibiría {max(ns)} órdenes y otro {min(ns)}")
+    capacidad = len(guardia) * asignacion.MAX_ORDENES_DIA
+    if sin and total > capacidad:
+        problemas.append(f"Capacidad: con {len(guardia)} de guardia caben {capacidad} órdenes al día (máximo {asignacion.MAX_ORDENES_DIA} cada uno) "
+                         f"y un día normal trae unas {total}: activa la Guardia Retén o suma gente a la guardia")
+    elif sin:
+        problemas.append(f"{sin} de {total} órdenes quedarían sin profesional en " + ", ".join(z for z, v in por_zona.items() if v["sin"]) +
+                         ": revisa perfiles (conductor o instalador), jornadas confirmadas y ausencias")
+    if ns and dif > max(2, round(total / max(1, len(ns)) * 0.5)):
+        problemas.append(f"El trabajo queda disparejo entre profesionales del mismo perfil (diferencia de {dif} órdenes): sube el peso «Reparto justo» y pruébalo")
     if km is not None and km > 8:
         problemas.append(f"Las distancias son largas: {km} km en promedio")
     if not guardia:
         problemas.append("No hay nadie de guardia hoy")
-    return {"ordenes": ORDENES_EQUILIBRIO, "tienda": tienda.nombre if tienda else "", "sin_profesional": sin, "km_promedio": km, "diferencia": dif,
+    return {"ordenes": total, "capacidad": capacidad, "tope_diario": asignacion.MAX_ORDENES_DIA, "tienda": tienda.nombre if tienda else "",
+            "sin_profesional": sin, "km_promedio": km, "diferencia": dif,
             "reparto": filas + otros, "zonas": por_zona, "equilibrado": not problemas, "problemas": problemas,
-            "veredicto": "Equilibrado: reparte parejo, cubre toda Caracas y con distancias razonables." if not problemas else "Revisar: " + "; ".join(problemas) + "."}
+            "veredicto": "Equilibrado: reparte parejo, cubre todas las zonas y con distancias razonables." if not problemas else "Revisar: " + "; ".join(problemas) + "."}
 
 
 @router.post("/cerebro/prueba")

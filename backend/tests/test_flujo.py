@@ -1830,7 +1830,7 @@ def test_pesos_solo_cambian_si_la_simulacion_no_empeora(client):
     pr = client.post("/supervisor/cerebro/prueba", headers=ceo).json()
     assert pr["orden"]["parroquia"] and pr["profesionales"] >= 1 and "ganador" in pr
     eq = pr["equilibrio"]
-    assert eq["ordenes"] == 30 and sum(x["ordenes"] for x in eq["reparto"]) + eq["sin_profesional"] == 30 and "veredicto" in eq
+    assert 10 <= eq["ordenes"] <= 30 and sum(x["ordenes"] for x in eq["reparto"]) + eq["sin_profesional"] == eq["ordenes"] and "veredicto" in eq
     assert len(client.get("/ordenes", headers=login(client, "supervisor@ahahome.test")).json()) == len(antes)  # no crea nada
     assert client.post("/supervisor/cerebro/prueba", headers=login(client, "supervisor@ahahome.test")).status_code == 403
     mv = client.get("/supervisor/mapa-vivo", headers=login(client, "supervisor@ahahome.test")).json()
