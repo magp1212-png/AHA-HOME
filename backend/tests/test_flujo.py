@@ -2076,3 +2076,38 @@ def test_cuanta_gente_necesito(client):
     assert r["pico"]["de_guardia"] >= n["de_guardia"] and set(r["faltan_para_pico"]) == {"A", "B", "C"}
     assert client.get("/supervisor/cerebro/dotacion?ordenes_normal=-3", headers=ceo).status_code == 422
     assert client.get("/supervisor/cerebro/dotacion", headers=login(client, "supervisor@ahahome.test")).status_code == 403
+
+
+def test_metricas_por_zona_para_ventas(client):
+    agente, sup = login(client, "agente@ahahome.test"), login(client, "supervisor@ahahome.test")
+    nueva(client, agente)                                                # San Martín (Libertador, zona Central)
+    nueva(client, agente, lat=10.497, lng=-66.853, zona="Este")          # Chacao
+    z = client.get("/supervisor/dotacion/zonas", headers=sup).json()
+    assert z["ordenes"] == 2 and {x["nombre"] for x in z["zonas"]} == {"Zona Oeste", "Zona Central", "Zona Este"}
+    assert next(x for x in z["municipios"] if x["nombre"] == "Chacao")["ordenes"] == 1
+    assert next(x for x in z["municipios"] if x["nombre"] == "Libertador")["ordenes"] == 1
+    r = client.get("/supervisor/dotacion?municipio=Chacao&ordenes_normal=6", headers=sup).json()
+    assert r["seleccion"] == "Chacao" and r["normal"]["de_guardia"] >= 1
+    assert client.get("/supervisor/dotacion?zona=Norte", headers=sup).status_code == 422
+    assert client.get("/supervisor/dotacion", headers=agente).status_code == 403
+
+
+def test_chat_con_el_cerebro(client):
+    agente, sup = login(client, "agente@ahahome.test"), login(client, "supervisor@ahahome.test")
+    o = nueva(client, agente, fecha=dt.date.today().isoformat())
+    pr = lambda t: client.post("/supervisor/cerebro/preguntar", json={"texto": t}, headers=sup).json()["respuesta"]
+    assert "Cerebro AHA" in pr("hola")
+    assert "Grupo" in pr("¿Quién está de guardia hoy?") or "Retén" in pr("¿Quién está de guardia hoy?")
+    assert o["codigo"] in pr(f"¿cómo va la {o['codigo']}?")
+    assert "Hoy hay" in pr("¿Cuántas órdenes hay hoy?")
+    assert "Chacao" in pr("¿Cuánta gente necesito en Chacao?")
+    r = pr("¿Quién está libre cerca de Catia?")
+    assert "Catia" in r or "Guardia Retén" in r
+    assert "minutos" in pr("¿Cuánto tarda una instalación?")
+    assert "Todavía no sé" in pr("¿Qué opinas del béisbol?")
+    assert client.post("/supervisor/cerebro/preguntar", json={"texto": "hola"}, headers=agente).status_code == 403
+    _ceo()
+    ceo = login(client, "superadmin@ahahome.test")
+    ceo = ceo | {"X-Cerebro": client.post("/supervisor/cerebro/clave", json={"clave": "cerebro2026"}, headers=ceo).json()["llave"]}
+    c = client.get("/supervisor/cerebro/consultas", headers=ceo).json()
+    assert len(c) >= 8 and any(not x["entendida"] for x in c)

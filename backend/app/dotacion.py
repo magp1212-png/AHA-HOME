@@ -14,7 +14,7 @@ import statistics
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import asignacion, llegada
+from . import asignacion, llegada, municipios
 from .models import Orden, Tecnico, Tienda, User, Viaje
 
 JORNADA_MIN = 540            # 8:00 a 17:00
@@ -26,12 +26,37 @@ TIPOS = ("traslado", "instalacion", "traslado_instalacion")
 MEZCLA_ARRANQUE = {"traslado": 1 / 3, "instalacion": 1 / 3, "traslado_instalacion": 1 / 3}
 
 
-def _demanda(db: Session, tienda_id: int | None, dias: int = 30) -> dict:
+ZONAS = ("Oeste", "Central", "Este")
+
+
+def municipio_de(lat: float | None, lng: float | None) -> str:
+    """El municipio de la parroquia más cercana al punto (las órdenes guardan el pin, no el municipio)."""
+    if lat is None or lng is None:
+        return ""
+    mejor, dist = "", 9e9
+    for m, ps in municipios.MUNICIPIOS.items():
+        for _, (_, la, ln) in ps.items():
+            d = (la - lat) ** 2 + (ln - lng) ** 2
+            if d < dist:
+                mejor, dist = m, d
+    return mejor
+
+
+def _ordenes(db: Session, tienda_id: int | None, dias: int, zona: str | None = None, municipio: str | None = None) -> list:
     desde = (asignacion.hoy() - dt.timedelta(days=dias)).isoformat()
     q = select(Orden).where(Orden.fecha >= desde, Orden.estado != "cancelado")
     if tienda_id:
         q = q.where(Orden.tienda_id == tienda_id)
+    if zona:
+        q = q.where(Orden.zona == zona)
     ords = db.scalars(q).all()
+    if municipio:
+        ords = [o for o in ords if municipio_de(o.lat, o.lng) == municipio]
+    return ords
+
+
+def _demanda(db: Session, tienda_id: int | None, dias: int = 30, zona: str | None = None, municipio: str | None = None) -> dict:
+    ords = _ordenes(db, tienda_id, dias, zona, municipio)
     por_dia: dict[str, int] = {}
     for o in ords:
         por_dia[o.fecha] = por_dia.get(o.fecha, 0) + 1
@@ -83,10 +108,10 @@ def _por_dia(ordenes: float, rinde: float, margen: float, mezcla_min: dict, dos:
 
 
 def calcular(db: Session, tienda_id: int | None = None, ordenes_normal: float | None = None, ordenes_pico: float | None = None,
-             margen: float = MARGEN, jornada_min: int = JORNADA_MIN) -> dict:
+             margen: float = MARGEN, jornada_min: int = JORNADA_MIN, zona: str | None = None, municipio: str | None = None) -> dict:
     tienda = db.get(Tienda, tienda_id) if tienda_id else db.scalars(select(Tienda).order_by(Tienda.id)).first()
     tid = tienda.id if tienda else None
-    dem = _demanda(db, tid)
+    dem = _demanda(db, tid, 30, zona, municipio)
     viaje, viaje_fuente = _viaje(db)
     dur = {t: llegada.duracion_normal(db, t) for t in TIPOS}
     # Minutos que ocupa una orden de cada tipo: servicio + viaje (+ retiro en la tienda si lleva traslado)
@@ -107,7 +132,8 @@ def calcular(db: Session, tienda_id: int | None = None, ordenes_normal: float | 
                      "mixtos": max(0, nec_pico["mixtos"] - a["mixtos"])}
     hoy_cubre = min((actual[g]["total"] for g in GRUPOS), default=0)
     return {
-        "tienda": tienda.nombre if tienda else "",
+        "tienda": tienda.nombre if tienda else "", "zona": zona or "", "municipio": municipio or "",
+        "seleccion": municipio or (f"Zona {zona}" if zona else "Toda Caracas"),
         "entradas": {
             "ordenes_normal": {"valor": normal, "fuente": "escrito" if ordenes_normal is not None else ("datos" if dem["normal"] else "falta")},
             "ordenes_pico": {"valor": pico, "fuente": "escrito" if ordenes_pico is not None else ("datos" if dem["pico"] else "falta")},
@@ -121,3 +147,37 @@ def calcular(db: Session, tienda_id: int | None = None, ordenes_normal: float | 
         "actual": actual, "faltan_para_pico": faltan,
         "hoy_alcanza_para": round(hoy_cubre * rinde / (1 + margen), 1),
     }
+
+
+def por_zonas(db: Session, dias: int = 30) -> dict:
+    """Métricas por zona y por municipio de Caracas: de dónde salen las órdenes, a qué distancia de la tienda,
+    y cuánta gente de guardia hace falta para atender cada una en un día normal."""
+    tienda = db.scalars(select(Tienda).order_by(Tienda.id)).first()
+    tid = tienda.id if tienda else None
+    ords = _ordenes(db, tid, dias)
+    base = calcular(db, tid)
+    rinde = base["rinde_por_dia"]
+    dias_con = len({o.fecha for o in ords}) or 1
+    total = len(ords) or 1
+    hoy_d = asignacion.hoy()
+    guardia = [t for t in asignacion._candidatos(db) if asignacion.de_guardia(t, hoy_d)]
+    zonas_con_equipo = {t.tienda.zona for t in guardia}
+
+    def fila(nombre: str, grupo: list, zona: str | None) -> dict:
+        por_dia: dict[str, int] = {}
+        for o in grupo:
+            por_dia[o.fecha] = por_dia.get(o.fecha, 0) + 1
+        cuentas = sorted(por_dia.values())
+        normal = len(grupo) / dias_con
+        pico = cuentas[min(len(cuentas) - 1, int(round(0.9 * (len(cuentas) - 1))))] if cuentas else 0
+        kms = [asignacion.distancia_km(tienda.lat, tienda.lng, o.lat, o.lng) for o in grupo if o.lat is not None and tienda and tienda.lat is not None]
+        return {"nombre": nombre, "ordenes": len(grupo), "porcentaje": round(len(grupo) * 100 / total), "por_dia": round(normal, 1), "pico": pico,
+                "km_a_la_tienda": round(statistics.mean(kms), 1) if kms else None,
+                "de_guardia_normal": math.ceil(normal * (1 + MARGEN) / rinde) if normal else 0,
+                "de_guardia_pico": math.ceil(pico * (1 + MARGEN) / rinde) if pico else 0,
+                "equipo_propio": (zona in zonas_con_equipo) if zona else None}
+    zonas = [fila(f"Zona {z}", [o for o in ords if o.zona == z], z) for z in ZONAS]
+    munis = [fila(m, [o for o in ords if municipio_de(o.lat, o.lng) == m], None) for m in municipios.MUNICIPIOS]
+    return {"tienda": tienda.nombre if tienda else "", "dias": dias, "dias_con_ordenes": len({o.fecha for o in ords}),
+            "ordenes": len(ords), "rinde_por_dia": rinde, "zonas": zonas, "municipios": munis,
+            "nota": "Las zonas sin equipo propio las cubre la guardia de las tiendas que existen (gana el más cercano)."}

@@ -962,3 +962,14 @@ class TiempoServicio(Base):
     minutos: Mapped[float] = mapped_column(Float, default=0.0)
     llegada_auto: Mapped[bool] = mapped_column(Boolean, default=False)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+
+
+class ConsultaCerebro(Base):
+    """Lo que el equipo le pregunta al cerebro en el chat, y lo que respondió (el CEO ve qué falta enseñarle)."""
+    __tablename__ = "consultas_cerebro"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    pregunta: Mapped[str] = mapped_column(String(500), default="")
+    respuesta: Mapped[str] = mapped_column(Text, default="")
+    entendida: Mapped[bool] = mapped_column(Boolean, default=True)
+    creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)

@@ -883,14 +883,56 @@ def orden_de_prueba(user: User = Depends(con_llave), db: Session = Depends(get_d
             "activo": cerebro.activo(db)}
 
 
-@router.get("/cerebro/dotacion")
-def dotacion(ordenes_normal: float | None = None, ordenes_pico: float | None = None, margen: int = 20,
-             user: User = Depends(con_llave), db: Session = Depends(get_db)):
-    """¿Cuánta gente necesito? Con los datos reales de la tienda (o con las órdenes por día que escriba el CEO)."""
+def _dotacion(db: Session, ordenes_normal, ordenes_pico, margen: int, zona: str | None, municipio: str | None) -> dict:
     from .. import dotacion as dot
     if (ordenes_normal is not None and not 0 <= ordenes_normal <= 500) or (ordenes_pico is not None and not 0 <= ordenes_pico <= 500):
         raise HTTPException(422, "Escribe un número de órdenes por día entre 0 y 500")
-    return dot.calcular(db, None, ordenes_normal, ordenes_pico, max(0, min(100, margen)) / 100)
+    if zona and zona not in dot.ZONAS:
+        raise HTTPException(422, "Zona inválida (Oeste, Central o Este)")
+    if municipio and municipio not in municipios.MUNICIPIOS:
+        raise HTTPException(422, "Municipio inválido")
+    return dot.calcular(db, None, ordenes_normal, ordenes_pico, max(0, min(100, margen)) / 100, zona=zona or None, municipio=municipio or None)
+
+
+@router.get("/cerebro/dotacion")
+def dotacion(ordenes_normal: float | None = None, ordenes_pico: float | None = None, margen: int = 20, zona: str = "", municipio: str = "",
+             user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """¿Cuánta gente necesito? Con los datos reales de la tienda (o con las órdenes por día que escriba el CEO)."""
+    return _dotacion(db, ordenes_normal, ordenes_pico, margen, zona, municipio)
+
+
+@router.get("/dotacion")
+def dotacion_ventas(ordenes_normal: float | None = None, ordenes_pico: float | None = None, margen: int = 20, zona: str = "", municipio: str = "",
+                    user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """La misma calculadora para ventas y el centro de control."""
+    return _dotacion(db, ordenes_normal, ordenes_pico, margen, zona, municipio)
+
+
+class Pregunta(BaseModel):
+    texto: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/cerebro/preguntar")
+def preguntar_al_cerebro(body: Pregunta, user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Chat con el cerebro para ventas y el centro de control: responde con los datos del sistema."""
+    from .. import cerebro_chat
+    return cerebro_chat.responder(db, user, body.texto)
+
+
+@router.get("/cerebro/consultas")
+def consultas_al_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """El CEO ve qué le preguntan al cerebro y qué no supo responder (para enseñarle)."""
+    from ..models import ConsultaCerebro
+    filas = db.scalars(select(ConsultaCerebro).order_by(ConsultaCerebro.id.desc()).limit(100)).all()
+    return [{"pregunta": c.pregunta, "respuesta": c.respuesta, "entendida": c.entendida, "quien": (db.get(User, c.user_id).nombre if c.user_id and db.get(User, c.user_id) else ""),
+             "creado": c.creado.isoformat() + "Z"} for c in filas]
+
+
+@router.get("/dotacion/zonas")
+def dotacion_zonas(dias: int = 30, user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Métricas por zona y por municipio de Caracas: de dónde salen las órdenes y cuánta gente hace falta en cada una."""
+    from .. import dotacion as dot
+    return dot.por_zonas(db, max(7, min(365, dias)))
 
 
 class Encendido(BaseModel):

@@ -46,7 +46,7 @@
     { g: "Centro de soporte", i: "◎", hijos: [["mensajeria", "Mensajería"], ["reportes", "Reportes", "rep"], ["resenas", "Reseñas"]] },
     { k: "anuncios", t: "Banners y aliados", i: "▤" },
     { sec: "VENTAS Y FINANZAS" },
-    { g: "Departamento de ventas", i: "📈", hijos: [["ventas", "Panel de ventas"], ["asignaciones", "Asignaciones por aprobar", "asig"]] },
+    { g: "Departamento de ventas", i: "📈", hijos: [["ventas", "Panel de ventas"], ["asignaciones", "Asignaciones por aprobar", "asig"], ["dotacion", "Zonas y personal"]] },
     { g: "Finanzas", i: "💼", hijos: [["finanzas", "Finanzas y contabilidad"], ["transacciones", "Transacciones"], ["liquidaciones", "Liquidaciones"]] },
     { sec: "NEGOCIO" },
     { k: "tasa", t: "Tasa BCV", i: "💱" },
@@ -62,7 +62,7 @@
     { k: "historial", t: "Historial de actividad", i: "📒", ceo: true },
   ];
   const TITULOS = { inicio: ["Tableros", "Panel principal"], tecnicos: ["Técnicos instaladores", "Técnicos y ayudantes"], empresas: ["Registros", "Empresas aliadas"], clientes: ["Registros", "Clientes"],
-    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], asignaciones: ["Ventas", "Asignaciones por aprobar"], cerebro: ["Operación", "Cerebro AHA"], transacciones: ["Finanzas", "Transacciones"],
+    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], asignaciones: ["Ventas", "Asignaciones por aprobar"], dotacion: ["Ventas", "Zonas de Caracas y personal"], cerebro: ["Operación", "Cerebro AHA"], transacciones: ["Finanzas", "Transacciones"],
     mensajeria: ["Centro de soporte", "Mensajería"], liquidaciones: ["Finanzas", "Liquidaciones"], verificaciones: ["Técnicos", "Verificaciones"], verificaciones_tecnicos: ["Técnicos instaladores", "Verificaciones"], transportistas: ["Conductores", "Conductores y ayudantes"],
     verificaciones_transportistas: ["Conductores", "Verificaciones"], reportes: ["Centro de soporte", "Reportes"],
     resenas: ["Centro de soporte", "Reseñas"], auditoria: ["Administración", "Auditoría del equipo"], usuarios: ["Administración", "Usuarios y permisos"], correos: ["Administración", "Correos corporativos"], historial: ["Administración", "Historial de actividad"], sistemas: ["Administración", "Departamento de sistemas"],
@@ -70,7 +70,7 @@
 
   // Permiso que necesita cada pantalla (el CEO lo asigna a cada usuario)
   const PERM_RUTA = { inicio: "ver_tablero", clientes: "ver_clientes", empresas: "ver_empresas", tecnicos: "ver_tecnicos", verificaciones: "ver_tecnicos", transportistas: "ver_tecnicos", verificaciones_tecnicos: "ver_tecnicos", verificaciones_transportistas: "ver_tecnicos",
-    ordenes: "ver_ordenes", asignaciones: "ver_ventas", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
+    ordenes: "ver_ordenes", asignaciones: "ver_ventas", dotacion: "ver_ventas", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
     anuncios: "banners", finanzas: "ver_finanzas", diseno: "diseno", ventas: "ver_ventas", tasa: "ver_tablero", precios: "ver_tablero", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
   const puede = (k) => S.yo?.es_ceo || !PERM_RUTA[k] || (S.yo?.permisos || []).includes(PERM_RUTA[k]);
   const puedeHacer = (p) => S.yo?.es_ceo || (S.yo?.permisos || []).includes(p);
@@ -750,10 +750,62 @@
     dotacionCerebro(cab).catch((x) => ($("#dot").innerHTML = `<p class="error">${esc(x.message)}</p>`));
   }
 
+  // ---------- Chat con el cerebro (ventas y centro de control) ----------
+  function chatCerebro() {
+    const rutas = ["ventas", "asignaciones", "dotacion"], ya = $("#cc-btn");
+    if (!rutas.includes(S.ruta) || !puede("asignaciones")) { if (ya) ya.remove(); $("#cc-win")?.remove(); return; }
+    if (ya) return;
+    S.ccHist = S.ccHist || [{ de: "cerebro", t: "Hola, soy el Cerebro AHA. Pregúntame por guardias, órdenes, alarmas, zonas, personal o tiempos." }];
+    const b = document.createElement("button"); b.id = "cc-btn"; b.type = "button"; b.className = "cc-btn"; b.innerHTML = "🧠 Preguntar al cerebro";
+    document.body.appendChild(b);
+    const sug = ["¿Quién está de guardia hoy?", "¿Hay alarmas?", "¿Cuánta gente necesito en Chacao?", "¿Quién está libre cerca de Catia?", "¿Está equilibrado el reparto?"];
+    const pintarChat = () => {
+      const w = $("#cc-win"); if (!w) return;
+      w.querySelector(".cc-msgs").innerHTML = S.ccHist.map((m) => `<div class="cc-m ${m.de}">${esc(m.t)}</div>`).join("");
+      w.querySelector(".cc-msgs").scrollTop = 1e6;
+    };
+    b.onclick = () => {
+      if ($("#cc-win")) { $("#cc-win").remove(); return; }
+      const w = document.createElement("div"); w.id = "cc-win"; w.className = "cc-win"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "Chat con el Cerebro AHA");
+      w.innerHTML = `<div class="cc-cab"><b>🧠 Cerebro AHA</b><span class="total">responde con los datos del sistema</span><button type="button" class="cc-x" aria-label="Cerrar">✕</button></div>
+        <div class="cc-msgs" aria-live="polite"></div><div class="cc-sug">${sug.map((x) => `<button type="button">${esc(x)}</button>`).join("")}</div>
+        <form class="cc-f"><input id="cc-in" placeholder="Escribe tu pregunta…" autocomplete="off" maxlength="500"><button class="btn pri" type="submit">Enviar</button></form>`;
+      document.body.appendChild(w); pintarChat(); $("#cc-in").focus();
+      w.querySelector(".cc-x").onclick = () => w.remove();
+      const enviar = async (texto) => {
+        if (!texto.trim()) return;
+        S.ccHist.push({ de: "yo", t: texto }); S.ccHist.push({ de: "cerebro pensando", t: "Revisando…" }); pintarChat();
+        try { const r = await api("/supervisor/cerebro/preguntar", { body: { texto } }); S.ccHist.pop(); S.ccHist.push({ de: "cerebro", t: r.respuesta }); }
+        catch (x) { S.ccHist.pop(); S.ccHist.push({ de: "cerebro", t: "No pude responder: " + x.message }); }
+        pintarChat();
+      };
+      w.querySelector(".cc-f").onsubmit = (ev) => { ev.preventDefault(); const i = $("#cc-in"); const t = i.value; i.value = ""; enviar(t); };
+      w.querySelectorAll(".cc-sug button").forEach((x) => (x.onclick = () => enviar(x.textContent)));
+    };
+  }
+
+  // ---------- Ventas: métricas por zona de Caracas y la calculadora de personal ----------
+  async function pagDotacion(main) {
+    const z = await api("/supervisor/dotacion/zonas");
+    const fila = (x) => `<tr><td class="nombre">${esc(x.nombre)}${x.equipo_propio === false ? `<div class="total">sin equipo propio: la cubre la guardia de la tienda</div>` : ""}</td>
+      <td>${x.ordenes}</td><td><span class="nuc-bar" style="display:inline-block;width:90px;vertical-align:middle"><i style="width:${x.porcentaje}%"></i></span> ${x.porcentaje} %</td>
+      <td>${x.por_dia}</td><td>${x.pico}</td><td>${x.km_a_la_tienda == null ? "—" : x.km_a_la_tienda + " km"}</td><td><b>${x.de_guardia_normal}</b> · pico ${x.de_guardia_pico}</td></tr>`;
+    const tabla = (t, filas) => `<div class="tabla"><div class="barra"><b style="flex:1">${t}</b></div><table><thead><tr><th>Lugar</th><th>Órdenes</th><th>Del total</th><th>Por día</th><th>Día pico</th><th>Distancia a la tienda</th><th>De guardia necesarios</th></tr></thead>
+      <tbody>${filas.map(fila).join("")}</tbody></table></div>`;
+    main.innerHTML += `<p class="total" style="margin-top:-6px">De dónde salen las órdenes de los clientes de ${esc(z.tienda)} en los últimos ${z.dias} días (${z.ordenes} órdenes en ${z.dias_con_ordenes} días) y cuánta gente hace falta para atender cada zona. Cada profesional rinde unas ${z.rinde_por_dia} órdenes al día.</p>
+      <div style="display:grid;gap:12px;margin-bottom:14px">${tabla("Por zona", z.zonas)}${tabla("Por municipio", z.municipios)}</div>
+      <p class="total">${esc(z.nota)}</p>
+      <div id="dotv" style="margin-top:12px"><p class="total">Calculando…</p></div>`;
+    await dotacionUI("#dotv", "/supervisor/dotacion", () => ({}));
+  }
+
   // ---------- ¿Cuánta gente necesito? (dotación calculada con la base de datos del cerebro) ----------
-  async function dotacionCerebro(cab, valores) {
-    const q = valores ? `?ordenes_normal=${valores.n}&ordenes_pico=${valores.p}&margen=${valores.m}` : "";
-    const r = await api("/supervisor/cerebro/dotacion" + q, { headers: cab() });
+  function dotacionCerebro(cab, valores) { return dotacionUI("#dot", "/supervisor/cerebro/dotacion", cab, valores); }
+  async function dotacionUI(raiz, ruta, cab, valores) {
+    const sel = valores?.sel || "";
+    const filtro = sel.startsWith("z:") ? `zona=${encodeURIComponent(sel.slice(2))}` : sel.startsWith("m:") ? `municipio=${encodeURIComponent(sel.slice(2))}` : "";
+    const qs = [valores && valores.n != null ? `ordenes_normal=${valores.n}&ordenes_pico=${valores.p}&margen=${valores.m}` : "", filtro].filter(Boolean).join("&");
+    const r = await api(ruta + (qs ? "?" + qs : ""), { headers: cab() });
     const E = r.entradas, F = { datos: "de sus datos", escrito: "escrito por ti", falta: "sin datos todavía", aprendido: "aprendido", arranque: "valor de arranque" };
     const caja = "width:90px;height:36px;border-radius:8px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 10px";
     const col = (t, d) => `<div class="card" style="min-height:0"><div class="tit">${t}</div><div class="grande">${d.equipo_total}</div>
@@ -761,9 +813,12 @@
         <div class="nuc-chips" style="margin-top:8px"><span>${d.mixtos} mixtos</span><span>${d.conductores} conductores</span><span>${d.instaladores} instaladores</span><span>${d.ayudantes} ayudantes por día</span></div></div>`;
     const TX = { traslado: "Traslado", instalacion: "Instalación", traslado_instalacion: "Traslado e instalación" };
     const act = r.actual, fal = r.faltan_para_pico;
-    $("#dot").innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>¿Cuánta gente necesito? · ${esc(r.tienda)} y sus alrededores</b>
-        <div class="total" style="margin-top:4px">El cerebro lo calcula con su base de datos. Si todavía no hay datos, escribe las órdenes por día que esperas.</div>
+    const OPC = [["", "Toda Caracas"], ["z:Oeste", "Zona Oeste"], ["z:Central", "Zona Centro"], ["z:Este", "Zona Este"],
+      ["m:Libertador", "Libertador"], ["m:Chacao", "Chacao"], ["m:Baruta", "Baruta"], ["m:Sucre", "Sucre"], ["m:El Hatillo", "El Hatillo"]];
+    $(raiz).innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>¿Cuánta gente necesito? · ${esc(r.seleccion)} · clientes de ${esc(r.tienda)}</b>
+        <div class="total" style="margin-top:4px">El cerebro lo calcula con su base de datos. Elige una zona o un municipio, o escribe las órdenes por día que esperas.</div>
         <form id="dotf" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:10px">
+          <label class="total">Zona de Caracas<br><select id="dz" style="${caja};width:170px">${OPC.map(([k, t]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${t}</option>`).join("")}</select></label>
           <label class="total">Órdenes en un día normal<br><input id="dn" type="number" min="0" max="500" step="1" value="${E.ordenes_normal.valor}" style="${caja}"></label>
           <label class="total">En un día pico<br><input id="dp" type="number" min="0" max="500" step="1" value="${E.ordenes_pico.valor}" style="${caja}"></label>
           <label class="total">Margen %<br><input id="dm" type="number" min="0" max="100" step="5" value="${E.margen}" style="${caja}"></label>
@@ -779,8 +834,10 @@
           ${["A", "B", "C"].map((g) => `<tr><td class="nombre">Grupo ${g}</td><td>${act[g].total} <span class="total">(${act[g].mixtos} mixtos, ${act[g].conductores} cond., ${act[g].instaladores} inst., ${act[g].ayudantes} ayud.)</span></td>
             <td>${fal[g].profesionales || fal[g].ayudantes ? `<b>${fal[g].profesionales} profesional(es)</b>${fal[g].ayudantes ? ` y ${fal[g].ayudantes} ayudante(s)` : ""}` : `<span class="est ok">Completo</span>`}</td></tr>`).join("")}
           <tr><td class="nombre">Retén</td><td>${act.RETEN.total}</td><td>${act.RETEN.total >= r.pico.reten ? `<span class="est ok">Completo</span>` : `<b>${r.pico.reten - act.RETEN.total}</b>`}</td></tr></tbody></table></div></div>`;
-    $("#dotf").onsubmit = (ev) => { ev.preventDefault(); dotacionCerebro(cab, { n: Number($("#dn").value) || 0, p: Number($("#dp").value) || 0, m: Number($("#dm").value) || 0 }).catch((x) => ($("#dot").insertAdjacentHTML("beforeend", `<p class="error">${esc(x.message)}</p>`))); };
-    $("#dr").onclick = () => dotacionCerebro(cab);
+    const fallo = (x) => $(raiz).insertAdjacentHTML("beforeend", `<p class="error">${esc(x.message)}</p>`);
+    $("#dotf").onsubmit = (ev) => { ev.preventDefault(); dotacionUI(raiz, ruta, cab, { sel: $("#dz").value, n: Number($("#dn").value) || 0, p: Number($("#dp").value) || 0, m: Number($("#dm").value) || 0 }).catch(fallo); };
+    $("#dz").onchange = () => dotacionUI(raiz, ruta, cab, { sel: $("#dz").value }).catch(fallo);  // al cambiar de zona, usa los datos de esa zona
+    $("#dr").onclick = () => dotacionUI(raiz, ruta, cab, { sel: $("#dz").value }).catch(fallo);
   }
 
   // ---------- Lo que el cerebro aprende en el camino: llegadas, cierres y tiempos ----------
@@ -2023,6 +2080,7 @@
       else if (S.ruta === "tasa") await pagTasa(main);
       else if (S.ruta === "cerebro") await pagCerebro(main);
       else if (S.ruta === "asignaciones") await pagAsignaciones(main);
+      else if (S.ruta === "dotacion") await pagDotacion(main);
       else if (S.ruta === "tarifas") await pagTarifas(main);
       else if (S.ruta === "precios") await pagPrecios(main);
       else if (S.ruta === "qrs") await pagQrs(main);
@@ -2033,6 +2091,7 @@
       else if (S.ruta === "mensajeria") await mensajeria(main);
       else await tabla(main, S.ruta);
     } catch (e) { main.innerHTML += `<p class="error">${esc(e.message)}</p>`; }
+    chatCerebro();  // ventana de chat con el cerebro en las pantallas de ventas
     anotarConsulta(main);
   }
 
