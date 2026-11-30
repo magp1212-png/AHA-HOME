@@ -1928,7 +1928,7 @@
     const nuevas = ns.filter((n) => !n.leida), leidas = ns.filter((n) => n.leida), lista = tab === "nuevas" ? nuevas : leidas, pend = pendientesCampana();
     const item = (n) => `<div class="cm-i ${n.leida ? "" : "nueva"} ${claseNoti(n.titulo)}" data-n="${n.id}"><span class="bz-ic">${icoNoti(n.titulo)}</span>
         <div><b>${esc(n.titulo)}</b><small>${esc(n.texto)}</small><em>${fmt("", n.fecha)}</em></div></div>`;
-    m.innerHTML = `<div class="cm-cab"><b>Notificaciones</b>${nuevas.length ? `<button class="enlace" id="cmtodas">Marcar todas como leídas</button>` : ""}</div>
+    m.innerHTML = `<div class="cm-cab"><b>Notificaciones</b><span class="cm-acc">${nuevas.length ? `<button class="enlace" id="cmtodas">Marcar todas como leídas</button>` : ""}<button class="cm-cerrar" id="cmx" title="Cerrar" aria-label="Cerrar notificaciones">✕</button></span></div>
       <div class="cm-tabs"><button class="${tab === "nuevas" ? "on" : ""}" data-ct="nuevas">Nuevas (${nuevas.length + pend.reduce((t, x) => t + x.n, 0)})</button><button class="${tab === "leidas" ? "on" : ""}" data-ct="leidas">Leídas</button></div>
       <div class="cm-lista">${tab === "nuevas" && pend.length ? `<div class="cm-sec">PENDIENTES POR ATENDER</div>` + pend.map((x) => `<a class="cm-i nueva" href="#${x.r}"><span class="bz-ic">${x.i}</span><div><b>${x.t}</b><small>${x.n} pendiente(s) · toca para ir</small></div></a>`).join("") : ""}
         ${lista.length ? (tab === "nuevas" ? `<div class="cm-sec">AVISOS</div>` : "") + lista.slice(0, 25).map(item).join("")
@@ -1936,10 +1936,12 @@
       ${puede("ventas") ? `<a class="cm-pie" href="#ventas">Ver todo en Ventas ›</a>` : ""}`;
     m.querySelectorAll("[data-ct]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); S.camTab = b.dataset.ct; pintarCampana(); }));
     m.querySelectorAll("a.cm-i").forEach((a) => (a.onclick = () => { m.hidden = true; }));
+    $("#cmx").onclick = (e) => { e.stopPropagation(); m.hidden = true; };
     const t = $("#cmtodas"); if (t) t.onclick = async (e) => { e.stopPropagation(); await api("/notificaciones/leer", { body: {} }); revisarCampana(true); };
     m.querySelectorAll("[data-n]").forEach((x) => (x.onclick = async () => { await api(`/notificaciones/${x.dataset.n}/leer`, { body: {} }).catch(() => {}); m.hidden = true; if (puede("ventas")) location.hash = "ventas"; revisarCampana(true); }));
   }
-  document.addEventListener("click", (e) => { const m = document.getElementById("camm"); if (m && !m.hidden && !e.target.closest(".campana")) m.hidden = true; });
+  document.addEventListener("click", (e) => { const m = document.getElementById("camm"); if (m && !m.hidden && !e.target.closest(".campana, .cam-menu")) m.hidden = true; });
+  document.addEventListener("keydown", (e) => { const m = document.getElementById("camm"); if (e.key === "Escape" && m && !m.hidden) m.hidden = true; });
 
   // ---------- Departamento de ventas ----------
   const VEN_TABS = [["resumen", "Resumen"], ["nuevo", "Nuevos"], ["cancelado", "Cancelados"], ["reprogramado", "Reprogramados"], ["fallido", "Entregas fallidas"], ["completado", "Completados"]];
@@ -2131,7 +2133,16 @@
         <div class="cuerpo"><nav class="lat ${S.latOculta ? "oculto" : ""}">${menuHTML()}</nav><main class="main"></main></div>`;
       $("#hamb").onclick = () => { S.latOculta = !S.latOculta; $(".lat").classList.toggle("oculto"); };
       $("#tema").onclick = () => { const n = document.documentElement.dataset.tema === "oscuro" ? "claro" : "oscuro"; document.documentElement.dataset.tema = n; localStorage.setItem("ahahome.panel.tema", n); pintar(); };
-      $("#cam").onclick = (e) => { e.stopPropagation(); const m = $("#camm"); m.hidden = !m.hidden; if (!m.hidden) pintarCampana(); };
+      $("#cam").onclick = (e) => {
+        e.stopPropagation(); const m = $("#camm");
+        // La bandeja se desliza desde el borde: va directo en <body> para que la barra superior (vidrio) no la recorte
+        if (m.parentElement !== document.body) {
+          document.querySelectorAll("body > .cam-menu, body > .cam-velo").forEach((x) => x.remove());
+          const v = document.createElement("div"); v.className = "cam-velo"; v.onclick = () => { m.hidden = true; };
+          document.body.append(m, v);
+        }
+        m.hidden = !m.hidden; if (!m.hidden) pintarCampana();
+      };
       revisarCampana(true);
       $("#um").onclick = (e) => { e.stopPropagation(); const m = $("#umm"), abre = m.style.display === "none"; m.style.display = abre ? "block" : "none"; $("#um").setAttribute("aria-expanded", abre); $("#um").classList.toggle("abierto", abre); };
       $("#sal").onclick = () => salir(true);
