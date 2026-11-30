@@ -1,0 +1,290 @@
+<title>Genio AHA en 3D</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: escena 3D a lo ancho (el panel de AHA HOME de fondo y el Genio AHA delante), y debajo los botones de cada acción.
+   Personaje original de AHA: piel lima, turbante azul marino con gema, muñequeras con franja lima, cinturón con el logo. */
+:root {
+  --fondo: #ECEEF6; --texto: #17192F; --suave: #5B6088; --marino: #21244D; --lima: #CFD72A; --tarjeta: #FFFFFF; --linea: #D5D8E8;
+  --titulo-f: "Sora", "Inter", system-ui, sans-serif; --texto-f: "Inter", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --fondo: #0F1126; --texto: #ECEEFA; --suave: #A6ABCF; --tarjeta: #171A36; --linea: #2C3163; color-scheme: dark } }
+:root[data-theme="dark"] { --fondo: #0F1126; --texto: #ECEEFA; --suave: #A6ABCF; --tarjeta: #171A36; --linea: #2C3163; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--fondo); color: var(--texto); font-family: var(--texto-f); font-size: 15px; line-height: 1.5 }
+.env { max-width: 1180px; margin: 0 auto; padding-block: 22px 36px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px }
+h1 { font-family: var(--titulo-f); font-size: clamp(24px, 3.6vw, 36px); margin: 0; letter-spacing: -.02em }
+.sub { margin: 4px 0 0; color: var(--suave); max-width: 72ch }
+.escena { position: relative; aspect-ratio: 16 / 9; width: 100%; max-width: 100%; border-radius: 22px; overflow: hidden; border: 1px solid #C9CDE2;
+  background: radial-gradient(120% 100% at 50% 0%, #FFFFFF 0%, #E9ECF7 60%, #DDE1F2 100%); box-shadow: 0 20px 50px rgba(33,36,77,.18) }
+.escena canvas { display: block; width: 100%; height: 100% }
+.globo { position: absolute; transform: translate(-50%, -100%); background: #fff; color: #17192F; border: 1.5px solid #21244D; border-radius: 12px; padding: 6px 12px;
+  font: 700 clamp(10px, 1.3vw, 14px) var(--texto-f); white-space: nowrap; box-shadow: 0 6px 16px rgba(33,36,77,.2); transition: opacity .3s; pointer-events: none }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px }
+.btn { border: 1.5px solid var(--linea); background: var(--tarjeta); color: var(--texto); border-radius: 999px; padding: 9px 16px; font: 700 14px var(--texto-f); cursor: pointer }
+.btn[aria-pressed="true"] { background: var(--marino); color: #fff; border-color: var(--marino) }
+.btn:focus-visible { outline: 3px solid var(--lima); outline-offset: 2px }
+.nota { color: var(--suave); font-size: 14px; max-width: 78ch; margin: 0 } .nota b { color: var(--texto) }
+</style>
+
+<div class="env">
+  <header><h1>Genio AHA en 3D</h1>
+    <p class="sub">Personaje propio de AHA, ahora con volumen, luz y sombras. Vuela por la pantalla, presenta, lee el informe, escribe en la PC y aparece y desaparece en una nube de humo, todo a la vez.</p></header>
+  <section class="escena" id="escena" aria-label="Escena 3D con el Genio AHA sobre el panel de AHA HOME">
+    <canvas id="c" role="img" aria-label="Tres Genios AHA en 3D: uno vuela y presenta, otro lee un informe y otro escribe en una computadora"></canvas>
+    <div class="globo" id="globo" style="opacity:0"></div>
+  </section>
+  <div class="ctrl" role="group" aria-label="Qué hace el genio">
+    <button class="btn" type="button" data-m="todo" aria-pressed="true">Todo a la vez</button>
+    <button class="btn" type="button" data-m="vuela" aria-pressed="false">Vuela y presenta</button>
+    <button class="btn" type="button" data-m="lee" aria-pressed="false">Lee un libro</button>
+    <button class="btn" type="button" data-m="escribe" aria-pressed="false">Escribe en la PC</button>
+    <button class="btn" type="button" data-m="aparece" aria-pressed="false">Aparece y desaparece</button>
+  </div>
+  <p class="nota"><b>Diseño original de AHA:</b> piel verde lima con brillo, turbante azul marino con gema lima, muñequeras azul marino con franja lima, cinturón con el logo de AHA y cola de humo en espiral que sale de la lámpara. No copia a ningún genio de película ni de cómic.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  var T = THREE, cv = document.getElementById("c"), caja = cv.parentElement, globo = document.getElementById("globo");
+  var reducir = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+  r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
+  var escena = new T.Scene(), cam = new T.PerspectiveCamera(34, 16 / 9, 0.1, 100);
+  cam.position.set(0, 1.2, 14); cam.lookAt(0, 0.6, 0);
+
+  // ---------- Luces: llave cálida, relleno frío y luz de borde lima ----------
+  escena.add(new T.HemisphereLight(0xFFFFFF, 0x9AA0C8, 0.6));
+  var llave = new T.DirectionalLight(0xFFF6E8, 1.05); llave.position.set(4, 8, 7); llave.castShadow = true;
+  llave.shadow.mapSize.set(1024, 1024); llave.shadow.camera.left = -9; llave.shadow.camera.right = 9; llave.shadow.camera.top = 6; llave.shadow.camera.bottom = -5;
+  escena.add(llave);
+  var borde = new T.DirectionalLight(0xE6EC7A, 0.8); borde.position.set(-6, 3, -4); escena.add(borde);
+
+  // ---------- El panel de AHA HOME de fondo (pintado en un lienzo) ----------
+  var lz = document.createElement("canvas"); lz.width = 1600; lz.height = 900; var g = lz.getContext("2d");
+  function rr(x, y, w, h, rad, col) { g.fillStyle = col; g.beginPath(); g.moveTo(x + rad, y); g.arcTo(x + w, y, x + w, y + h, rad); g.arcTo(x + w, y + h, x, y + h, rad); g.arcTo(x, y + h, x, y, rad); g.arcTo(x, y, x + w, y, rad); g.fill(); }
+  var gr = g.createLinearGradient(0, 0, 1600, 900); gr.addColorStop(0, "#F4F5FB"); gr.addColorStop(.6, "#EEF1D8"); gr.addColorStop(1, "#E3E5FA"); g.fillStyle = gr; g.fillRect(0, 0, 1600, 900);
+  rr(30, 26, 1540, 70, 22, "rgba(255,255,255,.9)"); rr(60, 50, 120, 22, 11, "#E1E77A"); rr(200, 50, 160, 22, 11, "#E4E6F2"); rr(380, 50, 900, 22, 11, "#E4E6F2");
+  rr(30, 120, 220, 750, 22, "rgba(255,255,255,.9)"); for (var i = 0; i < 9; i++) rr(55, 150 + i * 50, 170, 16, 8, i === 1 ? "#E8EDA2" : "#E4E6F2");
+  g.fillStyle = "#17192F"; g.font = "800 40px Inter, sans-serif"; g.fillText("Genio AHA", 290, 170);
+  [["Finanzas", "#E0A100", "$ 1.240"], ["Ventas", "#1E8A4C", "38 órdenes"], ["Profesionales", "#1E8A4C", "10 activos"]].forEach(function (c, i) {
+    var x = 290 + i * 430; rr(x, 200, 400, 300, 20, "#FFFFFF"); g.fillStyle = "#17192F"; g.font = "700 26px Inter, sans-serif"; g.fillText(c[0], x + 30, 250);
+    g.fillStyle = c[1]; g.beginPath(); g.arc(x + 48, 300, 18, 0, 7); g.fill(); g.fillStyle = "#21244D"; g.font = "800 50px Inter, sans-serif"; g.fillText(c[2], x + 30, 390);
+    rr(x + 30, 420, 340, 14, 7, "#EDEFF7"); rr(x + 30, 450, 230, 14, 7, "#EDEFF7");
+  });
+  rr(290, 530, 830, 330, 20, "#FFFFFF"); rr(1150, 530, 400, 330, 20, "#FFFFFF");
+  g.fillStyle = "#17192F"; g.font = "700 26px Inter, sans-serif"; g.fillText("Caracas en vivo", 320, 580); g.fillText("Sistemas", 1180, 580);
+  var fondo = new T.Mesh(new T.PlaneGeometry(26, 14.6), new T.MeshBasicMaterial({ map: new T.CanvasTexture(lz) }));
+  fondo.position.set(0, 0.6, -4); escena.add(fondo);
+  var suelo = new T.Mesh(new T.PlaneGeometry(40, 20), new T.ShadowMaterial({ opacity: 0.18 })); suelo.rotation.x = -Math.PI / 2; suelo.position.y = -3.2; suelo.receiveShadow = true; escena.add(suelo);
+
+  // ---------- Materiales del Genio AHA ----------
+  var M = {
+    piel: new T.MeshPhysicalMaterial({ color: 0xC6D23A, roughness: 0.38, clearcoat: 0.35, clearcoatRoughness: 0.4, sheen: 0, emissive: 0x3A3F05, emissiveIntensity: 0.25 }),
+    humo: new T.MeshPhysicalMaterial({ color: 0xCAD448, roughness: 0.45, transparent: true, opacity: 0.92, emissive: 0x4A4F08, emissiveIntensity: 0.3 }),
+    marino: new T.MeshStandardMaterial({ color: 0x21244D, roughness: 0.45, metalness: 0.15 }),
+    lima: new T.MeshStandardMaterial({ color: 0xCFD72A, roughness: 0.3, metalness: 0.2, emissive: 0x6E7310, emissiveIntensity: 0.35 }),
+    gema: new T.MeshPhysicalMaterial({ color: 0xE6EC7A, roughness: 0.05, metalness: 0.1, clearcoat: 1, emissive: 0x9AA215, emissiveIntensity: 0.6 }),
+    blanco: new T.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.3 }),
+    ojo: new T.MeshStandardMaterial({ color: 0x17192F, roughness: 0.2 }),
+    boca: new T.MeshStandardMaterial({ color: 0x2A1E3A, roughness: 0.6 }),
+    lengua: new T.MeshStandardMaterial({ color: 0xE86A6A, roughness: 0.6 }),
+    mejilla: new T.MeshStandardMaterial({ color: 0xF2A65A, roughness: 0.8, transparent: true, opacity: 0.45 }),
+    pantalla: new T.MeshBasicMaterial({ color: 0xFFFFFF }),
+  };
+  function malla(geo, mat, x, y, z) { var m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; return m; }
+
+  // Brazo: tubo curvo con muñequera y mano
+  function brazo(lado) {
+    var grupo = new T.Group(); grupo.position.set(lado * 0.95, 0.55, 0);
+    var hombro = malla(new T.SphereGeometry(0.36, 24, 18), M.piel); grupo.add(hombro);
+    var codo = new T.Group(); grupo.add(codo);
+    var sup = malla(new T.CylinderGeometry(0.27, 0.3, 0.9, 20), M.piel, lado * 0.42, -0.2, 0); sup.rotation.z = lado * 1.15; codo.add(sup);
+    var ante = new T.Group(); ante.position.set(lado * 0.82, -0.38, 0); codo.add(ante);
+    ante.add(malla(new T.SphereGeometry(0.26, 18, 14), M.piel));
+    var ant = malla(new T.CylinderGeometry(0.22, 0.26, 0.8, 18), M.piel, 0, 0.38, 0); ante.add(ant);
+    var mun = malla(new T.CylinderGeometry(0.26, 0.26, 0.2, 24), M.marino, 0, 0.74, 0); ante.add(mun);
+    var franja = malla(new T.TorusGeometry(0.265, 0.035, 8, 32), M.lima, 0, 0.74, 0); franja.rotation.x = Math.PI / 2; ante.add(franja);
+    var mano = malla(new T.SphereGeometry(0.27, 20, 16), M.piel, 0, 1.0, 0); mano.scale.set(1, 1.1, 0.75); ante.add(mano);
+    for (var i = 0; i < 4; i++) { var d = malla((T.CapsuleGeometry ? new T.CapsuleGeometry(0.06, 0.22, 4, 8) : new T.CylinderGeometry(0.06, 0.06, 0.3, 8)), M.piel, (i - 1.5) * 0.11, 1.28, 0.02); d.rotation.z = (i - 1.5) * -0.18; ante.add(d); }
+    var pulgar = malla(new T.CylinderGeometry(0.065, 0.065, 0.24, 8), M.piel, -lado * 0.22, 1.02, 0.08); pulgar.rotation.z = lado * 0.9; ante.add(pulgar);
+    return { grupo: grupo, codo: codo, ante: ante };
+  }
+
+  function crearGenio() {
+    var G = new T.Group();
+    // Lámpara con el logo de AHA
+    var perfil = [[0, 0], [0.9, 0.05], [1.15, 0.3], [1.05, 0.55], [0.55, 0.7], [0.3, 0.85], [0, 0.88]].map(function (p) { return new T.Vector2(p[0], p[1]); });
+    var lampara = malla(new T.LatheGeometry(perfil, 40), M.marino, 0, -3.15, 0); lampara.scale.set(1.15, 1, 0.8); G.add(lampara);
+    var pico = malla(new T.ConeGeometry(0.18, 1.1, 16), M.marino, 1.35, -2.75, 0); pico.rotation.z = -1.05; G.add(pico);
+    var asa = malla(new T.TorusGeometry(0.38, 0.08, 10, 30, Math.PI * 1.3), M.marino, -1.28, -2.7, 0); asa.rotation.z = 1.2; G.add(asa);
+    var logo = malla(new T.BoxGeometry(0.34, 0.3, 0.06), M.lima, 0, -2.75, 0.84); logo.rotation.z = Math.PI / 4; G.add(logo);
+    // Cola de humo en espiral (se ondula sola)
+    var cola = new T.Group(); G.add(cola);
+    var puntos = []; for (var k = 0; k <= 40; k++) { var t = k / 40; puntos.push(new T.Vector3(Math.sin(t * 9) * 0.55 * (1 - t * 0.6), -2.5 + t * 2.4, Math.cos(t * 9) * 0.35 * (1 - t))); }
+    var radios = function (t) { return 0.12 + t * t * 0.95; };
+    var colaMalla = null;
+    function hacerCola(fase) {
+      var ps = puntos.map(function (p, k) { var t = k / 40; return new T.Vector3(p.x + Math.sin(fase + t * 6) * 0.25 * (1 - t), p.y, p.z + Math.cos(fase * 0.8 + t * 5) * 0.18 * (1 - t)); });
+      var curva = new T.CatmullRomCurve3(ps), geo = new T.TubeGeometry(curva, 80, 1, 18, false);
+      var pos = geo.attributes.position, nor = geo.attributes.normal, cen = new T.Vector3();
+      for (var i = 0; i < pos.count; i++) { var seg = Math.floor(i / 19), t = seg / 80; curva.getPointAt(Math.min(1, t), cen);
+        var v = new T.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).sub(cen).multiplyScalar(radios(t)).add(cen); pos.setXYZ(i, v.x, v.y, v.z); }
+      geo.computeVertexNormals();
+      if (colaMalla) { colaMalla.geometry.dispose(); colaMalla.geometry = geo; } else { colaMalla = malla(geo, M.humo); cola.add(colaMalla); }
+    }
+    hacerCola(0);
+    // Torso de cómic: pecho ancho que se angosta hacia la cola
+    var torsoPerfil = [[0.9, -0.15], [1.05, 0.15], [1.2, 0.55], [1.25, 0.95], [1.05, 1.25], [0.55, 1.42], [0, 1.45]].map(function (p) { return new T.Vector2(p[0], p[1]); });
+    var torso = malla(new T.LatheGeometry(torsoPerfil, 36), M.piel, 0, -0.35, 0); torso.scale.set(1, 1, 0.78); G.add(torso);
+    var cint = malla(new T.CylinderGeometry(0.95, 0.92, 0.28, 36), M.marino, 0, -0.32, 0); cint.scale.set(1, 1, 0.8); G.add(cint);
+    var hebilla = malla(new T.BoxGeometry(0.3, 0.26, 0.08), M.lima, 0, -0.32, 0.77); hebilla.rotation.z = Math.PI / 4; G.add(hebilla);
+    // Cabeza, cara y turbante
+    var cabeza = new T.Group(); cabeza.position.set(0, 1.75, 0.05); G.add(cabeza);
+    var craneo = malla(new T.SphereGeometry(0.78, 36, 28), M.piel); craneo.scale.set(1, 1.02, 0.95); cabeza.add(craneo);
+    [-1, 1].forEach(function (s) {
+      var blanco = malla(new T.SphereGeometry(0.2, 20, 16), M.blanco, s * 0.27, 0.1, 0.62); blanco.scale.set(0.9, 1.15, 0.6); cabeza.add(blanco);
+      var nina = malla(new T.SphereGeometry(0.095, 16, 12), M.ojo, s * 0.25, 0.08, 0.76); cabeza.add(nina);
+      var ceja = malla(new T.BoxGeometry(0.3, 0.07, 0.07), M.marino, s * 0.28, 0.42, 0.66); ceja.rotation.z = -s * 0.25; cabeza.add(ceja);
+      cabeza.add(malla(new T.SphereGeometry(0.11, 14, 10), M.mejilla, s * 0.48, -0.18, 0.55));
+      cabeza.userData["ojo" + s] = blanco; cabeza.userData["nina" + s] = nina;
+    });
+    var boca = malla(new T.SphereGeometry(0.3, 24, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.boca, 0, -0.25, 0.6); boca.scale.set(1.2, 0.7, 0.5); cabeza.add(boca);
+    var lengua = malla(new T.SphereGeometry(0.13, 14, 10), M.lengua, 0, -0.38, 0.68); lengua.scale.set(1.3, 0.5, 0.6); cabeza.add(lengua);
+    var nariz = malla(new T.SphereGeometry(0.12, 14, 10), M.piel, 0, -0.04, 0.78); cabeza.add(nariz);
+    var turbante = malla(new T.SphereGeometry(0.82, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2.1), M.marino, 0, 0.32, 0); turbante.scale.set(1.05, 0.85, 1.02); cabeza.add(turbante);
+    var rollo = malla(new T.TorusGeometry(0.76, 0.13, 14, 40), M.marino, 0, 0.36, 0); rollo.rotation.x = Math.PI / 2; cabeza.add(rollo);
+    var gema = malla(new T.OctahedronGeometry(0.16, 0), M.gema, 0, 0.55, 0.78); cabeza.add(gema);
+    var pluma = new T.Mesh(new T.TubeGeometry(new T.QuadraticBezierCurve3(new T.Vector3(0.1, 0.6, 0.7), new T.Vector3(0.6, 1.4, 0.4), new T.Vector3(1.0, 1.15, 0.1)), 20, 0.05, 8, false), M.lima); cabeza.add(pluma);
+    var bi = brazo(-1), bd = brazo(1); G.add(bi.grupo); G.add(bd.grupo);
+    G.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+    return { G: G, cabeza: cabeza, gema: gema, bi: bi, bd: bd, hacerCola: hacerCola, cola: cola };
+  }
+
+  // Accesorios: libro y computadora
+  function libro() {
+    var L = new T.Group();
+    L.add(malla(new T.BoxGeometry(1.7, 1.2, 0.08), M.marino, 0, 0, 0));
+    var izq = malla(new T.BoxGeometry(0.8, 1.1, 0.04), M.blanco, -0.42, 0, 0.06); L.add(izq);
+    var pag = new T.Group(); pag.position.set(0, 0, 0.07); L.add(pag);
+    var der = malla(new T.BoxGeometry(0.8, 1.1, 0.03), M.blanco, 0.42, 0, 0); pag.add(der);
+    for (var i = 0; i < 4; i++) { var l = malla(new T.BoxGeometry(0.55, 0.05, 0.01), M.marino, -0.42, 0.3 - i * 0.18, 0.09); l.material = new T.MeshBasicMaterial({ color: 0xB9BDD6 }); L.add(l); }
+    return { L: L, pag: pag };
+  }
+  function computadora() {
+    var C = new T.Group();
+    C.add(malla(new T.BoxGeometry(2.4, 0.12, 1.3), M.marino, 0, 0, 0));
+    var tapa = new T.Group(); tapa.position.set(0, 0.06, -0.62); C.add(tapa);
+    tapa.add(malla(new T.BoxGeometry(2.4, 1.5, 0.08), M.marino, 0, 0.75, 0));
+    var lc = document.createElement("canvas"); lc.width = 512; lc.height = 320; var gc = lc.getContext("2d");
+    var tex = new T.CanvasTexture(lc);
+    var pant = new T.Mesh(new T.PlaneGeometry(2.2, 1.3), new T.MeshBasicMaterial({ map: tex })); pant.position.set(0, 0.75, 0.05); tapa.add(pant);
+    var lineas = ["Analizando finanzas…", "Ingresos: $ 1.240", "Cierre de caja: cuadra ✓", "38 órdenes · 0 alarmas", "Informe listo para el CEO"];
+    function escribir(n) {
+      gc.fillStyle = "#FFFFFF"; gc.fillRect(0, 0, 512, 320); gc.fillStyle = "#CFD72A"; gc.fillRect(24, 22, 300, 16);
+      gc.fillStyle = "#21244D"; gc.font = "600 26px Inter, sans-serif";
+      var total = 0; for (var i = 0; i < lineas.length; i++) { var t = lineas[i], muestra = Math.max(0, Math.min(t.length, n - total)); total += t.length;
+        gc.fillText(t.slice(0, muestra), 24, 80 + i * 46); if (muestra < t.length) break; }
+      tex.needsUpdate = true;
+    }
+    escribir(0);
+    tapa.rotation.x = -0.25;
+    return { C: C, escribir: escribir, largo: lineas.join("").length };
+  }
+
+  // ---------- Tres genios a la vez ----------
+  var volador = crearGenio(), lector = crearGenio(), escritor = crearGenio();
+  [volador, lector, escritor].forEach(function (g) { escena.add(g.G); });
+  volador.G.scale.setScalar(0.62); lector.G.scale.setScalar(0.5); escritor.G.scale.setScalar(0.5);
+  lector.G.position.set(5.6, -1.6, 0.6); escritor.G.position.set(-5.4, -1.6, 0.6);
+  var lib = libro(); lib.L.position.set(0, 0.55, 1.25); lib.L.rotation.x = -0.35; lector.G.add(lib.L);
+  var pc = computadora(); pc.C.position.set(0, -0.55, 1.6); escritor.G.add(pc.C);
+
+  // Poses de los brazos (ángulos del brazo y del antebrazo)
+  function pose(g, nombre, t) {
+    var B = { vuela: [[-0.2, 0.9], [0.2, -0.9]], presenta: [[-0.1, 1.3], [0.9, -1.9]], lee: [[0.7, -0.6], [-0.7, 0.6]], escribe: [[0.9, -1.2], [-0.9, 1.2]] }[nombre];
+    var w = nombre === "escribe" ? Math.sin(t * 18) * 0.08 : nombre === "vuela" ? Math.sin(t * 3) * 0.15 : 0;
+    g.bi.codo.rotation.z = B[0][0] + w; g.bi.ante.rotation.z = B[0][1] - w;
+    g.bd.codo.rotation.z = B[1][0] - w; g.bd.ante.rotation.z = B[1][1] + w;
+    if (nombre === "escribe" || nombre === "lee") { g.bi.codo.rotation.x = g.bd.codo.rotation.x = -0.9; } else { g.bi.codo.rotation.x = g.bd.codo.rotation.x = 0; }
+  }
+
+  // ---------- Nube de humo para aparecer y desaparecer ----------
+  var nubes = [], geoNube = new T.SphereGeometry(0.24, 14, 10);
+  function puf(pos) {
+    for (var i = 0; i < 12; i++) {
+      var m = new T.Mesh(geoNube, new T.MeshStandardMaterial({ color: i % 3 ? 0xF1F4C4 : 0xCFD72A, transparent: true, opacity: 0.9, roughness: 1 }));
+      m.position.copy(pos); var a = Math.random() * Math.PI * 2, b = (Math.random() - 0.5) * 1.6;
+      m.userData.v = new T.Vector3(Math.cos(a) * 2.2, Math.sin(b) * 1.6 + 0.6, Math.sin(a) * 1.2); m.userData.t = 0; escena.add(m); nubes.push(m);
+    }
+  }
+  var chispas = [], geoCh = new T.OctahedronGeometry(0.07, 0);
+  function chispa(pos) { var m = new T.Mesh(geoCh, new T.MeshBasicMaterial({ color: 0xE6EC7A, transparent: true })); m.position.copy(pos); m.userData.t = 0; escena.add(m); chispas.push(m); }
+
+  function decir(txt, obj, dy) {
+    var v = obj.G.position.clone(); v.y += dy; v.project(cam);
+    globo.textContent = txt; globo.style.left = (v.x + 1) / 2 * 100 + "%"; globo.style.top = (1 - v.y) / 2 * 100 + "%"; globo.style.opacity = 1;
+    clearTimeout(decir.t); decir.t = setTimeout(function () { globo.style.opacity = 0; }, 2600);
+  }
+
+  var modo = "todo", t0 = performance.now(), oculto = false, proxPuf = 4.5, frase = 0, ultimoX = 0;
+  var FRASES = ["¡Hola! Soy el Genio AHA", "Finanzas: todo cuadra ✓", "38 órdenes hoy, 0 alarmas", "José llega a las 10:35", "Reparto equilibrado ✓"];
+  function medir() { var w = caja.clientWidth, h = caja.clientHeight; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  new ResizeObserver(medir).observe(caja); medir();
+
+  function cuadro(ahora) {
+    var s = (ahora - t0) / 1000;
+    var ver = { vuela: modo === "todo" || modo === "vuela" || modo === "aparece", lee: modo === "todo" || modo === "lee", escribe: modo === "todo" || modo === "escribe" };
+    volador.G.visible = ver.vuela; lector.G.visible = ver.lee; escritor.G.visible = ver.escribe;
+    // Si se ve solo uno, pasa al centro y más grande
+    lector.G.position.x = modo === "lee" ? 0 : 5.6; lector.G.scale.setScalar(modo === "lee" ? 0.72 : 0.5);
+    escritor.G.position.x = modo === "escribe" ? 0 : -5.4; escritor.G.scale.setScalar(modo === "escribe" ? 0.72 : 0.5);
+    // Vuelo por toda la pantalla
+    var x = Math.sin(s * 0.42) * 6.2 * Math.cos(s * 0.15), y = 0.8 + Math.sin(s * 0.7 + 1) * 1.5;
+    var vx = x - ultimoX; ultimoX = x;
+    volador.G.position.set(x, y, 0.8 + Math.sin(s * 0.5) * 0.8);
+    volador.G.rotation.y = Math.max(-0.6, Math.min(0.6, vx * 12)); volador.G.rotation.z = -vx * 3;
+    var escVol = oculto ? Math.max(0.01, volador.G.scale.x * 0.85) : Math.min(0.62, volador.G.scale.x + 0.04);
+    volador.G.scale.setScalar(escVol);
+    pose(volador, Math.floor(s / 3.5) % 2 ? "presenta" : "vuela", s);
+    pose(lector, "lee", s); pose(escritor, "escribe", s);
+    // Respiración, flote, cola ondulante, parpadeo y mirada
+    [volador, lector, escritor].forEach(function (g, i) {
+      if (!g.G.visible) return;
+      if (g !== volador) g.G.position.y = -1.6 + Math.sin(s * 1.6 + i) * 0.12;
+      g.hacerCola(s * 2.2 + i);
+      g.gema.rotation.y = s * 2;
+      var parpado = (s + i * 1.3) % 4 < 0.12 ? 0.1 : 1;
+      g.cabeza.userData["ojo-1"].scale.y = 1.15 * parpado; g.cabeza.userData["ojo1"].scale.y = 1.15 * parpado;
+      g.cabeza.rotation.y = g === volador ? Math.sin(s * 0.9) * 0.25 : (g === lector ? -0.15 : 0.15);
+      g.cabeza.rotation.x = g === volador ? 0 : 0.22;
+    });
+    lib.pag.rotation.y = -(Math.max(0, Math.sin(s * 1.6)) * Math.PI);
+    pc.escribir(Math.floor((s * 9) % (pc.largo + 20)));
+    if (ver.vuela && !oculto && Math.random() < 0.35) chispa(volador.G.position.clone().add(new T.Vector3(-Math.sign(vx || 1) * 0.6, -0.8, 0)));
+    // Aparece y desaparece en una nube de humo
+    if ((modo === "todo" || modo === "aparece") && s > proxPuf) {
+      puf(volador.G.position.clone()); oculto = true; proxPuf = s + (modo === "aparece" ? 2.6 : 7);
+      setTimeout(function () { t0 -= 2500 + Math.random() * 3000; oculto = false; setTimeout(function () { puf(volador.G.position.clone()); decir(FRASES[++frase % FRASES.length], volador, 2.6); }, 30); }, 700);
+    }
+    for (var i = nubes.length - 1; i >= 0; i--) { var n = nubes[i]; n.userData.t += 0.016; n.position.addScaledVector(n.userData.v, 0.016); n.scale.setScalar(1 + n.userData.t * 1.4);
+      n.material.opacity = Math.max(0, 0.9 - n.userData.t * 1.1); if (n.userData.t > 0.85) { escena.remove(n); n.material.dispose(); nubes.splice(i, 1); } }
+    for (var j = chispas.length - 1; j >= 0; j--) { var c = chispas[j]; c.userData.t += 0.016; c.position.y -= 0.02; c.rotation.y += 0.2; c.material.opacity = 1 - c.userData.t;
+      if (c.userData.t > 1) { escena.remove(c); c.material.dispose(); chispas.splice(j, 1); } }
+    r.render(escena, cam);
+    if (!reducir) requestAnimationFrame(cuadro);
+  }
+  requestAnimationFrame(cuadro);
+  setTimeout(function () { decir("¡Hola! Soy el Genio AHA", volador, 2.6); }, 700);
+  document.querySelectorAll("[data-m]").forEach(function (b) {
+    b.onclick = function () {
+      modo = b.dataset.m; proxPuf = (performance.now() - t0) / 1000 + 1.2;
+      document.querySelectorAll("[data-m]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      if (reducir) requestAnimationFrame(cuadro);
+    };
+  });
+})();
+</script>
