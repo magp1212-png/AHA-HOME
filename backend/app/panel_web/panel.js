@@ -927,7 +927,11 @@
       // Cada imagen se ve en su rango de zoom (amplia de lejos, detallada de cerca), como las capas de un mapa real
       const capas = (Array.isArray(window.AHA_MAPA_BASE) ? window.AHA_MAPA_BASE : [{ img: window.AHA_MAPA_BASE, lim: [[10.40, -67.09], [10.54, -66.715]] }])
         .map((x, i) => ({ x, capa: L.imageOverlay(x.img, x.lim, i ? {} : { attribution: "Mapa © colaboradores de OpenStreetMap" }) }));
-      const ver = () => { const z = m.getZoom(); capas.forEach(({ x, capa }) => { const si = z >= (x.zmin ?? 0) && z <= (x.zmax ?? 99); if (si && !m.hasLayer(capa)) capa.addTo(m).bringToBack(); if (!si && m.hasLayer(capa)) m.removeLayer(capa); }); };
+      const ver = () => {
+        const z = m.getZoom();
+        capas.forEach(({ x, capa }) => { const si = z >= (x.zmin ?? 0) && z <= (x.zmax ?? 99); if (si && !m.hasLayer(capa)) capa.addTo(m); if (!si && m.hasLayer(capa)) m.removeLayer(capa); });
+        capas.forEach(({ capa }) => { if (m.hasLayer(capa)) capa.bringToFront(); });  // la más detallada queda arriba
+      };
       m.on("zoomend", ver); ver();
     }
     else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© colaboradores de OpenStreetMap" }).addTo(m);
