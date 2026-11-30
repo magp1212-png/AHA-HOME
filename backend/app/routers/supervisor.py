@@ -521,6 +521,44 @@ def visto_bueno(orden_id: int, user: User = Depends(asigna), db: Session = Depen
     return {"ok": True}
 
 
+@router.get("/en-camino")
+def en_camino(user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Órdenes de hoy por salir o en camino, con su hora de llegada y la vigilancia (alarma y plan B)."""
+    from .. import llegada
+    filas = []
+    for o in db.scalars(select(Orden).where(Orden.fecha == asignacion.hoy().isoformat(),
+                                            Orden.estado.in_(("tecnico_asignado", "cita_confirmada", "en_ruta"))).order_by(Orden.franja, Orden.id)):
+        if user.rol == "tecnico_supervisor" and o.tienda_id != user.tienda_id:
+            continue
+        filas.append({"orden_id": o.id, "codigo": o.codigo, "estado": o.estado, "franja": o.franja, "direccion": o.direccion,
+                      "zona": o.zona, "tecnico": svc.ficha(o.tecnico), "llegada": llegada.vista(o)})
+    return {"ordenes": filas, "precision": llegada.precision(db)}
+
+
+@router.post("/ordenes/{orden_id}/plan-b")
+def usar_plan_b(orden_id: int, user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Pasa la orden al profesional del plan B (si todavía no lleva la compra en el camión)."""
+    o = orden_controlada(db, user, orden_id)
+    pb = (o.vigilancia or {}).get("plan_b")
+    if not pb:
+        raise HTTPException(409, "Esta orden no tiene un plan B")
+    if o.estado == "en_ruta" and o.retirado_en:
+        raise HTTPException(409, "La cuadrilla ya lleva la compra en el camión: llama al profesional antes de cambiarla")
+    svc.exigir_estado(o, "tecnico_asignado", "cita_confirmada", "en_ruta")
+    t = db.get(Tecnico, pb["id"])
+    if not t or not t.verificado or not t.disponible:
+        raise HTTPException(409, "El profesional del plan B ya no está disponible")
+    anterior = o.tecnico
+    o.rechazados = list(o.rechazados or []) + ([anterior.id] if anterior else [])
+    o.salida_en = o.eta_llegada = o.eta_prometida = None
+    o.vigilancia = {}
+    svc.dar_orden(db, o, t, user, f"Plan B activado por {user.nombre}")
+    if anterior:
+        notificar(db, anterior.user_id, f"{o.codigo} pasó a otro profesional", "El centro de control activó el plan B.", o.id)
+    db.commit()
+    return svc.vista(o, user.rol)
+
+
 def _pendientes(db: Session, user: User) -> list[dict]:
     from ..models import DecisionCerebro
     q = select(DecisionCerebro).where(DecisionCerebro.resultado == "pendiente").order_by(DecisionCerebro.id.desc()).limit(60)
@@ -627,8 +665,9 @@ def cerrar_cerebro(x_cerebro: str = Header(default=""), user: User = Depends(sol
 
 @router.get("/cerebro")
 def ver_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    from .. import llegada
     return {"activo": cerebro.activo(db), "modo": cerebro.modo(db), "modos": cerebro.MODOS, "pesos": cerebro.pesos(db), "pesos_texto": cerebro.PESO_TEXTO,
-            "estadisticas": cerebro.estadisticas(db), "puede_cambiar": True}
+            "estadisticas": cerebro.estadisticas(db), "llegadas": llegada.precision(db), "puede_cambiar": True}
 
 
 @router.get("/cerebro/red")

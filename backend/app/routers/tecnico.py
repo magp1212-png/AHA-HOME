@@ -400,6 +400,8 @@ def elegir_ayudantes(orden_id: int, body: CambiarAyudantes, user: User = Depends
 
 def _salida(db: Session, o: Orden, user: User, nota: str) -> None:
     svc.registrar(db, o, "en_ruta", user, nota)
+    from .. import llegada as viaje
+    viaje.iniciar_viaje(db, o)  # hora estimada de llegada: se le dice al cliente
     equipo = svc.nombres_cuadrilla(o)
     notificar(db, o.cliente_id, "Tu servicio va en camino",
               f"{equipo} va hacia tu casa. Abre la app para ver su foto.", o.id)
@@ -453,6 +455,8 @@ def salir_a_instalar(orden_id: int, user: User = Depends(solo_tecnico), db: Sess
 def llegada(orden_id: int, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
     o = obtener(db, orden_id, user)
     svc.exigir_estado(o, "en_ruta")
+    from .. import llegada as viaje
+    viaje.cerrar_viaje(db, o)  # el cerebro aprende cuánto tardó de verdad
     svc.registrar(db, o, "en_progreso", user, "Cuadrilla en el domicilio")
     notificar(db, o.cliente_id, "Llegamos", f"{o.codigo}: comenzó el servicio.", o.id)
     svc.avisar_seguimiento(db, o, f"{o.codigo} en progreso", "La cuadrilla llegó al domicilio")

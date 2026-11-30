@@ -164,7 +164,8 @@ function Seguimiento({ o, chatNuevos }: { o: Orden; chatNuevos: number }) {
   const pasos = [
     { k: "tecnico_asignado", t: "Técnico asignado", d: visible && o.tecnico ? `${o.tecnico.nombre}${o.ayudantes[0] ? " + " + o.ayudantes[0].nombre.split(" ")[0] : ""}` : "Verás su foto cuando salga con tu pedido" },
     { k: "cita_confirmada", t: "Cita confirmada", d: `${o.fecha} · ${o.franja.replace("-", " – ")}` },
-    { k: "en_ruta", t: o.con_retiro_en_tienda ? "Retiró tu compra · en camino" : "En camino", d: o.con_retiro_en_tienda ? `${o.tienda.nombre} · QR validado` : "Va hacia tu casa" },
+    { k: "en_ruta", t: o.con_retiro_en_tienda ? "Retiró tu compra · en camino" : "En camino",
+      d: (o.con_retiro_en_tienda ? `${o.tienda.nombre} · QR validado` : "Va hacia tu casa") + (o.estado === "en_ruta" && o.llegada?.eta_texto ? ` · llega aprox. a las ${o.llegada.eta_texto}` : "") },
     { k: "en_progreso", t: "Llegó a tu casa", d: o.tipo_servicio === "traslado" ? "Entrega en su caja" : "Instalación y retiro de cajas" },
     { k: "completado", t: "Servicio completado", d: "Fotos de evidencia cargadas" },
   ];
@@ -182,6 +183,12 @@ function Seguimiento({ o, chatNuevos }: { o: Orden; chatNuevos: number }) {
           <Ionicons name={abierto ? "chevron-up" : "chevron-down"} size={20} color={abierto ? C.lima : C.marino} />
         </View>
       </Pressable>
+      {o.estado === "en_ruta" && o.llegada?.eta_texto ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.limaSuave, borderRadius: 14, padding: 10 }}>
+          <Ionicons name="time-outline" size={20} color={C.marino} />
+          <Text style={{ flex: 1, fontSize: 14.5, fontWeight: "800", color: C.texto }}>Llega aprox. a las {o.llegada.eta_texto}</Text>
+        </View>
+      ) : null}
       {!abierto ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.fondo, borderRadius: 14, padding: 8 }}>
           <Avatar nombre={nombreTec} foto={visible ? o.tecnico?.foto : null} size={30} />

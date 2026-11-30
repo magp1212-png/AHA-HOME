@@ -1,0 +1,233 @@
+"""Tiempos de llegada y vigilancia del profesional en camino (puntos 3 y 4 del cerebro).
+
+Tiempo de llegada, en este orden:
+1. Google Maps con el tráfico del momento, si el servidor tiene la clave AHAHOME_GOOGLE_MAPS_KEY.
+2. La velocidad aprendida de los viajes propios en esa zona y a esa hora (con 5 viajes o más).
+3. La velocidad base de Caracas: 14 km/h en hora pico y 23 km/h el resto del día.
+
+Vigilancia (cada minuto):
+- No ha salido: falta poco para la cita y todavía no sale.
+- Sin señal: va en camino y su ubicación lleva más de 10 minutos sin llegar.
+- No avanza: lleva 10 minutos en camino y no se ha acercado al cliente.
+- Se aleja: está más lejos del cliente que cuando salió.
+- Llega tarde: la hora de llegada recalculada pasa 10 minutos o más de la prometida: se le avisa al cliente la hora nueva.
+Cada alarma trae un plan B: el siguiente profesional que elegiría el cerebro.
+"""
+import datetime as dt
+import json
+import logging
+import os
+import statistics
+import urllib.parse
+import urllib.request
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import config
+from .asignacion import distancia_km, hoy
+from .models import Orden, Viaje, ahora
+
+log = logging.getLogger("ahahome.llegada")
+FACTOR_CALLES = 1.35        # la distancia por calle es más larga que la línea recta
+MINIMO_VIAJES = 5           # viajes por zona y hora para usar la velocidad aprendida
+MINUTOS_SIN_SENAL = 10
+MINUTOS_SIN_AVANZAR = 10
+MINUTOS_RETRASO = 10
+_cache: dict[tuple, tuple[float, float]] = {}  # (origen, destino redondeados) → (minutos, cuándo)
+
+
+def local(t: dt.datetime) -> dt.datetime:
+    return t + dt.timedelta(hours=config.UTC_OFFSET_HOURS)
+
+
+def hora_pico(hora: int) -> bool:
+    return 7 <= hora < 10 or 17 <= hora < 20
+
+
+def velocidad_base(hora: int) -> float:
+    return 14.0 if hora_pico(hora) else 23.0
+
+
+def velocidad_aprendida(db: Session, zona: str, hora: int) -> float | None:
+    """Mediana de km/h de los últimos viajes en esa zona y en ese tramo del día (pico o normal)."""
+    viajes = db.scalars(select(Viaje).where(Viaje.zona == zona, Viaje.minutos_real > 2).order_by(Viaje.id.desc()).limit(200)).all()
+    vs = [v.km * FACTOR_CALLES / (v.minutos_real / 60) for v in viajes if hora_pico(v.hora) == hora_pico(hora)][:60]
+    vs = [x for x in vs if 3 <= x <= 70]  # descarta lo imposible (GPS malo, viaje no cerrado a tiempo)
+    return statistics.median(vs) if len(vs) >= MINIMO_VIAJES else None
+
+
+def _google(o: tuple[float, float], d: tuple[float, float]) -> float | None:
+    clave = os.environ.get("AHAHOME_GOOGLE_MAPS_KEY", "")
+    if not clave:
+        return None
+    k = (round(o[0], 3), round(o[1], 3), round(d[0], 3), round(d[1], 3))
+    c = _cache.get(k)
+    if c and ahora().timestamp() - c[1] < 300:
+        return c[0]
+    q = urllib.parse.urlencode({"origins": f"{o[0]},{o[1]}", "destinations": f"{d[0]},{d[1]}", "departure_time": "now",
+                                "traffic_model": "best_guess", "key": clave})
+    try:
+        with urllib.request.urlopen("https://maps.googleapis.com/maps/api/distancematrix/json?" + q, timeout=4) as r:
+            j = json.loads(r.read().decode())
+        el = j["rows"][0]["elements"][0]
+        seg = (el.get("duration_in_traffic") or el["duration"])["value"]
+    except Exception as e:  # sin internet o sin cupo: se usa lo aprendido
+        log.info("Google Maps no respondió: %s", e)
+        return None
+    _cache[k] = (seg / 60, ahora().timestamp())
+    return seg / 60
+
+
+def eta_minutos(db: Session, origen: tuple[float, float], destino: tuple[float, float], zona: str,
+                cuando: dt.datetime | None = None, usar_google: bool = True) -> tuple[float, str]:
+    hora = local(cuando or ahora()).hour
+    if usar_google:
+        g = _google(origen, destino)
+        if g is not None:
+            return g, "google"
+    km = distancia_km(origen[0], origen[1], destino[0], destino[1]) * FACTOR_CALLES
+    v = velocidad_aprendida(db, zona, hora)
+    return (km / (v or velocidad_base(hora)) * 60, "aprendida" if v else "base")
+
+
+def _punto_cliente(o: Orden) -> tuple[float, float]:
+    return (o.lat, o.lng) if o.lat is not None else (o.tienda.lat, o.tienda.lng)
+
+
+def _punto_tecnico(o: Orden) -> tuple[float, float] | None:
+    t = o.tecnico
+    if not t:
+        return None
+    if t.lat_actual is not None and t.ubicacion_en and (ahora() - t.ubicacion_en).total_seconds() <= MINUTOS_SIN_SENAL * 60:
+        return (t.lat_actual, t.lng_actual)
+    return None
+
+
+def hhmm(t: dt.datetime | None) -> str:
+    return local(t).strftime("%I:%M %p").lstrip("0").replace("AM", "a. m.").replace("PM", "p. m.") if t else ""
+
+
+def iniciar_viaje(db: Session, o: Orden) -> None:
+    """Al salir hacia el cliente: hora estimada de llegada, que se le dice al cliente."""
+    from .notificar import notificar
+    origen = _punto_tecnico(o) or (o.tienda.lat, o.tienda.lng)
+    destino = _punto_cliente(o)
+    minutos, fuente = eta_minutos(db, origen, destino, o.zona)
+    o.salida_en = ahora()
+    o.eta_llegada = o.eta_prometida = o.salida_en + dt.timedelta(minutes=minutos)
+    o.eta_fuente = fuente
+    o.distancia_salida = round(distancia_km(origen[0], origen[1], destino[0], destino[1]), 2)
+    o.vigilancia = {"nivel": "ok", "texto": "En camino", "avisos": [], "puntos": []}
+    notificar(db, o.cliente_id, "Hora estimada de llegada", f"{o.codigo}: llega aproximadamente a las {hhmm(o.eta_llegada)}.", o.id)
+
+
+def cerrar_viaje(db: Session, o: Orden) -> None:
+    """Al llegar: el viaje real queda guardado y el cerebro aprende de él."""
+    if not o.salida_en:
+        return
+    real = (ahora() - o.salida_en).total_seconds() / 60
+    est = ((o.eta_prometida or o.salida_en) - o.salida_en).total_seconds() / 60
+    db.add(Viaje(orden_id=o.id, tecnico_id=o.tecnico_id, zona=o.zona, hora=local(o.salida_en).hour, km=o.distancia_salida or 0.0,
+                 minutos_real=round(real, 1), minutos_estimados=round(est, 1), fuente=o.eta_fuente))
+    v = dict(o.vigilancia or {})
+    v.update({"nivel": "ok", "texto": "Llegó", "llego_en": ahora().isoformat() + "Z"})
+    o.vigilancia = v
+
+
+def precision(db: Session, dias: int = 30) -> dict:
+    """Cuántos viajes llegaron con 15 minutos o menos de diferencia con la hora estimada (meta 80 %)."""
+    desde = ahora() - dt.timedelta(days=dias)
+    vs = db.scalars(select(Viaje).where(Viaje.creado >= desde)).all()
+    ok = sum(1 for v in vs if abs(v.minutos_real - v.minutos_estimados) <= 15)
+    return {"viajes": len(vs), "a_tiempo": ok, "porcentaje": round(ok * 100 / len(vs), 1) if vs else None, "meta": 80,
+            "error_promedio": round(statistics.mean(abs(v.minutos_real - v.minutos_estimados) for v in vs), 1) if vs else None,
+            "fuentes": {f: sum(1 for v in vs if v.fuente == f) for f in ("google", "aprendida", "base")}}
+
+
+def _inicio_cita(o: Orden) -> dt.datetime | None:
+    try:
+        h, m = (o.franja or "").replace(" ", "").split("-")[0].split(":")
+        loc = dt.datetime.combine(dt.date.fromisoformat(o.fecha), dt.time(int(h), int(m)))
+        return loc - dt.timedelta(hours=config.UTC_OFFSET_HOURS)
+    except (ValueError, IndexError):
+        return None
+
+
+def _plan_b(db: Session, o: Orden) -> dict | None:
+    from .asignacion import elegir_tecnico
+    t = elegir_tecnico(db, o, excluir=set(o.rechazados or []) | ({o.tecnico_id} if o.tecnico_id else set()))
+    return {"id": t.id, "nombre": t.user.nombre, "tienda": t.tienda.nombre} if t else None
+
+
+def _alarma(db: Session, o: Orden, clave: str, nivel: str, texto: str) -> None:
+    """Una alarma por tipo y por orden: avisa al centro de control y a ventas, con el plan B."""
+    from . import ordenes as svc
+    v = dict(o.vigilancia or {})
+    avisos = list(v.get("avisos") or [])
+    v.update({"nivel": nivel, "texto": texto})
+    if clave not in avisos:
+        avisos.append(clave)
+        pb = _plan_b(db, o) if o.estado in ("tecnico_asignado", "cita_confirmada") or (o.estado == "en_ruta" and not o.retirado_en) else None
+        v["plan_b"] = pb
+        extra = f" Plan B: {pb['nombre']} ({pb['tienda']})." if pb else ""
+        svc.avisar_seguimiento(db, o, f"⚠ {o.codigo}: {texto}", f"{svc.nombres_cuadrilla(o)}.{extra}")
+        svc.avisar_ventas(db, o, f"⚠ {o.codigo}: {texto}", f"{svc.nombres_cuadrilla(o)}.{extra}")
+    v["avisos"] = avisos
+    o.vigilancia = v
+
+
+def vigilar(db: Session) -> int:
+    """Revisa las órdenes de hoy: quién no ha salido, quién va en camino y cómo va."""
+    from .notificar import notificar
+    n = 0
+    ahora_ = ahora()
+    hoy_ = hoy().isoformat()
+    for o in db.scalars(select(Orden).where(Orden.fecha == hoy_, Orden.estado.in_(("tecnico_asignado", "cita_confirmada", "en_ruta")))).all():
+        if o.estado != "en_ruta":
+            # ¿Ya debería haber salido? Cita menos lo que tarda en llegar, menos 15 minutos de margen
+            ini = _inicio_cita(o)
+            if not ini or not o.tecnico:
+                continue
+            desde = _punto_tecnico(o) or (o.tecnico.lat if o.tecnico.lat is not None else o.tienda.lat, o.tecnico.lng if o.tecnico.lng is not None else o.tienda.lng)
+            minutos, _ = eta_minutos(db, desde, _punto_cliente(o), o.zona, usar_google=False)
+            if ahora_ >= ini - dt.timedelta(minutes=minutos + 15):
+                _alarma(db, o, "no_salio", "alerta", "No ha salido y la cita está cerca"); n += 1
+            continue
+        pos = _punto_tecnico(o)
+        minutos_en_camino = (ahora_ - o.salida_en).total_seconds() / 60 if o.salida_en else 0
+        if not pos:
+            if minutos_en_camino >= MINUTOS_SIN_SENAL:
+                _alarma(db, o, "sin_senal", "alerta", "Sin señal de ubicación hace más de 10 minutos"); n += 1
+            continue
+        destino = _punto_cliente(o)
+        km = distancia_km(pos[0], pos[1], destino[0], destino[1])
+        v = dict(o.vigilancia or {})
+        puntos = (list(v.get("puntos") or []) + [round(km, 2)])[-6:]
+        v["puntos"] = puntos
+        o.vigilancia = v
+        if o.distancia_salida is not None and km > o.distancia_salida + 0.5 and len(puntos) >= 3 and puntos[-1] > puntos[-3]:
+            _alarma(db, o, "se_aleja", "alerta", "Se está alejando del cliente"); n += 1
+        elif minutos_en_camino >= MINUTOS_SIN_AVANZAR and o.distancia_salida is not None and km > o.distancia_salida - 0.3 and km > 0.4:
+            _alarma(db, o, "no_avanza", "alerta", "Lleva 10 minutos sin acercarse al cliente"); n += 1
+        # Hora de llegada recalculada: si se atrasa 10 minutos o más, el cliente recibe la hora nueva
+        minutos, fuente = eta_minutos(db, pos, destino, o.zona)
+        nueva = ahora_ + dt.timedelta(minutes=minutos)
+        o.eta_llegada, o.eta_fuente = nueva, fuente
+        if o.eta_prometida and nueva - o.eta_prometida >= dt.timedelta(minutes=MINUTOS_RETRASO):
+            notificar(db, o.cliente_id, "Tu servicio llega un poco más tarde", f"{o.codigo}: la nueva hora estimada es {hhmm(nueva)}.", o.id)
+            _alarma(db, o, f"tarde_{hhmm(nueva)}", "atencion", f"Llega más tarde: {hhmm(nueva)}")
+            o.eta_prometida = nueva
+            n += 1
+    db.commit()  # guarda también las distancias del recorrido
+    return n
+
+
+def vista(o: Orden) -> dict | None:
+    if not o.salida_en and not (o.vigilancia or {}).get("avisos"):
+        return None
+    v = o.vigilancia or {}
+    return {"salida_en": o.salida_en.isoformat() + "Z" if o.salida_en else None,
+            "eta": o.eta_llegada.isoformat() + "Z" if o.eta_llegada else None, "eta_texto": hhmm(o.eta_llegada),
+            "prometida": o.eta_prometida.isoformat() + "Z" if o.eta_prometida else None, "fuente": o.eta_fuente,
+            "nivel": v.get("nivel", "ok"), "texto": v.get("texto", ""), "plan_b": v.get("plan_b")}

@@ -321,6 +321,10 @@ def vista(orden: Orden, rol: str) -> dict:
                     "entregada_al_tecnico": orden.propina_entregada_en is not None},
         "creado": _iso(orden.creado),
     }
+    from .llegada import vista as vista_llegada
+    d["llegada"] = vista_llegada(orden)
+    if rol == "cliente" and d["llegada"]:
+        d["llegada"] = {k: d["llegada"][k] for k in ("eta", "eta_texto", "salida_en")}  # el cliente solo ve la hora
     if rol != "cliente":
         sug = orden.sugerido_id and object_session(orden).get(Tecnico, orden.sugerido_id)
         d["cerebro"] = {"revision": orden.revision or [], "sugerido": ficha(sug) if sug else None,

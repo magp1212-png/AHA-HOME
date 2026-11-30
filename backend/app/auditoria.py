@@ -73,6 +73,7 @@ ACCIONES = [
     ("POST", r"^/yo/contrasena$", "Cambió su clave"),
     ("POST", r"^/admin/usuarios/(\d+)/activo$", "Activó o pausó al usuario #{0}"),
     ("POST", r"^/supervisor/incidencias/(\d+)/resolver$", "Resolvió el reporte #{0}"),
+    ("POST", r"^/supervisor/ordenes/(\d+)/plan-b$", "Activó el plan B de la orden #{0}"),
     ("POST", r"^/supervisor/ordenes/(\d+)/aprobar$", "Aprobó la sugerencia del cerebro en la orden #{0}"),
     ("POST", r"^/supervisor/ordenes/(\d+)/visto-bueno$", "Dio el visto bueno a la asignación del cerebro en la orden #{0}"),
     ("POST", r"^/supervisor/cerebro/abrir$", "Abrió el Cerebro AHA"),

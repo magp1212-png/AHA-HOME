@@ -336,6 +336,13 @@ class Orden(Base):
     sugerido_id: Mapped[int | None] = mapped_column(Integer)            # modo «Sugerir»: el cerebro propone y una persona aprueba
     oferta_vence: Mapped[dt.datetime | None] = mapped_column(DateTime)
     rechazados: Mapped[list] = mapped_column(JSON, default=list)        # profesionales que la rechazaron o no respondieron
+    # Viaje hacia el cliente: hora estimada de llegada y vigilancia mientras va en camino
+    salida_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    eta_llegada: Mapped[dt.datetime | None] = mapped_column(DateTime)       # la más reciente (se recalcula en el camino)
+    eta_prometida: Mapped[dt.datetime | None] = mapped_column(DateTime)     # la que se le dijo al cliente
+    eta_fuente: Mapped[str] = mapped_column(String(12), default="")         # google | aprendida | base
+    distancia_salida: Mapped[float | None] = mapped_column(Float)            # km en línea recta al salir
+    vigilancia: Mapped[dict] = mapped_column(JSON, default=dict)            # {nivel, texto, avisos, plan_b, ...}
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
 
     tienda: Mapped[Tienda] = relationship()
@@ -922,3 +929,18 @@ class DecisionCerebro(Base):
     user_id: Mapped[int | None] = mapped_column(Integer)             # quién aprobó o corrigió
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
     resuelto_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
+
+
+class Viaje(Base):
+    """Cada viaje real hacia un cliente: con esto el cerebro aprende la velocidad por zona y por hora."""
+    __tablename__ = "viajes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    orden_id: Mapped[int] = mapped_column(ForeignKey("ordenes.id"), index=True)
+    tecnico_id: Mapped[int | None] = mapped_column(Integer)
+    zona: Mapped[str] = mapped_column(String(20), default="")
+    hora: Mapped[int] = mapped_column(Integer, default=0)                   # hora local de salida (0-23)
+    km: Mapped[float] = mapped_column(Float, default=0.0)                   # distancia en línea recta
+    minutos_real: Mapped[float] = mapped_column(Float, default=0.0)
+    minutos_estimados: Mapped[float] = mapped_column(Float, default=0.0)
+    fuente: Mapped[str] = mapped_column(String(12), default="")
+    creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)

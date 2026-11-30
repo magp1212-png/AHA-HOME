@@ -39,8 +39,10 @@ def distancia_km(lat1, lng1, lat2, lng2) -> float:
 
 
 def carga(db: Session, tecnico_id: int, fecha: str) -> int:
+    """Órdenes abiertas del día, contando también las que el cerebro le sugirió y esperan aprobación."""
+    from sqlalchemy import or_
     return db.scalar(select(func.count(Orden.id)).where(
-        Orden.tecnico_id == tecnico_id, Orden.fecha == fecha, Orden.estado.not_in(CERRADAS))) or 0
+        or_(Orden.tecnico_id == tecnico_id, Orden.sugerido_id == tecnico_id), Orden.fecha == fecha, Orden.estado.not_in(CERRADAS))) or 0
 
 
 def _candidatos(db: Session):

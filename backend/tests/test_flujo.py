@@ -1781,6 +1781,10 @@ def test_modo_sugerir_mide_aciertos_y_correcciones(client):
     assert o["estado"] == "solicitud_enviada" and o["tecnico"] is None and o["cerebro"]["sugerido"]
     c = client.get("/supervisor/asignaciones", headers=sup).json()
     assert c["modo"] == "sugerir" and c["pendientes"][0]["codigo"] == o["codigo"]
+    # Una segunda orden igual no se le sugiere a la misma persona: la sugerencia pendiente cuenta como trabajo
+    ob = nueva(client, agente)
+    assert ob["cerebro"]["sugerido"]["id"] != o["cerebro"]["sugerido"]["id"]
+    client.post(f"/ordenes/{ob['id']}/cancelar", json={"motivo": "Prueba"}, headers=agente)
     # Aprobar: acierto
     a = client.post(f"/supervisor/ordenes/{o['id']}/aprobar", headers=sup).json()
     assert a["estado"] == "tecnico_asignado" and a["tecnico"]["id"] == o["cerebro"]["sugerido"]["id"]
@@ -1863,3 +1867,62 @@ def test_cerebro_apagado_reparte_con_reglas_clasicas(client):
     assert [p["codigo"] for p in pend] == [o3["codigo"]]
     assert client.get("/supervisor/asignaciones/cuenta", headers=ventas).json()["pendientes"] == 1
     assert client.put("/supervisor/cerebro/encendido", json={"activo": True}, headers=ceo).json()["activo"] is True
+
+
+
+def test_llegada_estimada_aprende_y_vigila_en_camino(client):
+    from app import llegada
+    from app.models import Viaje
+    agente, sup = login(client, "agente@ahahome.test"), login(client, "supervisor@ahahome.test")
+    hoy = dt.date.today().isoformat()
+    o = nueva(client, agente, **SOLO_INSTALACION, fecha=hoy, franja="08:00 - 10:00", pago={"metodo": "zelle", "referencia": "Z9"})
+    tec = login_pin(client, tel_de(o["tecnico"]["id"]))
+    # Sin velocidad aprendida todavía: usa la base de Caracas
+    with SessionLocal() as db:
+        m, f = llegada.eta_minutos(db, (10.50, -66.95), (10.49, -66.85), "Central")
+        assert f == "base" and 15 < m < 120
+    # Sale: el cliente recibe la hora estimada; la vigilancia arranca
+    client.post("/tecnico/ubicacion", json={"lat": 10.50, "lng": -66.95}, headers=tec)
+    r = client.post(f"/tecnico/ordenes/{o['id']}/salir", headers=tec)
+    assert r.status_code == 200, r.text
+    v = client.get(f"/ordenes/{o['id']}", headers=sup).json()["llegada"]
+    assert v["eta"] and v["fuente"] == "base" and v["nivel"] == "ok"
+    # Diez minutos después sigue en el mismo sitio: alarma «no avanza», con plan B, a control y a ventas
+    with SessionLocal() as db:
+        x = db.get(Orden, o["id"])
+        x.salida_en = x.salida_en - dt.timedelta(minutes=12)
+        db.commit()
+        assert llegada.vigilar(db) >= 1
+    c = client.get("/supervisor/en-camino", headers=sup).json()
+    fila = next(f for f in c["ordenes"] if f["orden_id"] == o["id"])
+    assert fila["llegada"]["nivel"] == "alerta" and "sin acercarse" in fila["llegada"]["texto"]
+    assert fila["llegada"]["plan_b"] and fila["llegada"]["plan_b"]["id"] != o["tecnico"]["id"]
+    assert any("sin acercarse" in t for t in titulos(client, sup))
+    # Llega: el viaje queda guardado para aprender
+    client.post(f"/tecnico/ordenes/{o['id']}/llegada", headers=tec)
+    with SessionLocal() as db:
+        vj = db.scalar(select(Viaje).where(Viaje.orden_id == o["id"]))
+        assert vj and vj.minutos_real >= 12 and vj.zona == "Central"
+        # Con 5 viajes en la zona, la velocidad aprendida reemplaza a la base
+        for i in range(5):
+            db.add(Viaje(orden_id=o["id"], zona="Central", hora=11, km=4.0, minutos_real=20.0, minutos_estimados=18.0))
+        db.commit()
+        assert llegada.velocidad_aprendida(db, "Central", 11) is not None
+        assert llegada.eta_minutos(db, (10.50, -66.95), (10.49, -66.85), "Central", dt.datetime(2026, 1, 1, 15))[1] == "aprendida"
+    assert client.get("/supervisor/en-camino", headers=sup).json()["precision"]["viajes"] == 6
+
+
+def test_plan_b_antes_de_salir(client, monkeypatch):
+    from app import llegada
+    agente, sup = login(client, "agente@ahahome.test"), login(client, "supervisor@ahahome.test")
+    hoy = llegada.hoy()
+    o = nueva(client, agente, fecha=hoy.isoformat(), franja="08:00 - 10:00")
+    # Son las 9 de la mañana (hora de Caracas) y la cuadrilla todavía no sale
+    nueve = dt.datetime.combine(hoy, dt.time(9)) - dt.timedelta(hours=llegada.config.UTC_OFFSET_HOURS)
+    monkeypatch.setattr(llegada, "ahora", lambda: nueve)
+    with SessionLocal() as db:
+        assert llegada.vigilar(db) >= 1
+    fila = next(f for f in client.get("/supervisor/en-camino", headers=sup).json()["ordenes"] if f["orden_id"] == o["id"])
+    assert fila["llegada"]["texto"].startswith("No ha salido") and fila["llegada"]["plan_b"]
+    r = client.post(f"/supervisor/ordenes/{o['id']}/plan-b", headers=sup).json()
+    assert r["tecnico"]["id"] == fila["llegada"]["plan_b"]["id"] and r["estado"] == "tecnico_asignado"

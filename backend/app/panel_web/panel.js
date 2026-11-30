@@ -625,7 +625,7 @@
   const editaPrecios = () => esSA() && puedeHacer("precios"), editaTasa = () => esSA() && puedeHacer("tasa");
   // ---------- Asignaciones por aprobar (centro de control) ----------
   async function pagAsignaciones(main) {
-    const c = await api("/supervisor/asignaciones");
+    const [c, ruta] = await Promise.all([api("/supervisor/asignaciones"), api("/supervisor/en-camino")]);
     const caja = "width:100%;height:36px;border-radius:8px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 10px";
     const ficha = (f) => (f ? `${esc(f.nombre)} <span class="total">· ${esc(f.tipo_perfil || "")} · ${esc(f.tienda)}</span>` : "—");
     const punto = (n) => `<span style="width:8px;height:8px;border-radius:50%;flex:none;background:${n === "falta" ? "#D64545" : "#E0A100"}"></span>`;
@@ -638,7 +638,17 @@
         : "<b>El Cerebro AHA está apagado</b>: las órdenes se reparten solas con las reglas clásicas (guardia de la zona, menos trabajo y más cerca)."}</p>
       <div class="tabla"><div class="barra"><b style="flex:1">Por aprobar o revisar</b><span class="total">${c.pendientes.length}</span></div>
         <table><thead><tr><th>Orden</th><th>Servicio y revisión</th><th>Profesional</th><th></th></tr></thead><tbody>${filas || `<tr><td colspan="4" class="total">No hay nada pendiente.</td></tr>`}</tbody></table></div>
-      <p class="error" id="ec"></p>`;
+      <p class="error" id="ec"></p>
+      <div class="tabla" style="margin-top:14px"><div class="barra"><b style="flex:1">Servicios de hoy: por salir y en camino</b>
+        <span class="total">${ruta.precision.porcentaje == null ? "Todavía sin viajes medidos" : `Llegan a tiempo: ${ruta.precision.porcentaje} % (meta ${ruta.precision.meta} %)`}</span></div>
+        <table><thead><tr><th>Orden</th><th>Profesional</th><th>Llegada estimada</th><th>Vigilancia</th><th></th></tr></thead><tbody>
+        ${ruta.ordenes.map((x) => { const l = x.llegada || {}, alerta = l.nivel === "alerta" || l.nivel === "atencion";
+          return `<tr><td class="nombre">${esc(x.codigo)}<div class="total">${esc(x.franja)} · ${esc(x.zona)}</div></td><td>${x.tecnico ? esc(x.tecnico.nombre) : "—"}</td>
+          <td>${l.eta_texto ? `<b>${esc(l.eta_texto)}</b><div class="total">${{ google: "con tráfico real (Google Maps)", aprendida: "aprendida de los viajes", base: "velocidad base de Caracas" }[l.fuente] || ""}</div>` : `<span class="total">${x.estado === "en_ruta" ? "calculando" : "por salir"}</span>`}</td>
+          <td>${alerta ? `<span style="display:inline-flex;gap:6px;align-items:baseline"><span style="width:8px;height:8px;border-radius:50%;background:${l.nivel === "alerta" ? "#D64545" : "#E0A100"}"></span><b>${esc(l.texto)}</b></span>` : `<span class="total">${esc(l.texto || "Sin novedad")}</span>`}
+            ${l.plan_b ? `<div class="total">Plan B: ${esc(l.plan_b.nombre)} · ${esc(l.plan_b.tienda)}</div>` : ""}</td>
+          <td>${l.plan_b ? `<button class="btn sec" data-pb="${x.orden_id}">Usar plan B</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="5" class="total">No hay servicios de hoy por salir ni en camino.</td></tr>`}</tbody></table></div>`;
+    main.querySelectorAll("[data-pb]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.pb}/plan-b`, { body: {} }).then(() => pintar()).catch((x) => ($("#ec").textContent = x.message))));
     const err = (x) => ($("#ec").textContent = x.message);
     main.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.ap}/aprobar`, { body: {} }).then(() => pintar()).catch(err)));
     main.querySelectorAll("[data-vb]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.vb}/visto-bueno`, { body: {} }).then(() => pintar()).catch(err)));
@@ -688,10 +698,11 @@
           <div class="nuc-msg" id="nuc-msg" aria-live="polite">Cargando a los profesionales…</div></div>
         <div class="nuc-lado"><div class="nuc-card" id="nuc-ficha"><b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p></div>
           <div class="nuc-card"><b>Profesionales <span class="nuc-sua" id="nuc-cuenta"></span></b><div class="nuc-lista" id="nuc-lista"></div></div></div></div>
-      <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px">
+      <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px">
         <div class="card"><div class="tit">Aciertos · ${e.dias} días</div><div class="grande">${pct}</div><div class="total">meta ${e.meta} % · ${e.revisadas} revisadas</div></div>
         <div class="card"><div class="tit">Corregidas</div><div class="grande">${e.corregidas}</div><div class="total">${e.pendientes} por revisar</div></div>
-        <div class="card"><div class="tit">Sin profesional</div><div class="grande">${e.sin_candidato}</div><div class="total">órdenes sin candidato</div></div></div>
+        <div class="card"><div class="tit">Sin profesional</div><div class="grande">${e.sin_candidato}</div><div class="total">órdenes sin candidato</div></div>
+        <div class="card"><div class="tit">Llegan a tiempo</div><div class="grande">${c.llegadas.porcentaje == null ? "—" : c.llegadas.porcentaje + " %"}</div><div class="total">meta ${c.llegadas.meta} % · ${c.llegadas.viajes} viajes${c.llegadas.error_promedio != null ? ` · error ±${c.llegadas.error_promedio} min` : ""}</div></div></div>
       <div class="card" style="margin-bottom:14px;min-height:0"><b>${e.listo_para_subir ? "✓ " : ""}${esc(e.recomendacion)}</b>
         ${e.motivos_correccion.length ? `<div class="total" style="margin-top:8px">Por qué lo corrigen: ${e.motivos_correccion.map((m) => `${esc(m.motivo)} (${m.veces})`).join(" · ")}</div>` : ""}</div>
       <p class="error" id="ec"></p>
