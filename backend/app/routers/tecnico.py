@@ -307,6 +307,7 @@ def hoy(user: User = Depends(campo), db: Session = Depends(get_db)):
         "orden_activa": svc.vista(activa, user.rol) if activa else None,
         "pendientes": [svc.vista(o, user.rol) for o in abiertas if not activa or o.id != activa.id],
         "completadas": sum(1 for o in ords if o.estado == "completado"),
+        "ubicacion": asignacion.estado_ubicacion(t),
     }
 
 
@@ -518,6 +519,35 @@ def avisar_ausencia(body: Disponible, user: User = Depends(solo_tecnico), db: Se
 class Ubicacion(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lng: float = Field(ge=-180, le=180)
+
+
+class CompartirUbicacion(BaseModel):
+    activo: bool
+    permiso: str | None = Field(default=None, max_length=12)  # lo que el teléfono permite: siempre | en_uso | negado
+
+
+@router.get("/ubicacion/estado")
+def ubicacion_estado(user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
+    return asignacion.estado_ubicacion(mi_tecnico(user))
+
+
+@router.put("/ubicacion/compartir")
+def compartir_ubicacion(body: CompartirUbicacion, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
+    """El profesional prende o apaga su ubicación en vivo desde su perfil. Si está de guardia, es obligatoria."""
+    from ..models import PerfilCambio
+    t = mi_tecnico(user)
+    if body.permiso in ("siempre", "en_uso", "negado"):
+        t.ubicacion_permiso = body.permiso
+    if not body.activo and t.comparte_ubicacion and t.verificado and asignacion.de_guardia(t):
+        raise HTTPException(422, "Hoy estás de guardia: tu ubicación es obligatoria hasta que termine tu guardia.")
+    if body.activo and body.permiso == "negado":
+        raise HTTPException(422, "Tu teléfono no le da permiso de ubicación a AHA HOME. Actívalo en los ajustes del teléfono.")
+    if body.activo != t.comparte_ubicacion:
+        t.comparte_ubicacion = body.activo
+        t.comparte_desde = ahora() if body.activo else None
+        db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="encendió su ubicación en vivo" if body.activo else "apagó su ubicación en vivo"))
+    db.commit()
+    return asignacion.estado_ubicacion(t)
 
 
 @router.post("/ubicacion")

@@ -76,3 +76,32 @@ def elegir_tecnico(db: Session, orden: Orden) -> Tecnico | None:
     reten.sort(key=lambda t: t.tienda.zona != orden.zona)
     same = [t for t in reten if t.tienda.zona == orden.zona]
     return mejor(same) or mejor(reten)
+
+
+MINUTOS_UBICACION_AL_DIA = 10  # una ubicación más vieja se muestra como «sin actualizar»
+
+
+def de_guardia(t: Tecnico, fecha: dt.date | None = None) -> bool:
+    """¿Le toca trabajar hoy? Grupo de guardia, Guardia Retén activada o respaldo activado."""
+    fecha = fecha or hoy()
+    base = t.jefe if t.es_ayudante and t.jefe else t
+    return (base.grupo == grupo_de_guardia(fecha) or (base.grupo == "RETEN" and base.reten_activo)
+            or base.respaldo_activo_fecha == fecha.isoformat())
+
+
+def estado_ubicacion(t: Tecnico) -> dict:
+    """Cómo está la ubicación en vivo del profesional, para su app y para el panel."""
+    from .models import ahora
+    al_dia = bool(t.ubicacion_en and (ahora() - t.ubicacion_en).total_seconds() <= MINUTOS_UBICACION_AL_DIA * 60)
+    obligatoria = (not t.es_ayudante) and t.verificado and de_guardia(t)
+    if not t.comparte_ubicacion:
+        nivel, texto = ("mal", "Apagada · obligatoria hoy (está de guardia)") if obligatoria else ("neutro", "Apagada")
+    elif not al_dia:
+        nivel, texto = "pend", "Encendida, sin señal reciente"
+    else:
+        nivel, texto = "ok", "Compartiendo en vivo"
+    return {"compartiendo": t.comparte_ubicacion, "obligatoria": obligatoria, "permiso": t.ubicacion_permiso or "",
+            "al_dia": al_dia, "ultima_en": t.ubicacion_en.isoformat() + "Z" if t.ubicacion_en else None,
+            "desde": t.comparte_desde.isoformat() + "Z" if t.comparte_desde else None,
+            "lat": t.lat_actual if t.comparte_ubicacion else None, "lng": t.lng_actual if t.comparte_ubicacion else None,
+            "nivel": nivel, "texto": texto}

@@ -354,6 +354,12 @@
         <input type="file" id="pf-df" accept="image/*,application/pdf"><button class="btn pri chico" id="pf-ds">Subir</button></div>` : ""}
       <div class="pf-nota total">Te avisamos (a ti y al profesional en su app) 30 días antes de que venza un documento y el día que vence.</div>`, pendientes ? `${pendientes} obligatorio(s) pendiente(s)` : `${p.documentos.length} documento(s) · completo`);
 
+    const uv = p.ubicacion_vivo, fila = (a, b) => `<div class="fila"><span>${a}</span><span>${b}</span></div>`;
+    const ubicacionB = !uv ? "" : bloque("📍 Ubicación en vivo", `<div class="pf-nota" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${chip(uv.nivel === "ok" ? "ok" : uv.nivel === "mal" ? "mal" : uv.nivel === "pend" ? "pend" : "neutro", uv.texto)}${uv.obligatoria ? chip("info", "De guardia hoy") : ""}</div>
+      <div class="pf-verd" style="grid-column:1/-1">${fila("Permiso del teléfono", { siempre: "Siempre (con la app cerrada)", en_uso: "Solo con la app abierta", negado: "Sin permiso" }[uv.permiso] || "Sin revisar")}
+      ${fila("Última ubicación", uv.ultima_en ? fecha(uv.ultima_en) : "Nunca")}${uv.desde ? fila("Encendida desde", fecha(uv.desde)) : ""}</div>
+      ${uv.lat && uv.lng ? `<a class="btn sec chico" href="https://www.google.com/maps?q=${uv.lat},${uv.lng}" target="_blank" rel="noopener" style="justify-self:start">Ver en el mapa</a>` : ""}
+      <div class="pf-nota total">El profesional la prende y la apaga en su perfil de la app. Si está de guardia es obligatoria y no la puede apagar.</div>`);
     const ffor = (f) => `<div class="pf-doc"><span class="pf-dic">${f.tipo === "titulo" ? "🎓" : "📜"}</span><div><b>${esc(f.nombre)}</b><small><span class="pf-id chico">${esc(f.codigo)}</span> · ${esc(f.tipo_texto)}${f.institucion ? " · " + esc(f.institucion) : ""}${f.anio ? " · " + esc(f.anio) : ""}</small></div>
       ${chip("neutro", f.area_texto)}${f.url ? `<a class="btn sec chico" href="${esc(f.url)}" target="_blank">Ver</a>` : ""}${ed ? `<button class="btn rojo chico" data-qf="${f.id}">Quitar</button>` : ""}</div>`;
     const formacionB = p.es_ayudante ? "" : bloque("🎓 Títulos y cursos", (p.formacion.map(ffor).join("") || `<div class="pf-nota total">Todavía no ha subido títulos ni cursos. Los sube él mismo desde su app (Mi perfil › Títulos y cursos).</div>`)
@@ -387,7 +393,7 @@
         <div class="pf-cabacc">${ed ? `${puedeActivar() ? `<button class="btn ${p.activo ? "rojo" : "sec"}" id="pf-act">${p.activo ? "Desactivar cuenta" : "Activar cuenta"}</button>` : ""}<button class="btn pri" id="pf-gu">Guardar cambios</button>` : `<span class="total">Solo lectura: pídele al CEO el permiso «Editar perfiles».</span>`}</div></div>
       ${S.claveNueva && S.claveNueva.id === id ? `<div class="card quieta pf-clave" role="alert"><div><b>Clave de acceso de ${esc(p.nombre.split(" ")[0])}</b><span class="total">Entrégasela en persona. Entra a la app con su teléfono y esta clave. No se volverá a mostrar.</span></div><span class="pf-clave-num">${esc(S.claveNueva.clave.replace(/(\d{3})(\d{3})/, "$1 $2"))}</span><button class="btn sec chico" id="pf-clave-ok">Listo, ya la entregué</button></div>` : ""}
       <p class="error" id="pf-err"></p><p class="total" id="pf-ok" style="color:var(--verde)"></p>
-      <div class="pf-cols"><div>${actividades}${datos}${trabajo}${vehiculo}${espec}${cuenta}</div><div>${identidad}${formacionB}${expediente}${ayudantes}${servicios}${historial}</div></div>`;
+      <div class="pf-cols"><div>${actividades}${datos}${trabajo}${vehiculo}${espec}${cuenta}</div><div>${ubicacionB}${identidad}${formacionB}${expediente}${ayudantes}${servicios}${historial}</div></div>`;
 
     const err = (e) => { $("#pf-err").textContent = e.message; $("#pf-ok").textContent = ""; window.scrollTo(0, 0); };
     const ok = (t) => { $("#pf-ok").textContent = t; $("#pf-err").textContent = ""; };

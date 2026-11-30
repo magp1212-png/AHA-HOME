@@ -428,7 +428,8 @@ def _luz(db: Session, t: Tecnico, hoy_: str, guardia: str) -> dict:
     return tecnico_dict(db, t, hoy_) | {"luz": luz, "estado_texto": texto, "trabaja_hoy": trabaja,
                                          "ausente_motivo": t.ausente_motivo if t.ausente_fecha == hoy_ else "",
                                          "orden_activa": activa.codigo if activa else None, "pendientes_hoy": len(pendientes),
-                                         "respaldo_ofrecido": t.respaldo_fecha == hoy_, "respaldo_activo": t.respaldo_activo_fecha == hoy_}
+                                         "respaldo_ofrecido": t.respaldo_fecha == hoy_, "respaldo_activo": t.respaldo_activo_fecha == hoy_,
+                                         "ubicacion": asignacion.estado_ubicacion(t)}
 
 
 @router.get("/equipo-hoy")
@@ -450,6 +451,7 @@ def equipo_hoy(user: User = Depends(control), db: Session = Depends(get_db)):
         "resumen": {"verdes": sum(f["luz"] == "verde" for f in equipo), "rojas": sum(f["luz"] == "roja" for f in equipo),
                     "grises": len(ausentes), "ordenes_sin_tecnico": sin_tecnico, "ordenes_de_ausentes": por_reasignar},
         "faltan_tecnicos": bool(ausentes or sin_tecnico),
+        "sin_ubicacion": [f["nombre"] for f in equipo if f["ubicacion"]["obligatoria"] and not f["ubicacion"]["compartiendo"]],
         "equipo": equipo,
         "respaldo": respaldo,
     }

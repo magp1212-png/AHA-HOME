@@ -8,6 +8,7 @@ import { useNav } from "../nav";
 import { useSession } from "../session";
 import { MenuCliente, MenuTecnico } from "../menus";
 import { ComunicacionDirecta } from "../fusion";
+import MiUbicacion from "./tecnico/MiUbicacion";
 import { Aviso, Avatar, Boton, C, Campana, Campo, Casilla, Pantalla, Tarjeta, Texto } from "../ui";
 
 /** Mi perfil · Datos personales (AHA HOGAR v2): la cédula no se cambia desde la app. */
@@ -109,6 +110,7 @@ export default function MiCuenta() {
         {perfil.cedula ? <Texto gris>{perfil.cedula}</Texto> : null}
         <Texto gris>{[perfil.telefono, perfil.email].filter(Boolean).join(" · ")}</Texto>
       </Tarjeta>
+      {perfil.rol === "tecnico" ? <MiUbicacion /> : null}
       <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: "#EEF2F7", borderRadius: 14, padding: 4 }}>
         {([["datos", "Datos personales"], ["seguridad", perfil.rol === "tecnico" ? "Acceso y huella" : "Contraseña y seguridad"]] as const).map(([k, t]) => (
           <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: seccion === k }} onPress={() => setSeccion(k)}

@@ -5,6 +5,7 @@ import { Linking, Platform, Pressable, ScrollView, Text, useWindowDimensions, Vi
 import { api } from "../../api";
 import { confirmarIdentidad, biometriaDisponible } from "../../biometria";
 import { useGpsEnVivo } from "../../gps";
+import { encenderUbicacion, useUbicacionJornada } from "../../ubicacion";
 import { HamburguesaTecnico, MenuTecnico } from "../../menus";
 import { BotonChat } from "../cliente/InicioActivo";
 import { useNav } from "../../nav";
@@ -18,6 +19,7 @@ export type Hoy = {
   respaldo: boolean; respaldo_activo: boolean; ausente: boolean;
   tienda: string; jefe: Persona | null; mis_ayudantes: Persona[]; supervisor: { nombre: string; telefono: string } | null;
   orden_activa: Orden | null; pendientes: Orden[]; completadas: number;
+  ubicacion?: { compartiendo: boolean; obligatoria: boolean; nivel: string; texto: string };
 };
 
 export function navegarA(o: Orden, haciaTienda: boolean) {
@@ -72,6 +74,14 @@ export default function InicioTecnico() {
   const esAyudante = perfil?.rol === "ayudante";
   const o = hoy?.orden_activa;
   useGpsEnVivo(!!o && ["en_ruta", "en_progreso"].includes(o.estado));
+  useUbicacionJornada(!!hoy?.ubicacion?.compartiendo);
+  async function encenderDeGuardia() {
+    try {
+      const permiso = await encenderUbicacion();
+      await api("/tecnico/ubicacion/compartir", { method: "PUT", body: { activo: true, permiso } });
+      cargar();
+    } catch (x: any) { setError(x.message); }
+  }
   const anchoTarjeta = Math.min(width, 560) - 32 - (hoy?.pendientes.length ? 28 : 0);
   const estadoGuardia = !hoy ? "" : hoy.ausente ? "NO DISPONIBLE" : hoy.respaldo_activo ? "RESPALDO ACTIVO" : hoy.de_guardia ? "ACTIVA" : "DESCANSO";
   const colorGuardia = !hoy ? C.gris : hoy.ausente ? C.error : hoy.de_guardia || hoy.respaldo_activo ? C.ok : C.gris;
@@ -86,6 +96,13 @@ export default function InicioTecnico() {
             <Texto gris>Hola, {perfil?.nombre.split(" ")[0]}</Texto>
             <Titulo>Resumen y contacto</Titulo>
           </View>
+          {hoy.ubicacion?.obligatoria && !hoy.ubicacion.compartiendo ? (
+            <Tarjeta style={{ borderWidth: 2, borderColor: C.error, gap: 8 }}>
+              <Texto negrita>Estás de guardia: enciende tu ubicación</Texto>
+              <Texto gris size={14}>Es obligatoria mientras estás de guardia, para asignarte los servicios más cercanos.</Texto>
+              <Boton titulo="Encender mi ubicación" icono="location" onPress={encenderDeGuardia} />
+            </Tarjeta>
+          ) : null}
           {!hoy.verificado ? <Aviso tono="info" texto="Tu registro está listo. Pasa por la oficina para completar tu expediente y recibir el alta con tu grupo: después empezarás a recibir órdenes." /> : null}
 
           <Tarjeta style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12 }}>

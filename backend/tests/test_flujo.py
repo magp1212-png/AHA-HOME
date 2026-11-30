@@ -1664,3 +1664,33 @@ def test_soporte_monitorea_e_interviene_en_el_chat(client):
     chat = client.get(f"/ordenes/{o['id']}/chat", headers=cliente).json()
     assert not chat["monitoreo"]["activo"] and "terminó el monitoreo" in chat["mensajes"][-1]["texto"]
     assert client.get("/soporte/chats", headers=login(client, "tecsup@ahahome.test")).status_code == 403
+
+
+def test_ubicacion_en_vivo_obligatoria_si_esta_de_guardia(client):
+    from app import asignacion
+    control = login(client, "supervisor@ahahome.test")
+    with SessionLocal() as db:
+        pros = db.scalars(select(Tecnico).where(Tecnico.es_ayudante.is_(False), Tecnico.verificado.is_(True), Tecnico.grupo.in_(("A", "B", "C"))).order_by(Tecnico.id)).all()
+        guardia = next(t for t in pros if asignacion.de_guardia(t))
+        libre = next(t for t in pros if not asignacion.de_guardia(t))
+        tg, tl = (guardia.id, guardia.user.telefono), (libre.id, libre.user.telefono)
+    hg, hl = login_pin(client, tg[1]), login_pin(client, tl[1])
+    e = client.get("/tecnico/hoy", headers=hg).json()["ubicacion"]
+    assert e["obligatoria"] and not e["compartiendo"] and e["nivel"] == "mal"
+    assert tecnico_ids_sin_ubicacion(client, control) >= 1
+    # la enciende; de guardia no la puede apagar
+    assert client.put("/tecnico/ubicacion/compartir", json={"activo": True, "permiso": "siempre"}, headers=hg).json()["compartiendo"]
+    r = client.put("/tecnico/ubicacion/compartir", json={"activo": False}, headers=hg)
+    assert r.status_code == 422 and "guardia" in r.json()["detail"]
+    client.post("/tecnico/ubicacion", json={"lat": 10.5, "lng": -66.9}, headers=hg)
+    p = client.get(f"/profesionales/{tg[0]}", headers=control).json()["ubicacion_vivo"]
+    assert p["compartiendo"] and p["al_dia"] and p["nivel"] == "ok" and p["lat"] == 10.5
+    assert any("encendió su ubicación" in c["texto"] for c in client.get(f"/profesionales/{tg[0]}", headers=control).json()["cambios"])
+    # quien no está de guardia la prende y la apaga cuando quiere; sin permiso del teléfono no se puede prender
+    assert client.put("/tecnico/ubicacion/compartir", json={"activo": True, "permiso": "negado"}, headers=hl).status_code == 422
+    assert client.put("/tecnico/ubicacion/compartir", json={"activo": True, "permiso": "en_uso"}, headers=hl).status_code == 200
+    assert client.put("/tecnico/ubicacion/compartir", json={"activo": False}, headers=hl).json()["compartiendo"] is False
+
+
+def tecnico_ids_sin_ubicacion(client, control):
+    return len(client.get("/supervisor/equipo-hoy", headers=control).json()["sin_ubicacion"])

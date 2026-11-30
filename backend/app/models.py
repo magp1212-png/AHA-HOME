@@ -206,6 +206,10 @@ class Tecnico(Base):
     lat_actual: Mapped[float | None] = mapped_column(Float)
     lng_actual: Mapped[float | None] = mapped_column(Float)
     ubicacion_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    # Ubicación en vivo: el profesional la prende o la apaga en su perfil de la app (obligatoria si está de guardia)
+    comparte_ubicacion: Mapped[bool] = mapped_column(Boolean, default=False)
+    ubicacion_permiso: Mapped[str] = mapped_column(String(12), default="")  # siempre | en_uso | negado (lo informa el teléfono)
+    comparte_desde: Mapped[dt.datetime | None] = mapped_column(DateTime)
     # Actividades: lo elige al registrarse en la app (conductor, instalador o ambas). Un solo perfil.
     conduce: Mapped[bool] = mapped_column(Boolean, default=False)
     instala: Mapped[bool] = mapped_column(Boolean, default=True)

@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from .. import codigos, formacion
+from .. import asignacion, codigos, formacion
 from ..db import get_db
 from ..deps import exigir_permiso, permisos_de, require
 from ..models import (OBLIGATORIOS_CONDUCTOR, documentos_pendientes, obligatorios_de, DOCS_CONDUCIR, ESPECIALIDADES, GRUPOS, TIPOS_DOCUMENTO, TIPOS_VEHICULO, Orden, PerfilCambio, Tecnico, Tienda, User, ahora,
@@ -119,6 +119,7 @@ def vista(db: Session, t: Tecnico, user: User) -> dict:
                       "ultimos": [{"codigo": o.codigo, "fecha": o.fecha, "cliente": o.cliente_nombre, "servicio": o.tipo_servicio, "estrellas": o.calificacion}
                                   for o in sorted(ords, key=lambda o: o.id, reverse=True)[:6]]},
         "formacion": formacion.lista(db, t),
+        "ubicacion_vivo": asignacion.estado_ubicacion(t) if not t.es_ayudante else None,
         "cambios": [{"en": _iso(c.creado), "quien": quien.get(c.user_id, "La app"), "texto": c.texto, "antes": c.antes, "despues": c.despues} for c in cambios],
         "catalogo": {"especialidades": list(ESPECIALIDADES), "vehiculos": list(TIPOS_VEHICULO), "grupos": list(GRUPOS),
                      "tiendas": [{"id": x.id, "nombre": x.nombre} for x in db.scalars(select(Tienda).order_by(Tienda.id))],
