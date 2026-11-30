@@ -216,7 +216,10 @@ def test_registro_en_app_y_alta_en_oficina(client, monkeypatch):
     r = client.post(f"/supervisor/tecnicos/{tec_id}/alta", json={"grupo": "B"}, headers=oficina).json()
     assert r["verificado"] and r["grupo"] == "B" and r["foto_perfil"] == "/archivos/foto_perfil.jpg"
     assert "¡Bienvenido a AHA HOME!" in titulos(client, h)
-    assert client.post("/auth/login-pin", json={"telefono": "04129990000", "pin": "4321"}).status_code == 200
+    # la oficina le asignó su clave de acceso (6 números) al darle el alta; antes no podía entrar
+    assert len(r["clave"]) == 6
+    assert client.post("/auth/login-pin", json={"telefono": "04129990000", "pin": "4321"}).status_code == 401
+    assert client.post("/auth/login-pin", json={"telefono": "04129990000", "pin": r["clave"]}).status_code == 200
 
     # Ayudante: no se registra solo ni usa la app; lo registra su profesional desde su app como parte de su equipo
     assert client.post("/tecnico/registro", json=datos | {"nombre": "Luis Ayudante", "cedula": "V-26000000", "telefono": "04129990009",
@@ -1537,7 +1540,8 @@ def test_perfil_de_profesionales_y_modulos(client):
     assert {c["texto"] for c in r["cambios"]} >= {"cambió el tipo de perfil", "cambió la dirección", "cambió las especialidades"}
     assert not client.get("/panel-api/tabla/transportistas?q=" + p["codigo"][4:], headers=control).json()["filas"]
     # PIN nuevo y pedido de reescaneo
-    assert len(client.post(f"/profesionales/{jid}/pin", json={}, headers=control).json()["pin"]) == 4
+    nueva = client.post(f"/profesionales/{jid}/pin", json={}, headers=control).json()["clave"]
+    assert len(nueva) == 6 and client.post("/auth/login-pin", json={"telefono": "04242000000", "pin": nueva}).status_code == 200
     assert client.post(f"/profesionales/{jid}/reescaneo", json={}, headers=control).json()["identidad"]["resultado"] == ""
     # clientes con su código CLI
     cli = client.get("/panel-api/tabla/clientes", headers=control).json()["filas"]

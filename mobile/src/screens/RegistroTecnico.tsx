@@ -12,14 +12,14 @@ type Tienda = { id: number; nombre: string };
 
 type Verificacion = { disponible: boolean; coincide: boolean | null; nivel?: string; similitud?: number; cedula_visible?: boolean; cedula_coincide?: boolean | null; motivo: string };
 
-/** Registro del técnico o ayudante en la app: datos, foto con la cédula en el pecho, escaneo facial de verificación
+/** Registro del profesional en la app (la clave de acceso la asigna la oficina al dar el alta): datos, foto con la cédula en el pecho, escaneo facial de verificación
  *  (el servidor compara las dos caras y tienen que coincidir) y huella.
  *  Luego la oficina completa su expediente y le da el alta con su grupo. */
 export default function RegistroTecnico() {
   const { entrar } = useSession();
   const [paso, setPaso] = useState(1);
   const [tiendas, setTiendas] = useState<Tienda[]>([]);
-  const [f, setF] = useState({ nombre: "", cedula: "", telefono: "", email: "", password: "", pin: "", rol: "tecnico", tienda_id: 0, conduce: false, instala: true });
+  const [f, setF] = useState({ nombre: "", cedula: "", telefono: "", email: "", rol: "tecnico", tienda_id: 0, conduce: false, instala: true });
   const [cuenta, setCuenta] = useState<{ token: string; usuario: Perfil } | null>(null);
   const [rostro, setRostro] = useState<{ uri: string; url: string } | null>(null);
   const [selfie, setSelfie] = useState<{ uri: string; url: string } | null>(null);
@@ -104,14 +104,13 @@ export default function RegistroTecnico() {
           <Campo etiqueta="Número de cédula" value={f.cedula} onChangeText={set("cedula")} placeholder="V-12.345.678" autoCapitalize="characters" />
           <Campo etiqueta="Teléfono" value={f.telefono} onChangeText={set("telefono")} keyboardType="phone-pad" />
           <Campo etiqueta="Correo" value={f.email} onChangeText={set("email")} keyboardType="email-address" autoCapitalize="none" />
-          <Campo etiqueta="Contraseña (mínimo 6)" value={f.password} onChangeText={set("password")} secureTextEntry />
-          <Campo etiqueta="PIN personal (4 a 8 números)" value={f.pin} onChangeText={set("pin")} keyboardType="number-pad" secureTextEntry maxLength={8} />
           <Seccion>TIENDA DONDE TRABAJARÁS</Seccion>
           <Fila wrap>{tiendas.map((t) => <Opcion key={t.id} texto={t.nombre} activo={f.tienda_id === t.id} onPress={() => set("tienda_id")(t.id)} />)}</Fila>
           <Texto gris size={13}>¿Eres ayudante? No te registras aquí: tu profesional te registra desde su app como parte de su equipo.</Texto>
           <Aviso texto={error} />
           <Boton titulo="Continuar" onPress={crearCuenta} cargando={cargando}
-            deshabilitado={!f.nombre || !f.cedula || !f.telefono || !f.email || f.password.length < 6 || f.pin.length < 4 || !f.tienda_id} />
+            deshabilitado={!f.nombre || !f.cedula || !f.telefono || !f.email || !f.tienda_id} />
+          <Texto gris size={13}>No necesitas crear una clave: te la entregan en la oficina cuando te dan el alta.</Texto>
         </Tarjeta>
       ) : null}
 

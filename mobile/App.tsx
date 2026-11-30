@@ -32,6 +32,7 @@ import RegistroCliente from "./src/screens/RegistroCliente";
 import RegistroTecnico from "./src/screens/RegistroTecnico";
 import Servidor from "./src/screens/Servidor";
 import Ayudantes from "./src/screens/tecnico/Ayudantes";
+import Desbloqueo from "./src/screens/Desbloqueo";
 import Formacion from "./src/screens/tecnico/Formacion";
 import CuentaPagoTecnico from "./src/screens/tecnico/CuentaPago";
 import PresupuestoTecnico from "./src/screens/tecnico/Presupuesto";
@@ -55,8 +56,9 @@ function inicioPara(rol: Rol | undefined): Route {
 }
 
 function Router() {
-  const { ready, token, perfil } = useSession();
+  const { ready, token, perfil, bloqueado } = useSession();
   if (!ready) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: C.marino }}><ActivityIndicator color={C.lima} size="large" /></View>;
+  if (token && bloqueado) return <Desbloqueo />;
   if (token && perfil?.clave_temporal) return <NavProvider key="clave" initial={{ name: "cambioClave" }}>{() => <CambioClave />}</NavProvider>;
   return (
     <NavProvider key={token ? `in-${perfil?.rol}` : "out"} initial={token ? inicioPara(perfil?.rol) : { name: "inicio" }}>

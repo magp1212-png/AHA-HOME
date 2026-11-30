@@ -212,8 +212,10 @@ def login_pin(body: LoginPin, db: Session = Depends(get_db)):
     if u and u.rol == "ayudante":
         from ..deps import SIN_APP_AYUDANTE
         raise HTTPException(403, SIN_APP_AYUDANTE)
+    if u and u.activo and u.tecnico and not u.tecnico.pin_hash:
+        raise HTTPException(401, "Todavía no tienes clave de acceso: te la entregan en la oficina cuando te dan el alta")
     if not u or not u.activo or not u.tecnico or not verify_password(body.pin, u.tecnico.pin_hash):
-        raise HTTPException(401, "Teléfono o PIN incorrectos")
+        raise HTTPException(401, "Teléfono o clave incorrectos")
     return {"token": make_token(u.id), "usuario": perfil(u)}
 
 

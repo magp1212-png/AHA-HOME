@@ -62,7 +62,7 @@ export default function Inicio() {
           <Boton titulo={ui?.portada.boton_crear || "CREAR MI CUENTA"} tipo="naranja" onPress={() => nav.push("registroCliente")} />
           <Boton titulo={ui?.portada.boton_entrar || "YA TENGO CUENTA · ENTRAR"} onPress={() => nav.push("login")} />
           <Pressable accessibilityRole="button" onPress={() => nav.push("loginTecnico")} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ color: C.gris, fontSize: 14 }}>¿Eres técnico o ayudante? <Text style={{ fontWeight: "800", color: C.marino, textDecorationLine: "underline" }}>Entra aquí</Text></Text>
+            <Text style={{ color: C.gris, fontSize: 14 }}>¿Eres profesional de AHA HOME? <Text style={{ fontWeight: "800", color: C.marino, textDecorationLine: "underline" }}>Entra aquí</Text></Text>
           </Pressable>
           </>}
         </View>

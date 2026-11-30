@@ -320,15 +320,18 @@ def quitar_ayudante(tid: int, aid: int, user: User = Depends(_EQUIPO), db: Sessi
 
 @router.post("/{tid}/pin")
 def nuevo_pin(tid: int, user: User = Depends(_EQUIPO), db: Session = Depends(get_db)):
-    """Genera un PIN nuevo (se muestra una sola vez para entregárselo en persona)."""
+    """Asigna una clave de acceso nueva (6 números; se muestra una sola vez para entregársela en persona)."""
+    from .supervisor import nueva_clave
     exigir_permiso(user, "editar_profesionales")
     t = _tec(db, user, tid)
-    pin = f"{secrets.randbelow(10000):04d}"
-    t.pin_hash = hash_password(pin)
-    db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="restableció el PIN"))
-    notificar(db, t.user_id, "PIN restablecido", "La oficina te dio un PIN nuevo. Pídelo en persona.")
+    if t.es_ayudante:
+        raise HTTPException(422, "Los ayudantes no usan la app")
+    clave = nueva_clave(t)
+    t.user.sesiones_desde = ahora()  # la clave anterior deja de servir y se cierran sus sesiones abiertas
+    db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="asignó una nueva clave de acceso"))
+    notificar(db, t.user_id, "Nueva clave de acceso", "La oficina te asignó una clave nueva. Pídela en persona.")
     db.commit()
-    return {"pin": pin}
+    return {"pin": clave, "clave": clave}
 
 
 @router.post("/{tid}/reescaneo")

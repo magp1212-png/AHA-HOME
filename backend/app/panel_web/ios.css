@@ -483,3 +483,6 @@ b.acento,.acento{color:var(--acento)}
 .ch-pie+.error{margin:0 16px 8px}
 .ch-cerrado{padding:14px 16px;border-top:1px solid var(--borde);text-align:center;color:var(--suave);font-size:13px}
 @media (max-width:1000px){.ch-wrap{grid-template-columns:1fr}.ch-lista{max-height:320px}.ch-conv{height:70vh}}
+.pf-clave{min-height:0!important;display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px;border:2px solid #CFD72A!important}
+.pf-clave>div{flex:1;min-width:220px;display:flex;flex-direction:column;gap:2px}
+.pf-clave-num{font:800 30px/1 ui-monospace,"SF Mono",Consolas,monospace;letter-spacing:.12em;padding:10px 16px;border-radius:12px;background:var(--vidrio2)}

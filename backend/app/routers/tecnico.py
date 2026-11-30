@@ -44,8 +44,8 @@ class RegistroCampo(BaseModel):
     cedula: str = Field(min_length=5, max_length=20)
     telefono: str = Field(min_length=7, max_length=30)
     email: str = Field(min_length=5, max_length=160)
-    password: str = Field(min_length=6, max_length=100)
-    pin: str = Field(min_length=4, max_length=8, pattern=r"^\d+$")
+    password: str | None = Field(default=None, max_length=100)  # ya no se pide: la clave de acceso la asigna la oficina
+    pin: str | None = Field(default=None, max_length=8)          # (se aceptan por compatibilidad con versiones viejas de la app)
     rol: str = "tecnico"  # tecnico o ayudante
     tienda_id: int
     conduce: bool = False  # al registrarse elige: conductor, instalador o ambas
@@ -95,12 +95,12 @@ def registro_campo(body: RegistroCampo, db: Session = Depends(get_db)):
         raise HTTPException(409, "Ese correo ya está registrado")
     if db.scalar(select(User).where(User.cedula == cedula, User.rol != "ayudante")):
         raise HTTPException(409, "Esa cédula ya está registrada")
-    u = User(nombre=body.nombre.strip(), cedula=cedula, telefono=tel, email=email, password_hash=hash_password(body.password),
+    u = User(nombre=body.nombre.strip(), cedula=cedula, telefono=tel, email=email, password_hash=None,
              rol="tecnico", tienda_id=body.tienda_id)
     db.add(u)
     db.flush()
     db.add(Tecnico(user_id=u.id, tienda_id=body.tienda_id, grupo=None, es_ayudante=False,
-                   pin_hash=hash_password(body.pin), conduce=body.conduce, instala=body.instala))
+                   pin_hash=None, conduce=body.conduce, instala=body.instala))  # la clave se la da la oficina al darle el alta
     db.commit()
     db.refresh(u)
     return {"token": make_token(u.id), "usuario": perfil(u)}
@@ -267,9 +267,7 @@ def onboarding(body: Onboarding, user: User = Depends(campo), db: Session = Depe
     if t.rostro_resultado not in ("coincide", "revision_manual") or t.foto_rostro != body.foto_rostro or t.selfie_cedula != body.selfie_cedula:
         raise HTTPException(422, "Primero verifica tu cara: la foto con la cédula y el escaneo tienen que coincidir")
     t.foto_rostro, t.selfie_cedula, t.huella_registrada = body.foto_rostro, body.selfie_cedula, True
-    if body.pin:
-        t.pin_hash = hash_password(body.pin)
-    t.verificado = False  # el alta se da en la oficina, con el expediente completo
+    t.verificado = False  # el alta (y la clave de acceso) se dan en la oficina, con el expediente completo
     quien = "Ayudante" if t.es_ayudante else "Técnico"
     for s in db.scalars(select(User).where(User.activo.is_(True), or_(
             User.rol.in_(("supervisor", "superadmin")),

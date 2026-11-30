@@ -36,6 +36,15 @@ def tienda_permitida(user: User, tienda_id: int | None) -> int | None:
     return tienda_id
 
 
+def nueva_clave(t: Tecnico) -> str:
+    """Clave de acceso del profesional (6 números). La asigna la oficina; se muestra una sola vez para entregarla en persona."""
+    import secrets
+    from ..security import hash_password
+    clave = f"{secrets.randbelow(1000000):06d}"
+    t.pin_hash = hash_password(clave)
+    return clave
+
+
 def tecnico_dict(db: Session, t: Tecnico, fecha: str) -> dict:
     return {"id": t.id, "nombre": t.user.nombre, "telefono": t.user.telefono, "cedula": t.user.cedula,
             "rol": "ayudante" if t.es_ayudante else "tecnico", "grupo": t.grupo, "tienda": t.tienda.nombre,
@@ -274,9 +283,13 @@ def dar_de_alta(tec_id: int, body: Alta, user: User = Depends(control), db: Sess
             a.grupo = t.grupo
     t.verificado, t.alta_en, t.alta_por = True, ahora(), user.id
     grupo_txt = f"Grupo {t.grupo}" if t.grupo != "RETEN" else "Guardia Retén"
-    notificar(db, t.user_id, "¡Bienvenido a AHA HOME!", f"Tu alta está lista: {t.tienda.nombre}, {grupo_txt}. Ya puedes recibir órdenes.")
+    clave = None
+    if not t.es_ayudante:  # la oficina le asigna su clave de acceso a la app
+        clave = nueva_clave(t)
+        db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="le asignó su clave de acceso al darle el alta"))
+    notificar(db, t.user_id, "¡Bienvenido a AHA HOME!", f"Tu alta está lista: {t.tienda.nombre}, {grupo_txt}. Entra a la app con tu teléfono y la clave que te entregaron en la oficina.")
     db.commit()
-    return tecnico_dict(db, t, asignacion.hoy().isoformat())
+    return tecnico_dict(db, t, asignacion.hoy().isoformat()) | ({"clave": clave} if clave else {})
 
 
 @router.post("/tecnicos/{tec_id}/suspender")
