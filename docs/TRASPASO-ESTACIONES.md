@@ -46,7 +46,7 @@ El sistema tiene tres partes:
 | **Panel superadministrador** | Web en JavaScript sin framework, servida por la misma API en `/panel/` | `backend/app/panel_web/` |
 | **App** | Expo / React Native para iPhone, Android y web. Una sola base de código, con pantallas según el rol: cliente, caja, profesional y control | `mobile/` |
 
-El CEO indicó que hay **dos apps en construcción**: una para profesionales y transportistas, y otra para clientes. Hoy las dos salen de la misma base `mobile/`.
+**Decisión del CEO (30/11/2026): una sola app** para clientes y profesionales. Cada uno entra con **su propia cuenta**, y la app muestra las pantallas según el rol. No se separa en dos apps.
 
 **Dominios en producción:**
 - **`www.aha-go.com`:** app web. Hoy en *modo equipo*: solo entra el personal.
@@ -366,7 +366,7 @@ Get-Content "C:\Users\Administrator\APP AHA HOME\ops\publicar.log" -Tail 3 -Enco
 | 9 | **Teléfono del centro de control** (variable `AHAHOME_TELEFONO_CONTROL`) | Configuración de AHASERVER | El CEO define el número | CEO |
 | 10 | Decidir si la **caja cobra el traslado** | Reglas del negocio | Decisión | CEO |
 | 11 | **Tabla de precios definitiva** (traslado, instalación, combo por artículo) | Panel › Tabulación de precios | Definirla con los técnicos | CEO / operaciones |
-| 12 | **Compilar las apps** con los cambios de la 1.0.1 y publicarlas en las cuentas de Onyxa en Apple y Google (Fase 4). Separar la app de clientes y la de profesionales | `mobile/`, cuentas de expo.dev y de las tiendas | Cuentas, compilación y revisión de las tiendas | CEO (cuentas) · estación de desarrollo |
+| 12 | **Compilar la app** (una sola, para todos los roles) con los cambios de la 1.0.1 y publicarla en las cuentas de Onyxa en Apple y Google (Fase 4) | `mobile/`, cuentas de expo.dev y de las tiendas | Cuentas, compilación y revisión de las tiendas | CEO (cuentas) · estación de desarrollo |
 | 13 | **Validación legal** del código de cierre como conformidad | — | Consultar con el abogado y con Damasco | CEO y Damasco |
 | 14 | **Piloto en Damasco San Martín** (Fase 5) y **apertura del modo equipo** | AHASERVER | Fecha y entrenamiento de la caja | CEO |
 | 15 | Volver a grabar los **videos** de demostración | — | — | Estación de desarrollo, cuando el CEO lo pida |
@@ -440,7 +440,7 @@ Get-Content "C:\Users\Administrator\APP AHA HOME\ops\publicar.log" -Tail 3 -Enco
 
 | Rol | Quién es |
 |---|---|
-| `cliente` | Compra en Damasco y sigue su servicio |
+| `cliente` | Compra en Damasco y sigue su servicio (misma app que el profesional, con su propia cuenta) |
 | `agente` | Operador de caja en la tienda |
 | `tecnico` | Profesional: conductor, técnico instalador o mixto |
 | `ayudante` | Parte del equipo de un profesional; sin acceso a la app |
