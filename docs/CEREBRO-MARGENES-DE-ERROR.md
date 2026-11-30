@@ -1,0 +1,113 @@
+# Cerebro de asignación: cómo medimos sus márgenes de error
+
+AHA HOME · Onyxa LLC · Documento interno · Versión del 30 de noviembre de 2026
+
+Este documento explica dónde se puede equivocar el cerebro que reparte las órdenes, cuánto se puede equivocar y cómo lo revisamos para que cada semana se equivoque menos.
+
+> **Importante:** las cifras de este documento son valores de diseño y de prueba. Cuando el cerebro trabaje con órdenes reales en Damasco San Martín, se cambian por las cifras medidas.
+
+---
+
+## 1. Las cinco fuentes de error
+
+El cerebro decide con datos. Si un dato llega mal, la decisión puede salir mal. Hay cinco lugares donde puede fallar:
+
+| # | Dónde se puede equivocar | Ejemplo |
+|---|---|---|
+| 1 | **La ubicación del profesional** | El GPS dice que está en Chacao, pero en realidad está en Los Palos Grandes. |
+| 2 | **El tiempo de llegada** | El cerebro calcula 25 minutos y el profesional tarda 45 por el tráfico. |
+| 3 | **La lectura de la orden** | La orden dice «piso 5» pero no dice que no hay ascensor, y el profesional va sin ayudante. |
+| 4 | **Los datos del perfil** | El perfil dice que tiene una NPR, pero ese día la tiene en el taller. |
+| 5 | **La elección final** | Todo estaba bien, pero el cerebro escogió a alguien peor que otro profesional disponible. |
+
+---
+
+## 2. Margen de cada fuente y cómo se mide
+
+### 2.1 Ubicación del teléfono
+
+| Situación | Margen normal |
+|---|---|
+| Al aire libre, con buen GPS | 3 a 10 metros |
+| Entre edificios altos | 10 a 50 metros |
+| Solo con la red del teléfono (sin GPS) | 100 a 500 metros |
+
+- **Cada cuánto llega la ubicación:** cada 60 segundos o cada 75 metros en la jornada, y cada 30 segundos cuando va en ruta. Llega al panel en 1 a 3 segundos.
+- **Cuándo deja de servir:** si la última ubicación tiene más de **10 minutos**, el sistema la marca como «no al día». Si no está al día, el cerebro **no** usa ese punto para calcular. Usa el punto central de su parroquia y le resta puntos en «tiempo».
+- **Cómo se mide:** el teléfono manda, junto con cada ubicación, su propia precisión en metros. Se guarda y se revisa el promedio por profesional.
+- **Alarma:** si un profesional manda más de la mitad de sus ubicaciones con más de 100 metros de error, el centro de control le pide que revise el GPS o los permisos del teléfono.
+
+### 2.2 Tiempo de llegada
+
+- **Cómo lo calcula hoy:** la distancia por calle (distancia recta × 1,35) dividida entre la velocidad de la ciudad. Se usan 14 km/h en hora pico (7:00 a 9:30 y 17:00 a 19:30) y 23 km/h el resto del día.
+- **Margen esperado al empezar:** ±10 minutos en trayectos cortos, y hasta ±20 minutos en trayectos largos o con lluvia.
+- **Cómo se mide:** en cada orden se guardan tres horas: la **hora estimada** de llegada, la **hora real** en que el profesional marca «llegué», y la **diferencia** entre las dos.
+- **Indicador:** el porcentaje de órdenes donde la diferencia fue de **15 minutos o menos**. Meta inicial: **80 %**.
+- **Corrección:** si en una zona o a una hora el error siempre va en la misma dirección, se ajusta la velocidad de esa zona y esa hora. Por ejemplo: Petare a las 6 de la tarde siempre tarda más de lo calculado.
+
+### 2.3 Lectura de la orden
+
+- **Qué se revisa:** si la orden pedía vehículo grande, 2 personas o una especialidad, y si eso coincidía con lo que el profesional encontró al llegar.
+- **Cómo se mide:** al cerrar la orden, el profesional responde una sola pregunta: «¿La orden decía la verdad?» (Sí / No, y qué faltaba).
+- **Indicador:** el porcentaje de órdenes con datos incompletos. Meta inicial: **menos del 5 %**.
+- **Corrección:** cuando falta un dato que se repite (por ejemplo, el ascensor), se agrega como pregunta obligatoria en la caja de la tienda.
+
+### 2.4 Datos del perfil
+
+- **Qué se revisa:** documentos vencidos, vehículo no disponible y especialidad que no domina.
+- **Cómo se mide:** cada vez que un profesional rechaza o no puede hacer una orden, se guarda el motivo.
+- **Indicador:** los rechazos por «perfil desactualizado». Meta inicial: **menos del 3 %**.
+- **Corrección:** el sistema ya avisa de los documentos por vencer. Además, el profesional confirma su vehículo al encender la jornada.
+
+### 2.5 La elección final
+
+Es la más importante. Se mide de tres maneras:
+
+1. **Comparación con el segundo lugar.** Si el segundo profesional de la lista habría llegado mucho antes, se revisa la orden. Por ejemplo, si habría llegado más de 20 minutos antes y no había un motivo de equidad.
+2. **Correcciones del centro de control.** Cada vez que una persona cambia al profesional que el cerebro eligió, se guarda el cambio y su motivo. Si hay muchas correcciones, el cerebro se está equivocando en algo.
+   - Meta inicial: **menos del 10 %** de las órdenes corregidas.
+3. **Equidad del día.** Al cerrar el día se compara cuántos servicios hizo cada profesional disponible.
+   - Meta: que nadie tenga más de **2 servicios de diferencia** con el promedio, salvo que no hubiera otro profesional disponible.
+
+---
+
+## 3. Procedimiento de revisión
+
+### Todos los días (automático, al cerrar la jornada)
+1. El sistema calcula los indicadores del día: llegada a tiempo, órdenes corregidas, órdenes con datos incompletos, rechazos y equidad.
+2. Si algún indicador sale de su meta, aparece en rojo en la pestaña **AHA IA**.
+
+### Cada semana (el CEO, en la pestaña AHA IA)
+1. Revisar los indicadores de la semana contra sus metas.
+2. Abrir las órdenes marcadas para revisión: las corregidas a mano, las que llegaron tarde y las que tenían datos incompletos.
+3. En cada una, decidir:
+   - **El cerebro se equivocó:** se anota qué debía haber hecho. Eso se convierte en una lección.
+   - **El cerebro tenía razón:** se anota también. Así el cerebro aprende que esa decisión era buena.
+4. Si hace falta, ajustar los pesos en **«Enseñar al cerebro»**: tiempo 30, equidad 25, calidad 20, ruta 15, experiencia 10.
+5. **Antes de aplicar un cambio de pesos,** el sistema vuelve a repartir las órdenes de la semana con los pesos nuevos y muestra cuántas habrían cambiado y si habrían llegado antes. Solo se aplica si mejora.
+
+### Cada mes
+- Comparar el mes contra el mes anterior: ¿bajaron los errores?
+- Guardar un informe del mes con los indicadores y los cambios que se hicieron.
+
+---
+
+## 4. Cómo ayudará Claude (cuando esté conectado)
+
+- **Cada noche:** Claude lee las órdenes del día y sus errores, y escribe un resumen en palabras sencillas: qué falló, en qué zona, a qué hora, y una propuesta de ajuste.
+- **Solo propone:** Claude **no** cambia nada por su cuenta. Cada propuesta queda en la pestaña AHA IA, y solo el CEO la aprueba o la rechaza.
+- **Datos que usa:** las órdenes sin datos personales del cliente (sin nombres, teléfonos ni direcciones exactas, solo la parroquia).
+- **Modelo:** Opus 5.5. **Gasto máximo:** 40 dólares al mes, con el límite puesto en la cuenta de Anthropic.
+
+---
+
+## 5. Anexo: crear la cuenta de Claude para Onyxa LLC
+
+Lo hace el CEO. La clave **nunca** se envía por chat ni por correo.
+
+1. Entrar en **console.anthropic.com** y registrarse con el correo de la empresa.
+2. Ponerle a la organización el nombre **Onyxa LLC**.
+3. En facturación, agregar la tarjeta y comprar un primer saldo.
+4. En límites de gasto, fijar **40 dólares al mes**.
+5. Crear una clave de acceso (API key) y escribirla **directamente en AHASERVER**, igual que las demás claves del sistema.
+6. Avisar al equipo técnico que la clave ya está puesta, para activar la conexión en la versión de prueba.
