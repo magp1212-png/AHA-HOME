@@ -8,7 +8,6 @@ Onyxa LLC · 30 de noviembre de 2026 · Documento para pasar la actualización a
 >
 > **Enlaces de prueba** (datos de ejemplo; no se guarda nada):
 > - Panel completo: https://claude.ai/artifact/3TZM9q5t1LKfgFxLmqPMq5
-> - Genio AHA en 3D (propuesta del personaje animado): https://claude.ai/artifact/RNAXt88nwasZ6uD7P5aS7z
 
 ---
 
@@ -367,7 +366,6 @@ Se configuran en AHASERVER como las demás variables del servidor. **Nunca** se 
 - **Repositorio propio del Genio:** decidido que cada app (AHA HOME, AHA VOY, AHA FLY…) tendrá su Genio adaptado a su negocio. El repositorio se crea en GitHub.
 - **Cuenta de Claude de Onyxa LLC:** Opus 5.5, tope de 40 dólares al mes. La clave se escribe solo en AHASERVER. Con ella el Genio podrá responder cualquier pregunta libre.
 - **Clave de Google Maps,** con un límite de gasto en la cuenta de Google.
-- **Personaje animado del Genio AHA:** propuesta en 3D lista en el enlace de prueba. Es un personaje original de AHA, distinto de cualquier genio de película. Falta decidir el color final y cuándo pasarlo al panel.
 - **Duraciones de arranque de cada servicio:** traslado 60, instalación 120 y traslado con instalación 150 minutos. Se ajustan solas con 5 servicios de cada tipo.
 
 Más detalle en `docs/CEREBRO-MARGENES-DE-ERROR.md` y `docs/VERSIONES.md`.
