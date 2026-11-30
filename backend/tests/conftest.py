@@ -11,6 +11,11 @@ os.environ["AHAHOME_EMAIL"] = "0"
 os.environ["AHAHOME_PURGA"] = "0"
 os.environ["AHAHOME_MONITOR"] = "0"
 os.environ["AHAHOME_PBKDF2_ITER"] = "1000"
+os.environ["AHAHOME_CEREBRO_MODO"] = "automatico"  # las pruebas de siempre: el cerebro asigna solo
+os.environ["AHAHOME_GEOCODIFICAR"] = "0"
+os.environ["AHAHOME_OFERTAS"] = "0"
+os.environ["AHAHOME_RUTAS"] = "0"  # las pruebas no consultan el servidor de rutas
+os.environ["AHAHOME_SOLO_EQUIPO"] = "0"  # las pruebas nunca corren en modo «solo equipo», aunque la PC lo tenga activado
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import pytest  # noqa: E402
@@ -18,6 +23,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app import config as _config  # noqa: E402
+_config.SOLO_EQUIPO = False  # también si existe el archivo backend/.solo-equipo en esta computadora
 import seed  # noqa: E402
 
 

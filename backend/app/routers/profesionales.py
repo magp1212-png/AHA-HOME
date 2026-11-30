@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from .. import codigos, formacion
+from .. import asignacion, codigos, formacion, municipios
 from ..db import get_db
 from ..deps import exigir_permiso, permisos_de, require
 from ..models import (OBLIGATORIOS_CONDUCTOR, documentos_pendientes, obligatorios_de, DOCS_CONDUCIR, ESPECIALIDADES, GRUPOS, TIPOS_DOCUMENTO, TIPOS_VEHICULO, Orden, PerfilCambio, Tecnico, Tienda, User, ahora,
@@ -97,7 +97,7 @@ def vista(db: Session, t: Tecnico, user: User) -> dict:
         "actividad": codigos.actividad_texto(t), "conduce": t.conduce, "instala": t.instala,
         "nombre": u.nombre, "cedula": u.cedula or "", "telefono": (t.contacto_telefono or u.telefono or "") if t.es_ayudante else u.telefono or "",
         "email": (t.contacto_email or u.email or "") if t.es_ayudante else u.email or "", "retirado_en": _iso(t.retirado_en), "fecha_nacimiento": t.fecha_nacimiento,
-        "direccion": t.direccion, "lat": t.lat, "lng": t.lng, "registrado": _iso(u.creado), "activo": u.activo, "verificado": t.verificado,
+        "direccion": t.direccion, "lat": t.lat, "lng": t.lng, "municipio": t.municipio, "parroquia": t.parroquia, "registrado": _iso(u.creado), "activo": u.activo, "verificado": t.verificado,
         "estado": "Validado" if t.verificado else ("Suspendido" if t.alta_en else "Pendiente") if u.activo else "Inactivo",
         "tienda_id": t.tienda_id, "tienda": t.tienda.nombre if t.tienda else "", "grupo": t.grupo or "", "disponible": t.disponible,
         "foto_perfil": t.foto_perfil, "vehiculo": {"tipo": t.vehiculo_tipo, "placa": t.vehiculo_placa, "marca": t.vehiculo_marca, "modelo": t.vehiculo_modelo,
@@ -119,9 +119,11 @@ def vista(db: Session, t: Tecnico, user: User) -> dict:
                       "ultimos": [{"codigo": o.codigo, "fecha": o.fecha, "cliente": o.cliente_nombre, "servicio": o.tipo_servicio, "estrellas": o.calificacion}
                                   for o in sorted(ords, key=lambda o: o.id, reverse=True)[:6]]},
         "formacion": formacion.lista(db, t),
+        "ubicacion_vivo": asignacion.estado_ubicacion(t) if not t.es_ayudante else None,
         "cambios": [{"en": _iso(c.creado), "quien": quien.get(c.user_id, "La app"), "texto": c.texto, "antes": c.antes, "despues": c.despues} for c in cambios],
         "catalogo": {"especialidades": list(ESPECIALIDADES), "vehiculos": list(TIPOS_VEHICULO), "grupos": list(GRUPOS),
                      "tiendas": [{"id": x.id, "nombre": x.nombre} for x in db.scalars(select(Tienda).order_by(Tienda.id))],
+                     "municipios": municipios.catalogo(),
                      "tipos_documento": TIPOS_DOCUMENTO, "formacion_tipos": formacion.TIPOS, "formacion_areas": formacion.AREAS,
                      "jefes": [{"id": x.id, "nombre": x.user.nombre, "codigo": codigos.profesional(x)} for x in db.scalars(select(Tecnico).where(Tecnico.es_ayudante.is_(False), Tecnico.tienda_id == t.tienda_id))]},
         "puede_editar": "editar_profesionales" in permisos_de(user),
@@ -140,6 +142,8 @@ class Edicion(BaseModel):
     email: str | None = Field(default=None, max_length=160)
     fecha_nacimiento: str | None = Field(default=None, max_length=10)
     direccion: str | None = Field(default=None, max_length=250)
+    municipio: str | None = Field(default=None, max_length=30)
+    parroquia: str | None = Field(default=None, max_length=40)
     conduce: bool | None = None
     instala: bool | None = None
     tienda_id: int | None = None
@@ -207,6 +211,14 @@ def editar(tid: int, body: Edicion, user: User = Depends(_EQUIPO), db: Session =
             raise HTTPException(409, "Ese correo ya está registrado o no es válido")
         anota("email", u.email, e)
         u.email = e
+    if body.municipio is not None or body.parroquia is not None:
+        m, pq = body.municipio if body.municipio is not None else t.municipio, body.parroquia if body.parroquia is not None else t.parroquia
+        if not municipios.valido(m, pq):
+            raise HTTPException(422, "Elige un municipio y una parroquia válidos")
+        if (m, pq) != (t.municipio, t.parroquia):
+            cambios.append(("cambió dónde vive", f"{t.parroquia or '—'}, {t.municipio or '—'}", f"{pq}, {m}"))
+            t.municipio, t.parroquia = m, pq
+            t.lat, t.lng = municipios.punto(m, pq)
     for campo in ("fecha_nacimiento", "direccion", "herramientas", "certificaciones"):
         v = getattr(body, campo)
         if v is not None:
@@ -320,15 +332,18 @@ def quitar_ayudante(tid: int, aid: int, user: User = Depends(_EQUIPO), db: Sessi
 
 @router.post("/{tid}/pin")
 def nuevo_pin(tid: int, user: User = Depends(_EQUIPO), db: Session = Depends(get_db)):
-    """Genera un PIN nuevo (se muestra una sola vez para entregárselo en persona)."""
+    """Asigna una clave de acceso nueva (6 números; se muestra una sola vez para entregársela en persona)."""
+    from .supervisor import nueva_clave
     exigir_permiso(user, "editar_profesionales")
     t = _tec(db, user, tid)
-    pin = f"{secrets.randbelow(10000):04d}"
-    t.pin_hash = hash_password(pin)
-    db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="restableció el PIN"))
-    notificar(db, t.user_id, "PIN restablecido", "La oficina te dio un PIN nuevo. Pídelo en persona.")
+    if t.es_ayudante:
+        raise HTTPException(422, "Los ayudantes no usan la app")
+    clave = nueva_clave(t)
+    t.user.sesiones_desde = ahora()  # la clave anterior deja de servir y se cierran sus sesiones abiertas
+    db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="asignó una nueva clave de acceso"))
+    notificar(db, t.user_id, "Nueva clave de acceso", "La oficina te asignó una clave nueva. Pídela en persona.")
     db.commit()
-    return {"pin": pin}
+    return {"pin": clave, "clave": clave}
 
 
 @router.post("/{tid}/reescaneo")

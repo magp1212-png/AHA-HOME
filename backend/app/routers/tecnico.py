@@ -44,12 +44,14 @@ class RegistroCampo(BaseModel):
     cedula: str = Field(min_length=5, max_length=20)
     telefono: str = Field(min_length=7, max_length=30)
     email: str = Field(min_length=5, max_length=160)
-    password: str = Field(min_length=6, max_length=100)
-    pin: str = Field(min_length=4, max_length=8, pattern=r"^\d+$")
+    password: str | None = Field(default=None, max_length=100)  # ya no se pide: la clave de acceso la asigna la oficina
+    pin: str | None = Field(default=None, max_length=8)          # (se aceptan por compatibilidad con versiones viejas de la app)
     rol: str = "tecnico"  # tecnico o ayudante
     tienda_id: int
     conduce: bool = False  # al registrarse elige: conductor, instalador o ambas
     instala: bool = True
+    municipio: str = Field(default="", max_length=30)   # dónde vive: GOMO IA lo usa como ubicación base
+    parroquia: str = Field(default="", max_length=40)
 
 
 def normalizar_cedula(c: str) -> str:
@@ -70,6 +72,13 @@ def liberar_contacto(u: User) -> None:
     u.telefono = u.email = None
 
 
+@router.get("/municipios")
+def ver_municipios():
+    """Municipios y parroquias de Caracas para el registro del profesional."""
+    from .. import municipios
+    return municipios.catalogo()
+
+
 @router.post("/registro")
 def registro_campo(body: RegistroCampo, db: Session = Depends(get_db)):
     from .. import config
@@ -80,6 +89,9 @@ def registro_campo(body: RegistroCampo, db: Session = Depends(get_db)):
                                  "Si quieres trabajar por tu cuenta, regístrate como profesional.")
     if not (body.conduce or body.instala):
         raise HTTPException(422, "Elige tu perfil: conductor, técnico instalador o mixto")
+    from .. import municipios
+    if not municipios.valido(body.municipio, body.parroquia):
+        raise HTTPException(422, "Elige el municipio y la parroquia donde vives")
     if not db.get(Tienda, body.tienda_id):
         raise HTTPException(422, "Tienda no válida")
     tel = limpiar_tel(body.telefono)
@@ -95,12 +107,14 @@ def registro_campo(body: RegistroCampo, db: Session = Depends(get_db)):
         raise HTTPException(409, "Ese correo ya está registrado")
     if db.scalar(select(User).where(User.cedula == cedula, User.rol != "ayudante")):
         raise HTTPException(409, "Esa cédula ya está registrada")
-    u = User(nombre=body.nombre.strip(), cedula=cedula, telefono=tel, email=email, password_hash=hash_password(body.password),
+    u = User(nombre=body.nombre.strip(), cedula=cedula, telefono=tel, email=email, password_hash=None,
              rol="tecnico", tienda_id=body.tienda_id)
     db.add(u)
     db.flush()
     db.add(Tecnico(user_id=u.id, tienda_id=body.tienda_id, grupo=None, es_ayudante=False,
-                   pin_hash=hash_password(body.pin), conduce=body.conduce, instala=body.instala))
+                   pin_hash=None, conduce=body.conduce, instala=body.instala,  # la clave se la da la oficina al darle el alta
+                   municipio=body.municipio, parroquia=body.parroquia,
+                   lat=municipios.punto(body.municipio, body.parroquia)[0], lng=municipios.punto(body.municipio, body.parroquia)[1]))
     db.commit()
     db.refresh(u)
     return {"token": make_token(u.id), "usuario": perfil(u)}
@@ -267,9 +281,7 @@ def onboarding(body: Onboarding, user: User = Depends(campo), db: Session = Depe
     if t.rostro_resultado not in ("coincide", "revision_manual") or t.foto_rostro != body.foto_rostro or t.selfie_cedula != body.selfie_cedula:
         raise HTTPException(422, "Primero verifica tu cara: la foto con la cédula y el escaneo tienen que coincidir")
     t.foto_rostro, t.selfie_cedula, t.huella_registrada = body.foto_rostro, body.selfie_cedula, True
-    if body.pin:
-        t.pin_hash = hash_password(body.pin)
-    t.verificado = False  # el alta se da en la oficina, con el expediente completo
+    t.verificado = False  # el alta (y la clave de acceso) se dan en la oficina, con el expediente completo
     quien = "Ayudante" if t.es_ayudante else "Técnico"
     for s in db.scalars(select(User).where(User.activo.is_(True), or_(
             User.rol.in_(("supervisor", "superadmin")),
@@ -309,6 +321,8 @@ def hoy(user: User = Depends(campo), db: Session = Depends(get_db)):
         "orden_activa": svc.vista(activa, user.rol) if activa else None,
         "pendientes": [svc.vista(o, user.rol) for o in abiertas if not activa or o.id != activa.id],
         "completadas": sum(1 for o in ords if o.estado == "completado"),
+        "ubicacion": asignacion.estado_ubicacion(t),
+        "jornada": jornada_de(t) if not t.es_ayudante else None,
     }
 
 
@@ -317,10 +331,52 @@ def confirmar_cita(orden_id: int, user: User = Depends(solo_tecnico), db: Sessio
     verificado(user)
     o = obtener(db, orden_id, user)
     svc.exigir_estado(o, "tecnico_asignado")
+    o.oferta_vence = None  # aceptó a tiempo
     svc.registrar(db, o, "cita_confirmada", user, f"Cita confirmada para {o.fecha} {o.franja}")
     notificar(db, o.cliente_id, "Cita confirmada", f"{o.codigo}: te visitamos el {o.fecha} entre {o.franja}.", o.id)
     db.commit()
     return svc.vista(o, "tecnico")
+
+
+class Rechazo(BaseModel):
+    motivo: str = Field(min_length=3, max_length=200)
+
+
+@router.post("/ordenes/{orden_id}/rechazar")
+def rechazar_orden(orden_id: int, body: Rechazo, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
+    """El profesional no puede tomar la orden: pasa en el acto al siguiente de la lista."""
+    o = obtener(db, orden_id, user)
+    svc.exigir_estado(o, "tecnico_asignado")
+    t = mi_tecnico(user)
+    svc.soltar_oferta(db, o, t, body.motivo.strip())
+    db.commit()
+    return {"ok": True}
+
+
+class Jornada(BaseModel):
+    vehiculo_ok: bool = False     # tiene el vehículo listo (solo cuenta si conduce)
+    con_ayudante: bool = False    # sale hoy con ayudante
+
+
+@router.post("/jornada")
+def confirmar_jornada(body: Jornada, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
+    """Al empezar el día el profesional confirma su vehículo y si va con ayudante: GOMO IA solo le da lo que puede hacer."""
+    t = mi_tecnico(user)
+    if body.con_ayudante and not svc.ayudantes_disponibles(t):
+        raise HTTPException(422, "No tienes ayudantes registrados y verificados: pídele a la oficina que lo agregue")
+    t.jornada_fecha = asignacion.hoy().isoformat()
+    t.jornada_vehiculo_ok = bool(body.vehiculo_ok and t.conduce)
+    t.jornada_con_ayudante = body.con_ayudante
+    db.commit()
+    return jornada_de(t)
+
+
+def jornada_de(t) -> dict:
+    hoy_ = asignacion.hoy().isoformat()
+    lista = t.jornada_fecha == hoy_
+    return {"confirmada": lista, "conduce": t.conduce, "vehiculo": t.vehiculo_tipo or "",
+            "vehiculo_ok": t.jornada_vehiculo_ok if lista else None, "con_ayudante": t.jornada_con_ayudante if lista else None,
+            "tiene_ayudantes": bool(svc.ayudantes_disponibles(t))}
 
 
 class CambiarAyudantes(BaseModel):
@@ -344,6 +400,8 @@ def elegir_ayudantes(orden_id: int, body: CambiarAyudantes, user: User = Depends
 
 def _salida(db: Session, o: Orden, user: User, nota: str) -> None:
     svc.registrar(db, o, "en_ruta", user, nota)
+    from .. import llegada as viaje
+    viaje.iniciar_viaje(db, o)  # hora estimada de llegada: se le dice al cliente
     equipo = svc.nombres_cuadrilla(o)
     notificar(db, o.cliente_id, "Tu servicio va en camino",
               f"{equipo} va hacia tu casa. Abre la app para ver su foto.", o.id)
@@ -397,9 +455,7 @@ def salir_a_instalar(orden_id: int, user: User = Depends(solo_tecnico), db: Sess
 def llegada(orden_id: int, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
     o = obtener(db, orden_id, user)
     svc.exigir_estado(o, "en_ruta")
-    svc.registrar(db, o, "en_progreso", user, "Cuadrilla en el domicilio")
-    notificar(db, o.cliente_id, "Llegamos", f"{o.codigo}: comenzó el servicio.", o.id)
-    svc.avisar_seguimiento(db, o, f"{o.codigo} en progreso", "La cuadrilla llegó al domicilio")
+    svc.marcar_llegada(db, o, user, "La cuadrilla llegó al domicilio")
     db.commit()
     return svc.vista(o, "tecnico")
 
@@ -522,6 +578,35 @@ class Ubicacion(BaseModel):
     lng: float = Field(ge=-180, le=180)
 
 
+class CompartirUbicacion(BaseModel):
+    activo: bool
+    permiso: str | None = Field(default=None, max_length=12)  # lo que el teléfono permite: siempre | en_uso | negado
+
+
+@router.get("/ubicacion/estado")
+def ubicacion_estado(user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
+    return asignacion.estado_ubicacion(mi_tecnico(user))
+
+
+@router.put("/ubicacion/compartir")
+def compartir_ubicacion(body: CompartirUbicacion, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
+    """El profesional prende o apaga su ubicación en vivo desde su perfil. Si está de guardia, es obligatoria."""
+    from ..models import PerfilCambio
+    t = mi_tecnico(user)
+    if body.permiso in ("siempre", "en_uso", "negado"):
+        t.ubicacion_permiso = body.permiso
+    if not body.activo and t.comparte_ubicacion and t.verificado and asignacion.de_guardia(t):
+        raise HTTPException(422, "Hoy estás de guardia: tu ubicación es obligatoria hasta que termine tu guardia.")
+    if body.activo and body.permiso == "negado":
+        raise HTTPException(422, "Tu teléfono no le da permiso de ubicación a AHA HOME. Actívalo en los ajustes del teléfono.")
+    if body.activo != t.comparte_ubicacion:
+        t.comparte_ubicacion = body.activo
+        t.comparte_desde = ahora() if body.activo else None
+        db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="encendió su ubicación en vivo" if body.activo else "apagó su ubicación en vivo"))
+    db.commit()
+    return asignacion.estado_ubicacion(t)
+
+
 @router.post("/ubicacion")
 def ubicacion(body: Ubicacion, user: User = Depends(campo), db: Session = Depends(get_db)):
     """La app del técnico envía su posición mientras va en ruta o está en servicio (mapa en vivo)."""
@@ -529,8 +614,13 @@ def ubicacion(body: Ubicacion, user: User = Depends(campo), db: Session = Depend
     if t.es_ayudante and t.jefe:  # el ayudante va con su técnico: se actualiza la cuadrilla
         t = t.jefe
     t.lat_actual, t.lng_actual, t.ubicacion_en = body.lat, body.lng, ahora()
+    from .. import llegada as viaje
+    from .. import rutas
+    for o in db.scalars(select(Orden).where(Orden.tecnico_id == t.id, Orden.estado == "en_ruta")).all():
+        o.vigilancia = rutas.anotar_recorrido(o.vigilancia, body.lat, body.lng)  # por dónde ha ido (para el mapa)
+    llegaron = viaje.llegada_automatica(db, t, body.lat, body.lng)  # en la puerta del cliente: llegada confirmada sola
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "llegada_confirmada": [o.id for o in llegaron]}
 
 
 class NuevaIncidencia(BaseModel):

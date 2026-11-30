@@ -9,7 +9,7 @@
   document.documentElement.dataset.tema = localStorage.getItem("ahahome.panel.tema") || "claro";  // como en el catálogo de pantallas: claro de entrada
 
   async function api(ruta, opts = {}) {
-    const r = await fetch(ruta, { method: opts.method || (opts.body ? "POST" : "GET"), headers: { "Content-Type": "application/json", ...(S.token ? { Authorization: "Bearer " + S.token } : {}), ...(S.sesion ? { "X-Sesion": S.sesion } : {}) },
+    const r = await fetch(ruta, { method: opts.method || (opts.body ? "POST" : "GET"), headers: { "Content-Type": "application/json", ...(S.token ? { Authorization: "Bearer " + S.token } : {}), ...(S.sesion ? { "X-Sesion": S.sesion } : {}), ...(opts.headers || {}) },
       body: opts.body ? JSON.stringify(opts.body) : undefined });
     if (r.status === 401) { salir(); throw new Error("Inicia sesión de nuevo"); }
     const j = await r.json().catch(() => ({}));
@@ -35,6 +35,7 @@
   const CHEV = '<svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   const MENU = [
     { k: "inicio", t: "Panel principal", i: "⌂" },
+    { k: "cerebro", t: "GOMO IA", i: "🤖", ceo: true },
     { sec: "REGISTROS" },
     { k: "clientes", t: "Clientes", i: "🙋" },
     { k: "empresas", t: "Empresas aliadas", i: "🏬" },
@@ -45,7 +46,7 @@
     { g: "Centro de soporte", i: "◎", hijos: [["mensajeria", "Mensajería"], ["reportes", "Reportes", "rep"], ["resenas", "Reseñas"]] },
     { k: "anuncios", t: "Banners y aliados", i: "▤" },
     { sec: "VENTAS Y FINANZAS" },
-    { k: "ventas", t: "Departamento de ventas", i: "📈" },
+    { g: "Departamento de ventas", i: "📈", hijos: [["ventas", "Panel de ventas"], ["asignaciones", "Asignaciones por aprobar", "asig"], ["dotacion", "Zonas y personal"]] },
     { g: "Finanzas", i: "💼", hijos: [["finanzas", "Finanzas y contabilidad"], ["transacciones", "Transacciones"], ["liquidaciones", "Liquidaciones"]] },
     { sec: "NEGOCIO" },
     { k: "tasa", t: "Tasa BCV", i: "💱" },
@@ -61,7 +62,7 @@
     { k: "historial", t: "Historial de actividad", i: "📒", ceo: true },
   ];
   const TITULOS = { inicio: ["Tableros", "Panel principal"], tecnicos: ["Técnicos instaladores", "Técnicos y ayudantes"], empresas: ["Registros", "Empresas aliadas"], clientes: ["Registros", "Clientes"],
-    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], transacciones: ["Finanzas", "Transacciones"],
+    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], asignaciones: ["Ventas", "Asignaciones por aprobar"], dotacion: ["Ventas", "Zonas de Caracas y personal"], cerebro: ["Tableros", "GOMO IA"], transacciones: ["Finanzas", "Transacciones"],
     mensajeria: ["Centro de soporte", "Mensajería"], liquidaciones: ["Finanzas", "Liquidaciones"], verificaciones: ["Técnicos", "Verificaciones"], verificaciones_tecnicos: ["Técnicos instaladores", "Verificaciones"], transportistas: ["Conductores", "Conductores y ayudantes"],
     verificaciones_transportistas: ["Conductores", "Verificaciones"], reportes: ["Centro de soporte", "Reportes"],
     resenas: ["Centro de soporte", "Reseñas"], auditoria: ["Administración", "Auditoría del equipo"], usuarios: ["Administración", "Usuarios y permisos"], correos: ["Administración", "Correos corporativos"], historial: ["Administración", "Historial de actividad"], sistemas: ["Administración", "Departamento de sistemas"],
@@ -69,7 +70,7 @@
 
   // Permiso que necesita cada pantalla (el CEO lo asigna a cada usuario)
   const PERM_RUTA = { inicio: "ver_tablero", clientes: "ver_clientes", empresas: "ver_empresas", tecnicos: "ver_tecnicos", verificaciones: "ver_tecnicos", transportistas: "ver_tecnicos", verificaciones_tecnicos: "ver_tecnicos", verificaciones_transportistas: "ver_tecnicos",
-    ordenes: "ver_ordenes", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
+    ordenes: "ver_ordenes", asignaciones: "ver_ventas", dotacion: "ver_ventas", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
     anuncios: "banners", finanzas: "ver_finanzas", diseno: "diseno", ventas: "ver_ventas", tasa: "ver_tablero", precios: "ver_tablero", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
   const puede = (k) => S.yo?.es_ceo || !PERM_RUTA[k] || (S.yo?.permisos || []).includes(PERM_RUTA[k]);
   const puedeHacer = (p) => S.yo?.es_ceo || (S.yo?.permisos || []).includes(p);
@@ -219,7 +220,7 @@
         ${r.estados.length ? `<label style="display:flex;gap:6px;align-items:center;color:var(--suave)">⏷ Estado <select class="sel" id="fe"><option value="">Todos</option>${r.estados.map((e) => `<option ${st.estado === e ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></label>` : ""}</div>
       <div style="overflow:auto"><table><thead><tr>${r.columnas.map((c) => `<th data-o="${c.k}" class="${r.orden === c.k ? "on" : ""}">${esc(c.t)} ${r.orden === c.k ? (r.dir === "desc" ? "↓" : "↑") : "↕"}</th>`).join("")}<th></th></tr></thead>
       <tbody>${r.filas.map((f, i) => `<tr>${r.columnas.map((c) => c.k === "estado" ? `<td><span class="est ${ESTADO_TONO(String(f.estado))}">${esc(f.estado)}</span></td>`
-        : `<td class="${c.k === nombreCol ? "nombre" : ""}">${fmt(c.k, f[c.k])}</td>`).join("")}<td><div class="acc"><button title="Ver" data-ver="${i}">👁</button>${(f._acciones || []).length ? `<button title="Editar" data-ed="${i}">✎</button>` : ""}</div></td></tr>`).join("") || `<tr><td colspan="${r.columnas.length + 1}" style="color:var(--suave)">Sin resultados.</td></tr>`}</tbody></table></div>
+        : `<td class="${c.k === nombreCol ? "nombre" : ""}">${fmt(c.k, f[c.k])}</td>`).join("")}<td><div class="acc"><button title="Ver" data-ver="${i}">👁</button>${(f._acciones || []).includes("ficha") ? `<button title="Ficha financiera" data-fi="${i}">🧾</button>` : (f._acciones || []).length ? `<button title="Editar" data-ed="${i}">✎</button>` : ""}</div></td></tr>`).join("") || `<tr><td colspan="${r.columnas.length + 1}" style="color:var(--suave)">Sin resultados.</td></tr>`}</tbody></table></div>
       <div class="pie"><span>Página ${r.pagina} de ${r.paginas}</span><span style="display:flex;gap:8px"><button id="ant" ${r.pagina <= 1 ? "disabled" : ""}>← Anterior</button><button id="sig" ${r.pagina >= r.paginas ? "disabled" : ""}>Siguiente →</button></span></div>`;
     $("#tb").querySelectorAll("[data-o]").forEach((th) => (th.onclick = () => { st.dir = st.orden === th.dataset.o && st.dir === "desc" ? "asc" : "desc"; st.orden = th.dataset.o; pintar(); }));
     const fe = $("#fe"); if (fe) fe.onchange = () => { st.estado = fe.value; st.pagina = 1; pintar(); };
@@ -227,6 +228,7 @@
     const conPerfil = (f) => f._acciones?.includes("perfil") || f._acciones?.includes("perfil_cliente");
     const aPerfil = (f) => { S.pfDesde = nombre; location.hash = f._acciones.includes("perfil_cliente") ? "cliente-" + f.id : "profesional-" + f.tecnico_id; };
     $("#tb").querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => conPerfil(r.filas[b.dataset.ver]) ? aPerfil(r.filas[b.dataset.ver]) : cajon(nombre, r.columnas, r.filas[b.dataset.ver], false)));
+    $("#tb").querySelectorAll("[data-fi]").forEach((b) => (b.onclick = () => { const f = r.filas[b.dataset.fi]; location.hash = "orden-" + (f.orden_id || f.id); }));
     $("#tb").querySelectorAll("[data-ed]").forEach((b) => (b.onclick = async () => {
       if (conPerfil(r.filas[b.dataset.ed])) return aPerfil(r.filas[b.dataset.ed]);
       if (S.yo?.es_ceo && ["administradores", "control", "caja"].includes(nombre)) {
@@ -266,7 +268,7 @@
     const err = (e) => ($("#err").textContent = e.message);
     const act = $("#act"); if (act) act.onclick = () => api(`/admin/usuarios/${f.id}/activo`, { body: { activo: /inactiv|suspend/i.test(f.estado) } }).then(() => { c.remove(); pintar(); }).catch(err);
     const res = $("#res"); if (res) res.onclick = () => api(`/supervisor/incidencias/${f.id}/resolver`, { body: {} }).then(() => { c.remove(); pintar(); }).catch(err);
-    const alta = $("#alta"); if (alta) alta.onclick = () => api(`/supervisor/tecnicos/${f.tecnico_id}/alta`, { body: { grupo: $("#grp").value } }).then(() => { c.remove(); S.cache = {}; pintar(); }).catch(err);
+    const alta = $("#alta"); if (alta) alta.onclick = () => api(`/supervisor/tecnicos/${f.tecnico_id}/alta`, { body: { grupo: $("#grp").value } }).then((r) => { c.remove(); S.cache = {}; if (r.clave) S.claveNueva = { id: f.tecnico_id, clave: r.clave }; location.hash = "profesional-" + f.tecnico_id; }).catch(err);
   }
 
 
@@ -305,7 +307,9 @@
 
     const datos = bloque("Datos personales", campo("Código", "", p.codigo, { fijo: true }) + campo("Registrado el", "", fecha(p.registrado), { fijo: true })
       + campo("Nombre y apellido", "nombre", p.nombre, { ancho: true }) + campo("Cédula", "cedula", p.cedula) + campo("Fecha de nacimiento", "fecha_nacimiento", p.fecha_nacimiento, { tipo: "date" })
-      + campo("Teléfono", "telefono", p.telefono) + campo("Correo", "email", p.email) + campo("Dirección", "direccion", p.direccion, { ancho: true, ph: "Sector, calle, casa" }));
+      + campo("Teléfono", "telefono", p.telefono) + campo("Correo", "email", p.email) + lista("Municipio donde vive", "municipio", p.municipio, p.catalogo.municipios.map((m) => [m.municipio, m.municipio]), { vacio: "Elegir…" })
+      + lista("Parroquia", "parroquia", p.parroquia, ((p.catalogo.municipios.find((m) => m.municipio === p.municipio) || {}).parroquias || []).map((x) => [x.nombre, `${x.nombre} · ${x.zona}`]), { vacio: "Elegir…" })
+      + campo("Dirección", "direccion", p.direccion, { ancho: true, ph: "Sector, calle, casa" }));
 
     const trabajo = bloque("Trabajo", lista("Tienda", "tienda_id", p.tienda_id, p.catalogo.tiendas.map((t) => [t.id, t.nombre]))
       + (p.es_ayudante ? campo("Grupo", "", p.grupo || "—", { fijo: true }) : lista("Grupo", "grupo", p.grupo, p.catalogo.grupos.map((g) => [g, g === "RETEN" ? "Retén" : "Grupo " + g]), { vacio: "Sin grupo" }))
@@ -342,7 +346,7 @@
         <div class="fila"><span>Resultado</span><span>${chip(res[0], res[1])}${idn.similitud ? ` ${idn.similitud}%` : ""}</span></div>
         <div class="fila"><span>Intentos</span><span>${idn.intentos}</span></div><div class="fila"><span>Huella</span><span>${idn.huella ? "✓ Registrada" : "Sin registrar"}</span></div>
         <div class="fila"><span>Alta</span><span>${idn.alta_en ? `${fecha(idn.alta_en)}${idn.alta_por ? " · " + esc(idn.alta_por) : ""}` : "Todavía no"}</span></div></div></div>
-      ${ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px"><button class="btn sec chico" id="pf-scan">Pedir nuevo escaneo</button><button class="btn sec chico" id="pf-pin">Restablecer PIN</button>
+      ${ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px"><button class="btn sec chico" id="pf-scan">Pedir nuevo escaneo</button>${p.es_ayudante ? "" : `<button class="btn sec chico" id="pf-pin">Asignar nueva clave de acceso</button>`}
         ${!p.verificado && puedeHacer("altas_tecnicos") ? `${p.es_ayudante ? "" : `<select class="sel" id="pf-gr" style="height:32px">${p.catalogo.grupos.map((g) => `<option>${g}</option>`).join("")}</select>`}<button class="btn pri chico" id="pf-alta">Aprobar y dar de alta</button>` : ""}</div>` : ""}`);
 
     const tiposDoc = Object.entries(p.catalogo.tipos_documento).filter(([k]) => p.conduce || !DOCS_CONDUCIR.includes(k));
@@ -354,6 +358,12 @@
         <input type="file" id="pf-df" accept="image/*,application/pdf"><button class="btn pri chico" id="pf-ds">Subir</button></div>` : ""}
       <div class="pf-nota total">Te avisamos (a ti y al profesional en su app) 30 días antes de que venza un documento y el día que vence.</div>`, pendientes ? `${pendientes} obligatorio(s) pendiente(s)` : `${p.documentos.length} documento(s) · completo`);
 
+    const uv = p.ubicacion_vivo, fila = (a, b) => `<div class="fila"><span>${a}</span><span>${b}</span></div>`;
+    const ubicacionB = !uv ? "" : bloque("📍 Ubicación en vivo", `<div class="pf-nota" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${chip(uv.nivel === "ok" ? "ok" : uv.nivel === "mal" ? "mal" : uv.nivel === "pend" ? "pend" : "neutro", uv.texto)}${uv.obligatoria ? chip("info", "De guardia hoy") : ""}</div>
+      <div class="pf-verd" style="grid-column:1/-1">${fila("Permiso del teléfono", { siempre: "Siempre (con la app cerrada)", en_uso: "Solo con la app abierta", negado: "Sin permiso" }[uv.permiso] || "Sin revisar")}
+      ${fila("Última ubicación", uv.ultima_en ? fecha(uv.ultima_en) : "Nunca")}${uv.desde ? fila("Encendida desde", fecha(uv.desde)) : ""}</div>
+      ${uv.lat && uv.lng ? `<a class="btn sec chico" href="https://www.google.com/maps?q=${uv.lat},${uv.lng}" target="_blank" rel="noopener" style="justify-self:start">Ver en el mapa</a>` : ""}
+      <div class="pf-nota total">El profesional la prende y la apaga en su perfil de la app. Si está de guardia es obligatoria y no la puede apagar.</div>`);
     const ffor = (f) => `<div class="pf-doc"><span class="pf-dic">${f.tipo === "titulo" ? "🎓" : "📜"}</span><div><b>${esc(f.nombre)}</b><small><span class="pf-id chico">${esc(f.codigo)}</span> · ${esc(f.tipo_texto)}${f.institucion ? " · " + esc(f.institucion) : ""}${f.anio ? " · " + esc(f.anio) : ""}</small></div>
       ${chip("neutro", f.area_texto)}${f.url ? `<a class="btn sec chico" href="${esc(f.url)}" target="_blank">Ver</a>` : ""}${ed ? `<button class="btn rojo chico" data-qf="${f.id}">Quitar</button>` : ""}</div>`;
     const formacionB = p.es_ayudante ? "" : bloque("🎓 Títulos y cursos", (p.formacion.map(ffor).join("") || `<div class="pf-nota total">Todavía no ha subido títulos ni cursos. Los sube él mismo desde su app (Mi perfil › Títulos y cursos).</div>`)
@@ -385,8 +395,9 @@
         <div class="pf-cabt"><h2>${esc(p.nombre)} <span class="pf-id grande">${esc(p.codigo)}</span><button class="pf-copiar" id="pf-cp" title="Copiar el código">⧉</button></h2>
           <div class="pf-chips">${chip("info", p.actividad)}${chip(tono, p.estado)}${p.conduce && !p.es_ayudante ? chip(p.licencia.nivel, "Licencia: " + p.licencia.texto) : ""}${pendientes ? chip("mal", `Faltan ${pendientes} documento(s)`) : chip("ok", "Expediente completo")}${p.grupo ? chip("neutro", p.grupo === "RETEN" ? "Retén" : "Grupo " + p.grupo) : ""}${sv.calificacion ? `<span class="pf-star">★ ${sv.calificacion}</span>` : ""}<span class="total">· ${esc(p.tienda)}</span></div></div>
         <div class="pf-cabacc">${ed ? `${puedeActivar() ? `<button class="btn ${p.activo ? "rojo" : "sec"}" id="pf-act">${p.activo ? "Desactivar cuenta" : "Activar cuenta"}</button>` : ""}<button class="btn pri" id="pf-gu">Guardar cambios</button>` : `<span class="total">Solo lectura: pídele al CEO el permiso «Editar perfiles».</span>`}</div></div>
+      ${S.claveNueva && S.claveNueva.id === id ? `<div class="card quieta pf-clave" role="alert"><div><b>Clave de acceso de ${esc(p.nombre.split(" ")[0])}</b><span class="total">Entrégasela en persona. Entra a la app con su teléfono y esta clave. No se volverá a mostrar.</span></div><span class="pf-clave-num">${esc(S.claveNueva.clave.replace(/(\d{3})(\d{3})/, "$1 $2"))}</span><button class="btn sec chico" id="pf-clave-ok">Listo, ya la entregué</button></div>` : ""}
       <p class="error" id="pf-err"></p><p class="total" id="pf-ok" style="color:var(--verde)"></p>
-      <div class="pf-cols"><div>${actividades}${datos}${trabajo}${vehiculo}${espec}${cuenta}</div><div>${identidad}${formacionB}${expediente}${ayudantes}${servicios}${historial}</div></div>`;
+      <div class="pf-cols"><div>${actividades}${datos}${trabajo}${vehiculo}${espec}${cuenta}</div><div>${ubicacionB}${identidad}${formacionB}${expediente}${ayudantes}${servicios}${historial}</div></div>`;
 
     const err = (e) => { $("#pf-err").textContent = e.message; $("#pf-ok").textContent = ""; window.scrollTo(0, 0); };
     const ok = (t) => { $("#pf-ok").textContent = t; $("#pf-err").textContent = ""; };
@@ -394,6 +405,11 @@
     if (!ed) return;
     const orig = {};
     main.querySelectorAll("[data-k]").forEach((x) => x.dataset.k && (orig[x.dataset.k] = x.value));
+    const selMun = main.querySelector('[data-k="municipio"]'), selPar = main.querySelector('[data-k="parroquia"]');
+    if (selMun && selPar) selMun.onchange = () => {  // las parroquias cambian según el municipio
+      const ps = (p.catalogo.municipios.find((m) => m.municipio === selMun.value) || {}).parroquias || [];
+      selPar.innerHTML = `<option value="">Elegir…</option>` + ps.map((x) => `<option value="${esc(x.nombre)}">${esc(x.nombre)} · ${esc(x.zona)}</option>`).join("");
+    };
     $("#pf-gu").onclick = async () => {
       const body = {}, veh = {}, cta = {};
       main.querySelectorAll("[data-k]").forEach((x) => {
@@ -414,10 +430,11 @@
     const scan = $("#pf-scan"), pin = $("#pf-pin");
     if (scan) scan.onclick = () => confirm("¿Pedirle que repita el escaneo facial y la foto con su cédula desde la app?") && api(`/profesionales/${id}/reescaneo`, { body: {} }).then(() => pintar(true)).catch(err);
     if (pin) pin.onclick = async () => {
-      if (!confirm("¿Generar un PIN nuevo? El anterior deja de funcionar.")) return;
-      try { const r = await api(`/profesionales/${id}/pin`, { body: {} }); alert(`PIN nuevo: ${r.pin}\n\nEntrégaselo en persona. No se volverá a mostrar.`); pintar(true); } catch (e) { err(e); }
+      if (!confirm("¿Asignarle una clave de acceso nueva? La anterior deja de funcionar y se cierra su sesión en el teléfono.")) return;
+      try { const r = await api(`/profesionales/${id}/pin`, { body: {} }); S.claveNueva = { id, clave: r.clave || r.pin }; pintar(true); } catch (e) { err(e); }
     };
-    const alta = $("#pf-alta"); if (alta) alta.onclick = () => api(`/supervisor/tecnicos/${id}/alta`, { body: p.es_ayudante ? { jefe_id: p.jefe?.id } : { grupo: $("#pf-gr").value } }).then(() => { S.cache = {}; pintar(true); }).catch(err);
+    const okc = $("#pf-clave-ok"); if (okc) okc.onclick = () => { S.claveNueva = null; pintar(true); };
+    const alta = $("#pf-alta"); if (alta) alta.onclick = () => api(`/supervisor/tecnicos/${id}/alta`, { body: p.es_ayudante ? { jefe_id: p.jefe?.id } : { grupo: $("#pf-gr").value } }).then((r) => { S.cache = {}; if (r.clave) S.claveNueva = { id, clave: r.clave }; pintar(true); }).catch(err);
     main.querySelectorAll("[data-qd]").forEach((b) => (b.onclick = () => confirm("¿Quitar este documento del expediente?") && api(`/supervisor/tecnicos/${id}/documentos/${b.dataset.qd}`, { method: "DELETE" }).then(() => pintar(true)).catch(err)));
     main.querySelectorAll("[data-qf]").forEach((b) => (b.onclick = () => confirm("¿Quitar este título o curso?") && api(`/profesionales/${id}/formacion/${b.dataset.qf}`, { method: "DELETE" }).then(() => pintar(true)).catch(err)));
     main.querySelectorAll("[data-qa]").forEach((b) => (b.onclick = () => confirm(`¿Quitar a ${b.dataset.na} del equipo? Ya no saldrá en sus órdenes.`) && api(`/profesionales/${id}/ayudantes/${b.dataset.qa}`, { method: "DELETE" }).then(() => pintar(true)).catch(err)));
@@ -514,7 +531,8 @@
   async function mensajeria(main) {
     S.msgTab = S.msgTab || "vivo";
     main.innerHTML += `<div class="tabs ch-tabs">${[["vivo", "🟢 Chats en vivo · cliente ↔ profesional"], ["directos", "Mensajes directos con soporte"]].map(([k, t]) => `<button data-mt="${k}" class="${S.msgTab === k ? "on" : ""}">${t}</button>`).join("")}</div>`;
-    main.querySelectorAll("[data-mt]").forEach((b) => (b.onclick = () => { if (b.dataset.mt !== "vivo") soltarChat(); S.msgTab = b.dataset.mt; pintar(true); }));
+    // por delegación: la pantalla se sigue dibujando debajo (innerHTML +=) y los botones no pierden su acción
+    main.onclick = (e) => { const b = e.target.closest("[data-mt]"); if (!b || b.dataset.mt === S.msgTab) return; if (b.dataset.mt !== "vivo") soltarChat(); S.msgTab = b.dataset.mt; pintar(true); };
     if (S.msgTab === "directos") return tabla(main, "mensajeria");
     main.innerHTML += `<div class="ch-wrap"><div class="card quieta ch-lista"><div class="ch-fil">${[["activos", "En curso"], ["todos", "Todos"]].map(([k, t]) => `<button data-cf="${k}" class="${S.ch.filtro === k ? "on" : ""}">${t}</button>`).join("")}
         <input id="ch-q" placeholder="⌕ Orden, cliente o profesional" value="${esc(S.ch.q)}"></div><div id="ch-items"><div class="total" style="padding:14px">Cargando…</div></div></div>
@@ -606,6 +624,589 @@
   // ---------- Negocio: tasa, tarifas y QR ----------
   const esSA = () => S.yo?.rol === "superadmin";
   const editaPrecios = () => esSA() && puedeHacer("precios"), editaTasa = () => esSA() && puedeHacer("tasa");
+  // ---------- Asignaciones por aprobar (centro de control) ----------
+  async function pagAsignaciones(main) {
+    const [c, ruta] = await Promise.all([api("/supervisor/asignaciones"), api("/supervisor/en-camino")]);
+    const caja = "width:100%;height:36px;border-radius:8px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 10px";
+    const ficha = (f) => (f ? `${esc(f.nombre)} <span class="total">· ${esc(f.tipo_perfil || "")} · ${esc(f.tienda)}</span>` : "—");
+    const punto = (n) => `<span style="width:8px;height:8px;border-radius:50%;flex:none;background:${n === "falta" ? "#D64545" : "#E0A100"}"></span>`;
+    const filas = c.pendientes.map((x) => `<tr><td class="nombre">${esc(x.codigo)}<div class="total">${esc(x.fecha)} ${esc(x.franja)} · ${esc(x.zona)}</div></td>
+      <td>${esc(x.servicio)}<div class="total">${esc(x.direccion)}</div>${x.revision.map((a) => `<div style="font-size:12.5px;display:flex;gap:6px;align-items:baseline">${punto(a.nivel)}${esc(a.texto)}</div>`).join("")}</td>
+      <td>${ficha(x.modo === "sugerir" ? x.sugerido : x.asignado)}${x.requiere_dos ? `<div><span class="est info">Van 2 personas</span></div>` : ""}</td>
+      <td style="white-space:nowrap">${x.modo === "sugerir" ? `<button class="btn pri" data-ap="${x.orden_id}">Aprobar</button>` : `<button class="btn pri" data-vb="${x.orden_id}">Está bien</button>`}
+        <button class="btn sec" data-co="${x.orden_id}">Elegir a otro</button></td></tr>`).join("");
+    main.innerHTML += `<p class="total" style="margin-top:-6px">${c.activo ? `GOMO IA trabaja en modo <b>${esc(c.modo_texto)}</b>. Aquí apruebas lo que sugiere o corriges lo que asignó; cada corrección, con su motivo, le enseña.`
+        : "<b>GOMO IA está apagada</b>: las órdenes se reparten solas con las reglas clásicas (guardia de la zona, menos trabajo y más cerca)."}</p>
+      <div class="tabla"><div class="barra"><b style="flex:1">Por aprobar o revisar</b><span class="total">${c.pendientes.length}</span></div>
+        <table><thead><tr><th>Orden</th><th>Servicio y revisión</th><th>Profesional</th><th></th></tr></thead><tbody>${filas || `<tr><td colspan="4" class="total">No hay nada pendiente.</td></tr>`}</tbody></table></div>
+      <p class="error" id="ec"></p>
+      <div class="tabla" style="margin-top:14px"><div class="barra"><b style="flex:1">Servicios de hoy: por salir, en camino y en la casa del cliente</b>
+        <span class="total">${ruta.precision.porcentaje == null ? "Todavía sin viajes medidos" : `Llegan a tiempo: ${ruta.precision.porcentaje} % (meta ${ruta.precision.meta} %)`}</span></div>
+        <table><thead><tr><th>Orden</th><th>Profesional</th><th>Llegada estimada</th><th>Vigilancia</th><th></th></tr></thead><tbody>
+        ${ruta.ordenes.map((x) => { const l = x.llegada || {}, alerta = l.nivel === "alerta" || l.nivel === "atencion";
+          return `<tr><td class="nombre">${esc(x.codigo)}<div class="total">${esc(x.franja)} · ${esc(x.zona)}</div></td><td>${x.tecnico ? esc(x.tecnico.nombre) : "—"}</td>
+          <td>${l.eta_texto ? `<b>${esc(l.eta_texto)}</b><div class="total">${{ google: "con tráfico real (Google Maps)", aprendida: "aprendida de los viajes", base: "velocidad base de Caracas" }[l.fuente] || ""}</div>` : `<span class="total">${x.estado === "en_ruta" ? "calculando" : x.estado === "en_progreso" ? "ya llegó" : "por salir"}</span>`}</td>
+          <td>${alerta ? `<span style="display:inline-flex;gap:6px;align-items:baseline"><span style="width:8px;height:8px;border-radius:50%;background:${l.nivel === "alerta" ? "#D64545" : "#E0A100"}"></span><b>${esc(l.texto)}</b></span>` : `<span class="total">${esc(l.texto || "Sin novedad")}</span>`}
+            ${l.plan_b ? `<div class="total">Plan B: ${esc(l.plan_b.nombre)} · ${esc(l.plan_b.tienda)}</div>` : ""}</td>
+          <td>${l.plan_b ? `<button class="btn sec" data-pb="${x.orden_id}">Usar plan B</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="5" class="total">No hay servicios de hoy por salir ni en camino.</td></tr>`}</tbody></table></div>
+      <div class="cmap" style="margin-top:14px"><div class="cmap-cab"><b>Caracas en vivo</b><span class="nuc-sua" id="vmap-info">toca un profesional para ver sus órdenes de hoy</span>
+          <button class="btn sec" id="cmap-todo" type="button" style="padding:4px 10px;font-size:12px">Ver la Gran Caracas</button>
+          <span class="cmap-ver" id="cmap-ver" aria-live="off"><i></i>Se actualiza cada 5 s</span></div>
+        <div class="cmap-m" id="cmap" role="region" aria-label="Mapa de Caracas con los profesionales y las órdenes de hoy"></div>
+        <div class="cmap-ley"><span><i class="mk g libre"></i>De guardia</span><span><i class="mk o"></i>Fuera de guardia</span><span><i class="mk g libre base"></i>Sin ubicación en vivo (punto de su parroquia)</span>
+          <span><i class="ord ok"></i>Orden de hoy</span><span><i class="ord alerta"></i>Orden con alarma</span><span>★ Tienda</span><span><b style="color:#B8BF16">━━</b> En camino</span></div></div>`;
+    mapaVentas().catch((x) => { const c = $("#cmap"); if (c) c.innerHTML = `<p class="nuc-sua" style="padding:14px">No se pudo cargar el mapa: ${esc(x.message)}</p>`; });
+    main.querySelectorAll("[data-pb]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.pb}/plan-b`, { body: {} }).then(() => pintar()).catch((x) => ($("#ec").textContent = x.message))));
+    const err = (x) => ($("#ec").textContent = x.message);
+    main.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.ap}/aprobar`, { body: {} }).then(() => pintar()).catch(err)));
+    main.querySelectorAll("[data-vb]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.vb}/visto-bueno`, { body: {} }).then(() => pintar()).catch(err)));
+    main.querySelectorAll("[data-co]").forEach((b) => (b.onclick = () => {
+      b.closest("td").innerHTML = `<input id="mt" placeholder="¿Por qué? (le enseña a GOMO IA)" style="${caja};margin-bottom:6px"><button class="btn pri" id="ok">Que el sistema elija otro</button>`;
+      $("#ok").onclick = () => api(`/supervisor/ordenes/${b.dataset.co}/reasignar`, { body: { motivo: $("#mt").value } }).then(() => pintar()).catch(err);
+    }));
+  }
+
+  // ---------- GOMO IA: solo el CEO, con su clave. ON/OFF, modo, aciertos y pesos ----------
+  async function pagCerebro(main) {
+    const cab = () => (S.llaveCerebro ? { "X-Cerebro": S.llaveCerebro } : {});
+    const caja = "width:100%;height:42px;border-radius:10px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 12px";
+    let c = null;
+    if (S.llaveCerebro) c = await api("/supervisor/cerebro", { headers: cab() }).catch(() => { S.llaveCerebro = null; return null; });
+    if (!c) {
+      const a = await api("/supervisor/cerebro/acceso");
+      main.innerHTML += `<div class="card" style="max-width:440px;margin:30px auto;text-align:center">
+        <div style="font-size:40px">🔒</div><div class="tit" style="margin:6px 0">${a.tiene_clave ? "Escribe tu clave de GOMO IA" : "Crea tu clave de GOMO IA"}</div>
+        <p class="total">${a.tiene_clave ? "Solo el CEO entra aquí. Se cierra solo tras 15 minutos sin uso." : "Primera vez: elige una clave de al menos 6 caracteres. Solo tú la sabrás; no se la des a nadie."}</p>
+        <form id="fc" style="display:grid;gap:8px;margin-top:10px"><input id="k1" type="password" autocomplete="off" placeholder="Clave" style="${caja}">
+          ${a.tiene_clave ? "" : `<input id="k2" type="password" autocomplete="off" placeholder="Repite la clave" style="${caja}">`}
+          <button class="btn pri" type="submit">${a.tiene_clave ? "Entrar" : "Crear clave y entrar"}</button></form><p class="error" id="ek"></p></div>`;
+      $("#k1").focus();
+      $("#fc").onsubmit = (ev) => {
+        ev.preventDefault();
+        const k = $("#k1").value;
+        if (!a.tiene_clave && k !== $("#k2").value) { $("#ek").textContent = "Las dos claves no coinciden"; return; }
+        api(a.tiene_clave ? "/supervisor/cerebro/abrir" : "/supervisor/cerebro/clave", { body: { clave: k } })
+          .then((r) => { S.llaveCerebro = r.llave; pintar(); }).catch((x) => ($("#ek").textContent = x.message));
+      };
+      return;
+    }
+    const e = c.estadisticas, pct = e.porcentaje == null ? "—" : e.porcentaje + " %";
+    main.innerHTML += `<div style="display:flex;gap:10px;align-items:center;margin:-6px 0 12px"><p class="total" style="flex:1;margin:0"><b>GOMO IA</b>, la inteligencia de GOMOTICA. Solo tú entras aquí. Desde aquí enciendes o apagas GOMO IA, eliges cómo trabaja y le enseñas.</p>
+        <button class="btn sec" id="cc">🔒 Cerrar con clave</button></div>
+      <div class="card" style="display:flex;gap:16px;align-items:center;margin-bottom:14px;min-height:0;border:2px solid ${c.activo ? "#1E8A4C" : "#D64545"}">
+        <button id="onoff" role="switch" aria-checked="${c.activo}" aria-label="GOMO IA encendida o apagada" style="width:92px;height:46px;border-radius:999px;border:0;cursor:pointer;position:relative;flex:none;background:${c.activo ? "#1E8A4C" : "#8A8FA8"}">
+          <span style="position:absolute;top:5px;${c.activo ? "right:5px" : "left:5px"};width:36px;height:36px;border-radius:50%;background:#fff"></span>
+          <b style="position:absolute;top:13px;${c.activo ? "left:12px" : "right:10px"};color:#fff;font-size:14px">${c.activo ? "ON" : "OFF"}</b></button>
+        <div style="flex:1"><b style="font-size:17px">${c.activo ? "GOMO IA encendida" : "GOMO IA apagada"}</b>
+          <div class="total">${c.activo ? "Reparte las órdenes con su puntuación y su modo de trabajo." : "La app reparte sola con las reglas clásicas: guardia de la zona, quien tenga menos trabajo y quien esté más cerca. Sin puntuación ni IA."}</div></div>
+        <input id="mo" placeholder="Motivo (opcional)" style="${caja};max-width:240px"></div>
+      <div class="nuc" id="nuc"><div class="nuc-izq"><div class="nuc-esc"><canvas id="nuc-c" aria-label="Núcleo de GOMO IA: profesionales conectados en 3D; use la lista para elegir uno"></canvas><div id="nuc-etq"></div>
+          <div class="nuc-ne" id="nuc-ne">GOMO IA<small>con Claude</small></div>
+          <div class="nuc-ley"><span><i style="background:#CFD72A;box-shadow:0 0 8px #CFD72A"></i>De guardia (brilla)</span><span><i style="background:#3A3E66"></i>Fuera de guardia (apagado)</span><span><i style="background:#3DD68C"></i>Libre</span><span><i style="background:#F5B83D"></i>En camino</span><span><i style="background:#F2666A"></i>En servicio</span></div>
+          <div class="nuc-aviso"><span id="nuc-msg" aria-live="polite">Cargando a los profesionales…</span></div></div>
+        <div class="nuc-ctrl"><button class="btn pri" id="nuc-asig" type="button">Asignar una orden de prueba</button>
+          <button class="btn sec" id="nuc-giro" type="button" aria-pressed="true">❚❚ Detener giro</button>
+          <span class="nuc-sua">La orden de prueba no se crea ni avisa a nadie: sirve para ver si GOMO IA reparte equilibrado.</span></div></div>
+        <div class="nuc-lado"><div class="nuc-card" id="nuc-ficha"><b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p></div>
+          <div class="nuc-card"><b>Profesionales <span class="nuc-sua" id="nuc-cuenta"></span></b><div class="nuc-lista" id="nuc-lista"></div></div></div></div>
+      <div class="cmap"><div class="cmap-cab"><b>Caracas en vivo</b><span class="nuc-sua">los mismos profesionales del núcleo, en su ubicación · toca uno y se ilumina en los dos</span>
+          <button class="btn sec" id="cmap-todo" type="button" style="padding:4px 10px;font-size:12px">Ver la Gran Caracas</button>
+          <span class="cmap-ver" id="cmap-ver" aria-live="off"><i></i>GOMO IA verifica todo cada 5 s</span></div>
+        <div class="cmap-m" id="cmap" role="region" aria-label="Mapa de Caracas con los profesionales y las órdenes de hoy"></div>
+        <div class="cmap-ley"><span><i class="mk g libre"></i>De guardia</span><span><i class="mk o"></i>Fuera de guardia</span><span><i class="mk g libre base"></i>Sin ubicación en vivo (punto de su parroquia)</span>
+          <span><i class="ord ok"></i>Orden de hoy</span><span><i class="ord alerta"></i>Orden con alarma</span><span>★ Tienda</span><span><b style="color:#B8BF16">━━</b> En camino</span></div></div>
+      <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px">
+        <div class="card"><div class="tit">Aciertos · ${e.dias} días</div><div class="grande">${pct}</div><div class="total">meta ${e.meta} % · ${e.revisadas} revisadas</div></div>
+        <div class="card"><div class="tit">Corregidas</div><div class="grande">${e.corregidas}</div><div class="total">${e.pendientes} por revisar</div></div>
+        <div class="card"><div class="tit">Sin profesional</div><div class="grande">${e.sin_candidato}</div><div class="total">órdenes sin candidato</div></div>
+        <div class="card"><div class="tit">Llegan a tiempo</div><div class="grande">${c.llegadas.porcentaje == null ? "—" : c.llegadas.porcentaje + " %"}</div><div class="total">meta ${c.llegadas.meta} % · ${c.llegadas.viajes} viajes${c.llegadas.error_promedio != null ? ` · error ±${c.llegadas.error_promedio} min` : ""}</div>
+          <div class="total">${c.llegadas.google.activa ? `Google Maps: ${c.llegadas.google.usadas} de ${c.llegadas.google.tope} consultas este mes (2 por viaje: a los ${c.llegadas.google.minutos.join(" y ")} min)` : "Google Maps sin clave: usa lo aprendido"}</div></div></div>
+      <div class="card" style="margin-bottom:14px;min-height:0"><b>${e.listo_para_subir ? "✓ " : ""}${esc(e.recomendacion)}</b>
+        ${e.motivos_correccion.length ? `<div class="total" style="margin-top:8px">Por qué lo corrigen: ${e.motivos_correccion.map((m) => `${esc(m.motivo)} (${m.veces})`).join(" · ")}</div>` : ""}</div>
+      <p class="error" id="ec"></p>
+      <div class="grid" style="grid-template-columns:1fr 1.3fr;gap:12px;${c.activo ? "" : "opacity:.55"}">
+        <div class="card"><div class="tit">Modo de trabajo</div>
+          ${Object.entries(c.modos).map(([k, t]) => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="modo" value="${k}" ${k === c.modo ? "checked" : ""}> ${esc(t)}</label>`).join("")}
+          <button class="btn pri" id="gm" style="margin-top:8px">Cambiar modo</button></div>
+        <div class="card"><div class="tit">Enseñar a GOMO IA: pesos de la decisión</div>
+          ${Object.entries(c.pesos).map(([k, v]) => `<div style="display:grid;grid-template-columns:190px 1fr 44px;gap:10px;align-items:center;padding:4px 0"><span>${esc(c.pesos_texto[k])}</span>
+            <input type="range" min="0" max="60" value="${v}" data-pk="${k}" aria-label="${esc(c.pesos_texto[k])}"><b data-pv="${k}">${v}</b></div>`).join("")}
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sec" id="sp">Probar con las órdenes de la semana</button><button class="btn pri" id="ap">Aplicar si mejora</button></div>
+          <div id="rs" class="total" style="margin-top:10px">Antes de cambiar los pesos se prueban con las órdenes de los últimos 7 días. Solo se aplican si el resultado no empeora.</div></div></div>
+      <div id="sup" style="margin-top:14px"><p class="total">GOMO IA está revisando los departamentos…</p></div>
+      <div id="dot" style="margin-top:14px"><p class="total">Calculando cuánta gente hace falta…</p></div>
+      <div id="apr" style="margin-top:14px"><p class="total">Cargando lo que GOMO IA va aprendiendo…</p></div>`;
+    const err = (x) => { if (/clave/i.test(x.message)) { S.llaveCerebro = null; pintar(); } else $("#ec").textContent = x.message; };
+    $("#cc").onclick = () => api("/supervisor/cerebro/cerrar", { body: {}, headers: cab() }).finally(() => { S.llaveCerebro = null; pintar(); });
+    $("#onoff").onclick = () => api("/supervisor/cerebro/encendido", { method: "PUT", body: { activo: !c.activo, motivo: $("#mo").value }, headers: cab() }).then(() => pintar()).catch(err);
+    const pesos = () => Object.fromEntries([...main.querySelectorAll("[data-pk]")].map((r) => [r.dataset.pk, Number(r.value)]));
+    main.querySelectorAll("[data-pk]").forEach((r) => (r.oninput = () => (main.querySelector(`[data-pv="${r.dataset.pk}"]`).textContent = r.value)));
+    const mostrar = (sim) => {
+      const f = (x) => `${x.km_promedio} km de distancia promedio · desigualdad ${x.desigualdad} · ${x.sin_profesional} sin profesional`;
+      $("#rs").innerHTML = `<b>${sim.mejora ? "✓" : "✕"} ${esc(sim.veredicto)}</b><div style="margin-top:6px">Ahora: ${f(sim.actual)}</div><div>Con los pesos nuevos: ${f(sim.nuevo)}</div><div>${sim.ordenes} órdenes probadas · cambian ${sim.cambian}</div>`;
+    };
+    $("#sp").onclick = () => api("/supervisor/cerebro/simular", { body: pesos(), headers: cab() }).then(mostrar).catch(err);
+    $("#ap").onclick = () => api("/supervisor/cerebro/pesos", { method: "PUT", body: pesos(), headers: cab() }).then((r) => { mostrar(r.simulacion); setTimeout(pintar, 1500); }).catch(err);
+    $("#gm").onclick = () => api("/supervisor/cerebro/modo", { method: "PUT", body: { modo: main.querySelector("[name=modo]:checked").value }, headers: cab() }).then(() => pintar()).catch(err);
+    nucleo3d(cab, c.activo).catch((x) => ($("#nuc-msg").textContent = "No se pudo dibujar el núcleo 3D: " + x.message));
+    aprendido(cab).catch((x) => ($("#apr").innerHTML = `<p class="error">${esc(x.message)}</p>`));
+    dotacionCerebro(cab).catch((x) => ($("#dot").innerHTML = `<p class="error">${esc(x.message)}</p>`));
+    supervisionDeptos(cab).catch((x) => ($("#sup").innerHTML = `<p class="error">${esc(x.message)}</p>`));
+    chatCerebro();
+  }
+
+  // ---------- Supervisión de los departamentos (GOMO IA, solo el CEO) ----------
+  async function supervisionDeptos(cab) {
+    const r = await api("/supervisor/cerebro/supervision", { headers: cab() });
+    const SEM = { bien: ["#1E8A4C", "Bien"], atencion: ["#B88A00", "Atención"], mal: ["#C23B3B", "Mal"] };
+    $("#sup").innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>GOMO IA supervisa los departamentos · ${esc(r.periodo)}</b>
+        <div class="total">Toca un departamento para ver el análisis completo, o pregúntale en el chat: «¿cómo va finanzas hasta hoy?».</div></div>
+      <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:12px">${r.departamentos.map((d) => `<button type="button" class="card sup-d" data-dep="${d.clave}" style="text-align:left;cursor:pointer;border:2px solid ${SEM[d.nivel][0]};min-height:0">
+        <div style="display:flex;gap:8px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:${SEM[d.nivel][0]}"></span><b>${esc(d.nombre)}</b><span class="total" style="margin-left:auto">${SEM[d.nivel][1]}</span></div>
+        <div class="total" style="margin-top:6px">${esc((d.mal[0] || d.atencion[0] || d.bien[0] || ""))}</div></button>`).join("")}</div>`;
+    main_q("#sup").querySelectorAll("[data-dep]").forEach((b) => (b.onclick = () => abrirChat(`¿Cómo va ${{ finanzas: "finanzas", ventas: "ventas", profesionales: "los profesionales", control: "el centro de control", caja: "la caja", sistemas: "sistemas" }[b.dataset.dep]} hasta hoy?`)));
+  }
+  const main_q = (sel) => document.querySelector(sel);
+
+  // ---------- Chat con GOMO IA (ventas y centro de control; en GOMO IA, el chat del CEO que supervisa todo) ----------
+  let abrirChat = () => {};
+  function chatCerebro() {
+    const ceo = S.ruta === "cerebro" && !!S.llaveCerebro;
+    const rutas = ["ventas", "asignaciones", "dotacion"], ya = $("#cc-btn");
+    if (ya && ya.dataset.modo !== (ceo ? "ceo" : "ventas")) { ya.remove(); $("#cc-win")?.remove(); }
+    if (!ceo && (!rutas.includes(S.ruta) || !puede("asignaciones"))) { $("#cc-btn")?.remove(); $("#cc-win")?.remove(); return; }
+    if ($("#cc-btn")) return;
+    const clave = ceo ? "ccHistCeo" : "ccHist";
+    S[clave] = S[clave] || [{ de: "cerebro", t: ceo ? "Hola, soy GOMO IA. Supervisaré todos los departamentos por ti. Pregúntame, por ejemplo: «¿cómo va finanzas hasta hoy?» o «¿cómo vamos en todos los departamentos?»."
+      : "Hola, soy GOMO IA. Pregúntame por guardias, órdenes, alarmas, zonas, personal o tiempos." }];
+    const b = document.createElement("button"); b.id = "cc-btn"; b.type = "button"; b.className = "cc-btn"; b.dataset.modo = ceo ? "ceo" : "ventas";
+    b.innerHTML = ceo ? "🤖 Hablar con GOMO IA" : "🤖 Preguntar a GOMO IA";
+    document.body.appendChild(b);
+    const ruta = ceo ? "/supervisor/cerebro/consultar" : "/supervisor/cerebro/preguntar";
+    const cab = () => (ceo && S.llaveCerebro ? { "X-Cerebro": S.llaveCerebro } : {});
+    const sug = ceo ? ["¿Cómo va finanzas hasta hoy?", "¿Cómo vamos en todos los departamentos?", "¿Cómo va ventas esta semana?", "¿Cómo van los profesionales?", "¿Cómo va la caja?"]
+      : ["¿Quién está de guardia hoy?", "¿Hay alarmas?", "¿Cuánta gente necesito en Chacao?", "¿Quién está libre cerca de Catia?", "¿Está equilibrado el reparto?"];
+    const pintarChat = () => {
+      const w = $("#cc-win"); if (!w) return;
+      w.querySelector(".cc-msgs").innerHTML = S[clave].map((m) => `<div class="cc-m ${m.de}">${esc(m.t)}</div>`).join("");
+      w.querySelector(".cc-msgs").scrollTop = 1e6;
+    };
+    const abrir = () => {
+      if ($("#cc-win")) return;
+      const w = document.createElement("div"); w.id = "cc-win"; w.className = "cc-win"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "Chat con GOMO IA");
+      w.innerHTML = `<div class="cc-cab"><b>🤖 GOMO IA</b><span class="total">${ceo ? "supervisa todos los departamentos · solo tú" : "responde con los datos del sistema"}</span><button type="button" class="cc-x" aria-label="Cerrar">✕</button></div>
+        <div class="cc-msgs" aria-live="polite"></div><div class="cc-sug">${sug.map((x) => `<button type="button">${esc(x)}</button>`).join("")}</div>
+        <form class="cc-f"><input id="cc-in" placeholder="Escribe tu pregunta…" autocomplete="off" maxlength="500"><button class="btn pri" type="submit">Enviar</button></form>`;
+      document.body.appendChild(w); pintarChat(); $("#cc-in").focus();
+      w.querySelector(".cc-x").onclick = () => w.remove();
+      const enviar = async (texto) => {
+        if (!texto.trim()) return;
+        const H = S[clave];
+        H.push({ de: "yo", t: texto }); H.push({ de: "cerebro pensando", t: "Revisando…" }); pintarChat();
+        try { const r = await api(ruta, { body: { texto }, headers: cab() }); H.pop(); H.push({ de: "cerebro", t: r.respuesta }); }
+        catch (x) { H.pop(); H.push({ de: "cerebro", t: "No pude responder: " + x.message }); }
+        pintarChat();
+      };
+      w._enviar = enviar;
+      w.querySelector(".cc-f").onsubmit = (ev) => { ev.preventDefault(); const i = $("#cc-in"); const t = i.value; i.value = ""; enviar(t); };
+      w.querySelectorAll(".cc-sug button").forEach((x) => (x.onclick = () => enviar(x.textContent)));
+    };
+    b.onclick = () => ($("#cc-win") ? $("#cc-win").remove() : abrir());
+    abrirChat = (pregunta) => { abrir(); const w = $("#cc-win"); if (w && pregunta) w._enviar(pregunta); };
+  }
+
+  // ---------- Ventas: métricas por zona de Caracas y la calculadora de personal ----------
+  async function pagDotacion(main) {
+    const z = await api("/supervisor/dotacion/zonas");
+    const fila = (x) => `<tr><td class="nombre">${esc(x.nombre)}${x.equipo_propio === false ? `<div class="total">sin equipo propio: la cubre la guardia de la tienda</div>` : ""}</td>
+      <td>${x.ordenes}</td><td><span class="nuc-bar" style="display:inline-block;width:90px;vertical-align:middle"><i style="width:${x.porcentaje}%"></i></span> ${x.porcentaje} %</td>
+      <td>${x.por_dia}</td><td>${x.pico}</td><td>${x.km_a_la_tienda == null ? "—" : x.km_a_la_tienda + " km"}</td><td><b>${x.de_guardia_normal}</b> · pico ${x.de_guardia_pico}</td></tr>`;
+    const tabla = (t, filas) => `<div class="tabla"><div class="barra"><b style="flex:1">${t}</b></div><table><thead><tr><th>Lugar</th><th>Órdenes</th><th>Del total</th><th>Por día</th><th>Día pico</th><th>Distancia a la tienda</th><th>De guardia necesarios</th></tr></thead>
+      <tbody>${filas.map(fila).join("")}</tbody></table></div>`;
+    main.innerHTML += `<p class="total" style="margin-top:-6px">De dónde salen las órdenes de los clientes de ${esc(z.tienda)} en los últimos ${z.dias} días (${z.ordenes} órdenes en ${z.dias_con_ordenes} días) y cuánta gente hace falta para atender cada zona. Cada profesional rinde unas ${z.rinde_por_dia} órdenes al día.</p>
+      <div style="display:grid;gap:12px;margin-bottom:14px">${tabla("Por zona", z.zonas)}${tabla("Por municipio", z.municipios)}</div>
+      <p class="total">${esc(z.nota)}</p>
+      <div id="dotv" style="margin-top:12px"><p class="total">Calculando…</p></div>`;
+    await dotacionUI("#dotv", "/supervisor/dotacion", () => ({}));
+  }
+
+  // ---------- ¿Cuánta gente necesito? (dotación calculada con la base de datos de GOMO IA) ----------
+  function dotacionCerebro(cab, valores) { return dotacionUI("#dot", "/supervisor/cerebro/dotacion", cab, valores); }
+  async function dotacionUI(raiz, ruta, cab, valores) {
+    const sel = valores?.sel || "";
+    const filtro = sel.startsWith("z:") ? `zona=${encodeURIComponent(sel.slice(2))}` : sel.startsWith("m:") ? `municipio=${encodeURIComponent(sel.slice(2))}` : "";
+    const qs = [valores && valores.n != null ? `ordenes_normal=${valores.n}&ordenes_pico=${valores.p}&margen=${valores.m}` : "", filtro].filter(Boolean).join("&");
+    const r = await api(ruta + (qs ? "?" + qs : ""), { headers: cab() });
+    const E = r.entradas, F = { datos: "de sus datos", escrito: "escrito por ti", falta: "sin datos todavía", aprendido: "aprendido", arranque: "valor de arranque" };
+    const caja = "width:90px;height:36px;border-radius:8px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 10px";
+    const col = (t, d) => `<div class="card" style="min-height:0"><div class="tit">${t}</div><div class="grande">${d.equipo_total}</div>
+        <div class="total">personas en total · <b>${d.de_guardia}</b> de guardia cada día (grupos A, B y C) + <b>${d.reten}</b> de retén</div>
+        <div class="nuc-chips" style="margin-top:8px"><span>${d.mixtos} mixtos</span><span>${d.conductores} conductores</span><span>${d.instaladores} instaladores</span><span>${d.ayudantes} ayudantes por día</span></div></div>`;
+    const TX = { traslado: "Traslado", instalacion: "Instalación", traslado_instalacion: "Traslado e instalación" };
+    const act = r.actual, fal = r.faltan_para_pico;
+    const OPC = [["", "Toda Caracas"], ["z:Oeste", "Zona Oeste"], ["z:Central", "Zona Centro"], ["z:Este", "Zona Este"],
+      ["m:Libertador", "Libertador"], ["m:Chacao", "Chacao"], ["m:Baruta", "Baruta"], ["m:Sucre", "Sucre"], ["m:El Hatillo", "El Hatillo"],
+      ["m:La Guaira (Vargas)", "La Guaira (Vargas)"], ["m:Plaza (Guarenas)", "Plaza (Guarenas)"], ["m:Zamora (Guatire)", "Zamora (Guatire)"],
+      ["m:Los Salias", "Los Salias"], ["m:Carrizal", "Carrizal"], ["m:Guaicaipuro (Los Teques)", "Guaicaipuro (Los Teques)"]];
+    $(raiz).innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>¿Cuánta gente necesito? · ${esc(r.seleccion)} · clientes de ${esc(r.tienda)}</b>
+        <div class="total" style="margin-top:4px">GOMO IA lo calcula con su base de datos. Elige una zona o un municipio, o escribe las órdenes por día que esperas.</div>
+        <form id="dotf" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:10px">
+          <label class="total">Zona de Caracas<br><select id="dz" style="${caja};width:170px">${OPC.map(([k, t]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+          <label class="total">Órdenes en un día normal<br><input id="dn" type="number" min="0" max="500" step="1" value="${E.ordenes_normal.valor}" style="${caja}"></label>
+          <label class="total">En un día pico<br><input id="dp" type="number" min="0" max="500" step="1" value="${E.ordenes_pico.valor}" style="${caja}"></label>
+          <label class="total">Margen %<br><input id="dm" type="number" min="0" max="100" step="5" value="${E.margen}" style="${caja}"></label>
+          <button class="btn pri" type="submit">Calcular</button><button class="btn sec" type="button" id="dr">Usar sus datos</button></form>
+        <div class="total" style="margin-top:8px">Normal: ${esc(F[E.ordenes_normal.fuente])} · pico: ${esc(F[E.ordenes_pico.fuente])} (${E.dias_con_ordenes} días con órdenes) ·
+          cada orden ocupa <b>${r.minutos_por_orden} min</b> (servicio + ${E.viaje.min} min de viaje, ${esc(F[E.viaje.fuente])} + ${E.retiro_tienda} min de retiro en la tienda) ·
+          cada profesional rinde <b>${r.rinde_por_dia} órdenes</b> en ${E.jornada / 60} h (máximo ${E.tope_diario})</div>
+        <div class="total">Mezcla: ${Object.entries(E.mezcla).map(([k, v]) => `${TX[k]} ${v} %`).join(" · ")} (${esc(F[E.mezcla_fuente] || E.mezcla_fuente)}) · 2 personas: ${E.dos_personas} % ·
+          duraciones: ${Object.entries(E.duracion).map(([k, v]) => `${TX[k]} ${v.min} min (${esc(F[v.fuente])})`).join(" · ")}</div></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr 1.2fr;gap:12px">${col(`Día normal · ${E.ordenes_normal.valor} órdenes`, r.normal)}${col(`Día pico · ${E.ordenes_pico.valor} órdenes`, r.pico)}
+        <div class="tabla"><div class="barra"><b style="flex:1">Equipo actual por grupo</b><span class="total">hoy alcanza para ~${r.hoy_alcanza_para} órdenes/día</span></div>
+          <table><thead><tr><th>Grupo</th><th>Tiene</th><th>Le falta para un día pico</th></tr></thead><tbody>
+          ${["A", "B", "C"].map((g) => `<tr><td class="nombre">Grupo ${g}</td><td>${act[g].total} <span class="total">(${act[g].mixtos} mixtos, ${act[g].conductores} cond., ${act[g].instaladores} inst., ${act[g].ayudantes} ayud.)</span></td>
+            <td>${fal[g].profesionales || fal[g].ayudantes ? `<b>${fal[g].profesionales} profesional(es)</b>${fal[g].ayudantes ? ` y ${fal[g].ayudantes} ayudante(s)` : ""}` : `<span class="est ok">Completo</span>`}</td></tr>`).join("")}
+          <tr><td class="nombre">Retén</td><td>${act.RETEN.total}</td><td>${act.RETEN.total >= r.pico.reten ? `<span class="est ok">Completo</span>` : `<b>${r.pico.reten - act.RETEN.total}</b>`}</td></tr></tbody></table></div></div>`;
+    const fallo = (x) => $(raiz).insertAdjacentHTML("beforeend", `<p class="error">${esc(x.message)}</p>`);
+    $("#dotf").onsubmit = (ev) => { ev.preventDefault(); dotacionUI(raiz, ruta, cab, { sel: $("#dz").value, n: Number($("#dn").value) || 0, p: Number($("#dp").value) || 0, m: Number($("#dm").value) || 0 }).catch(fallo); };
+    $("#dz").onchange = () => dotacionUI(raiz, ruta, cab, { sel: $("#dz").value }).catch(fallo);  // al cambiar de zona, usa los datos de esa zona
+    $("#dr").onclick = () => dotacionUI(raiz, ruta, cab, { sel: $("#dz").value }).catch(fallo);
+  }
+
+  // ---------- Lo que GOMO IA aprende en el camino: llegadas, cierres y tiempos ----------
+  async function aprendido(cab) {
+    const e = await api("/supervisor/cerebro/tiempos?dias=90", { headers: cab() });
+    const usa = (u) => (u === "aprendida" ? `<span class="est ok">Aprendido</span>` : `<span class="est neutro">${u === "base" ? "Velocidad base" : "Valor de arranque"}</span>`);
+    const min = (x) => (x == null ? "—" : `${x} min`);
+    const L = e.llegadas, pc = L.total ? Math.round((L.detectadas * 100) / L.total) : null;
+    $("#apr").innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>Lo que GOMO IA va aprendiendo · últimos ${e.dias} días</b>
+        <div class="total" style="margin-top:4px">Detecta la llegada por la ubicación y el cierre de cada servicio, y con eso calcula sus propios tiempos. Con 5 casos de un tipo deja los valores de arranque y usa lo aprendido.</div>
+        <div class="total" style="margin-top:6px">Llegadas registradas: <b>${L.total}</b>${pc != null ? ` · ${pc} % detectadas solas por la ubicación (${L.detectadas}) y ${L.a_mano} marcadas a mano` : ""}${e.precision.porcentaje != null ? ` · llegan a tiempo el <b>${e.precision.porcentaje} %</b>` : ""}</div></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px">
+        <div class="tabla"><div class="barra"><b style="flex:1">Duración del servicio en la casa del cliente</b></div>
+          <table><thead><tr><th>Servicio</th><th>Casos</th><th>Normal</th><th>Rápido · lento</th><th></th></tr></thead><tbody>
+          ${e.servicios.map((x) => `<tr><td class="nombre">${esc(x.texto)}${x.piso_alto_sin_ascensor ? `<div class="total">piso alto sin ascensor: ${x.piso_alto_sin_ascensor} min</div>` : ""}</td><td>${x.n}</td>
+            <td><b>${x.normal} min</b>${x.usa !== "aprendida" ? `<div class="total">arranque: ${x.arranque} min</div>` : ""}</td><td>${x.n ? `${min(x.rapido)} · ${min(x.lento)}` : "—"}</td><td>${usa(x.usa)}</td></tr>`).join("")}</tbody></table></div>
+        <div class="tabla"><div class="barra"><b style="flex:1">Viajes hacia el cliente</b></div>
+          <table><thead><tr><th>Zona y horario</th><th>Viajes</th><th>Tiempo normal</th><th>Velocidad</th><th>A tiempo</th></tr></thead><tbody>
+          ${e.viajes.map((x) => `<tr><td class="nombre">${esc(x.zona)}<div class="total">${esc(x.tramo)}</div></td><td>${x.n}</td><td>${min(x.mediana)}</td>
+            <td>${x.velocidad ? `${x.velocidad} km/h` : "—"} ${usa(x.usa)}</td><td>${x.a_tiempo} %</td></tr>`).join("") || `<tr><td colspan="5" class="total">Todavía no hay viajes registrados: se llena solo con cada servicio.</td></tr>`}</tbody></table></div></div>
+      ${e.profesionales.length ? `<div class="tabla" style="margin-top:12px"><div class="barra"><b style="flex:1">Ritmo de cada profesional</b><span class="total">100 = el tiempo normal · menos es más rápido</span></div>
+        <table><thead><tr><th>Profesional</th><th>Servicios</th><th>Ritmo</th></tr></thead><tbody>
+        ${e.profesionales.map((x) => `<tr><td class="nombre">${esc(x.nombre)}</td><td>${x.servicios}</td><td><b>${x.ritmo}</b> <span class="total">${x.ritmo <= 90 ? "más rápido" : x.ritmo >= 115 ? "más lento" : "normal"}</span></td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  }
+
+  // ---------- Núcleo 3D: GOMO IA con Claude al centro; los profesionales en la circunferencia ----------
+  // Cada alta nueva se agrega sola (se consulta cada 30 s). Brillan los de guardia activa; los demás quedan apagados.
+  // Mapa de ventas y del centro de control: el mismo de GOMO IA, sin los puntajes de GOMO IA
+  async function mapaVentas() {
+    let red = null, ultima = 0;
+    const mapa = await mapaCaracas((id) => {
+      mapa.marcar(id); mapa.enfocar(id);
+      const d = red && red.profesionales.find((x) => x.id === id), os = red ? red.ordenes.filter((o) => o.tecnico_id === id) : [];
+      const va = os.find((o) => o.camino && o.camino.ruta && o.camino.ruta.va_por);
+      if (d) $("#vmap-info").textContent = `${d.nombre} · ${d.de_guardia ? "de guardia" : "fuera de guardia"} · ${d.donde === "vivo" ? "ubicación en vivo" : "punto de su parroquia"} · ${os.length ? os.map((o) => `${o.codigo} (${o.estado_texto}${o.eta ? `, llega ${o.eta}` : ""})`).join(", ") : "sin órdenes hoy"}${va ? ` · va por ${va.camino.ruta.va_por}` : ""}`;
+    });
+    $("#cmap-todo").onclick = () => mapa.todo();
+    const cargar = async () => { red = await api("/supervisor/mapa-vivo"); mapa.pintar(red); ultima = Date.now(); };
+    await cargar();
+    const caja = $("#cmap"), vivo = () => document.body.contains(caja);  // al salir de la pantalla se detiene
+    const reloj = setInterval(() => (vivo() ? cargar().catch(() => {}) : clearInterval(reloj)), 5000);
+    const tic = setInterval(() => { const v = $("#cmap-ver"); if (!vivo() || !v) return clearInterval(tic); const s = Math.round((Date.now() - ultima) / 1000);
+      v.innerHTML = `<i class="${s < 2 ? "late" : ""}"></i>Se actualiza cada 5 s · última hace ${s} s`; }, 1000);
+  }
+
+  // ---------- Mapa de Caracas en vivo (Leaflet), sincronizado con el núcleo 3D ----------
+  function cargarLeaflet() {
+    if (window.L) return Promise.resolve();
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = window.AHA_LEAFLET_CSS || "/panel/leaflet.css"; document.head.appendChild(css);
+    return new Promise((ok, mal) => { const sc = document.createElement("script"); sc.src = window.AHA_LEAFLET_JS || "/panel/leaflet.js"; sc.onload = ok; sc.onerror = () => mal(new Error("falta la librería del mapa")); document.head.appendChild(sc); });
+  }
+  // Mapa base: el del servidor de mapas (en vivo) o, en el enlace de prueba, imágenes guardadas (una amplia y una detallada)
+  function baseMapa(L, m) {
+    if (window.AHA_MAPA_BASE) {
+      // Cada imagen se ve en su rango de zoom (amplia de lejos, detallada de cerca), como las capas de un mapa real
+      const capas = (Array.isArray(window.AHA_MAPA_BASE) ? window.AHA_MAPA_BASE : [{ img: window.AHA_MAPA_BASE, lim: [[10.40, -67.09], [10.54, -66.715]] }])
+        .map((x, i) => ({ x, capa: L.imageOverlay(x.img, x.lim, i ? {} : { attribution: "Mapa © colaboradores de OpenStreetMap" }) }));
+      const ver = () => {
+        const z = m.getZoom();
+        capas.forEach(({ x, capa }) => { const si = z >= (x.zmin ?? 0) && z <= (x.zmax ?? 99); if (si && !m.hasLayer(capa)) capa.addTo(m); if (!si && m.hasLayer(capa)) m.removeLayer(capa); });
+        capas.forEach(({ capa }) => { if (m.hasLayer(capa)) capa.bringToFront(); });  // la más detallada queda arriba
+      };
+      m.on("zoomend", ver); ver();
+    }
+    else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© colaboradores de OpenStreetMap" }).addTo(m);
+  }
+  // Demarcación de los municipios de la Gran Caracas, con su color y su nombre
+  const COLOR_LIM = { Libertador: "#3557E0", Chacao: "#D2347E", Baruta: "#16935A", Sucre: "#E07A10", "El Hatillo": "#7C4BD8", "La Guaira (Vargas)": "#0E8FA8",
+    "Plaza (Guarenas)": "#B5651D", "Zamora (Guatire)": "#8A6F00", "Los Salias": "#5E8C31", Carrizal: "#A23B72", "Guaicaipuro (Los Teques)": "#4A5A8C" };
+  let _limites = null;
+  async function limitesCaracas(L, m) {
+    try {
+      _limites = _limites || await fetch(window.AHA_LIMITES || "/panel/caracas.geojson").then((r) => r.json());
+      const capa = L.geoJSON(_limites, {
+        style: (f) => ({ color: COLOR_LIM[f.properties.municipio] || "#21244D", weight: f.properties.distrito ? 2.6 : 1.8, opacity: 0.95,
+          fillColor: COLOR_LIM[f.properties.municipio] || "#21244D", fillOpacity: f.properties.distrito ? 0.07 : 0.04, dashArray: f.properties.distrito ? null : "6 5" }),
+        interactive: false,
+      }).addTo(m);
+      _limites.features.forEach((f) => { if (f.properties.centro) L.tooltip({ permanent: true, direction: "center", className: "lbl-muni", interactive: false })
+        .setLatLng(f.properties.centro).setContent(esc(f.properties.municipio)).addTo(m); });
+      m.attributionControl.addAttribution(esc(_limites.fuente || "Límites: geoBoundaries"));
+      return capa.getBounds();
+    } catch (e) { return null; }
+  }
+  async function mapaCaracas(alElegir) {
+    await cargarLeaflet();
+    const L = window.L, caja = $("#cmap"), lim = [[10.40, -67.09], [10.54, -66.715]];
+    // Mapa normal (calles claras, nítidas): se acerca y aleja con la rueda, con dos toques o pellizcando, y se arrastra.
+    // El zoom va en pasos enteros para que las calles no se vean borrosas.
+    const m = L.map(caja, { zoomControl: true, attributionControl: true, scrollWheelZoom: true, doubleClickZoom: true, touchZoom: true,
+      dragging: true, wheelPxPerZoomLevel: 120, zoomSnap: 1, zoomDelta: 1, minZoom: 9, maxZoom: window.AHA_MAPA_BASE ? 17 : 19 }).fitBounds(lim);
+    baseMapa(L, m);
+    const gran = await limitesCaracas(L, m);
+    const capaOrd = L.layerGroup().addTo(m), pros = new Map();
+    let tiendas = false, sel = null;
+    const icono = (d) => L.divIcon({ className: "", iconSize: [22, 22], iconAnchor: [11, 11],
+      html: `<span class="mk ${d.de_guardia ? "g" : "o"} ${d.estado} ${d.donde}${sel === d.id ? " sel" : ""}"></span>` });
+    const api_ = {
+      pintar(red) {
+        if (!tiendas) { red.tiendas.forEach((t) => L.marker([t.lat, t.lng], { icon: L.divIcon({ className: "", iconSize: [24, 24], iconAnchor: [12, 12], html: '<span class="mk-tienda">★</span>' }) }).bindTooltip(esc(t.nombre)).addTo(m)); tiendas = true; }
+        const vistos = new Set();
+        red.profesionales.forEach((d) => {
+          if (d.lat == null) return; vistos.add(d.id);
+          let x = pros.get(d.id);
+          if (!x) { x = { mk: L.marker([d.lat, d.lng], { icon: icono(d), zIndexOffset: d.de_guardia ? 500 : 0 }).addTo(m) }; x.mk.on("click", () => alElegir(d.id)); pros.set(d.id, x); }
+          x.d = d; x.mk.setLatLng([d.lat, d.lng]); x.mk.setIcon(icono(d)); x.mk.setZIndexOffset(sel === d.id ? 1000 : d.de_guardia ? 500 : 0);
+          x.mk.bindTooltip(`<b>${esc(d.nombre)}</b><br>${d.de_guardia ? "De guardia" : "Fuera de guardia"} · ${d.donde === "vivo" ? "ubicación en vivo" : "punto de su parroquia"}`, { direction: "top", offset: [0, -10] });
+        });
+        [...pros.keys()].forEach((id) => { if (!vistos.has(id)) { m.removeLayer(pros.get(id).mk); pros.delete(id); } });
+        capaOrd.clearLayers();
+        red.ordenes.forEach((o) => {
+          const nivel = o.nivel === "alerta" ? "alerta" : o.nivel === "atencion" ? "atencion" : "ok";
+          L.marker([o.lat, o.lng], { icon: L.divIcon({ className: "", iconSize: [16, 16], iconAnchor: [8, 8], html: `<span class="ord ${nivel}"></span>` }) })
+            .bindTooltip(`<b>${esc(o.codigo)}</b> · ${esc(o.estado_texto)}<br>${esc(o.franja)}${o.eta ? ` · llega ${esc(o.eta)}` : ""}${o.alerta ? `<br>⚠ ${esc(o.alerta)}` : ""}${o.sugerida ? "<br>Sugerida, por aprobar" : ""}`).addTo(capaOrd);
+          const p = o.tecnico_id && pros.get(o.tecnico_id);
+          const c = o.camino, tenue = sel && sel !== o.tecnico_id;
+          if (c && (c.recorrido.length > 1 || c.ruta)) {
+            // Traslado en camino: lo que ya recorrió (azul marino) y la ruta por calles que le falta (verde lima)
+            if (c.recorrido.length > 1) L.polyline(c.recorrido, { color: "#21244D", weight: 5, opacity: tenue ? 0.2 : 0.85, lineJoin: "round" }).addTo(capaOrd);
+            if (c.ruta) {
+              L.polyline(c.ruta.geometria, { color: "#21244D", weight: 9, opacity: tenue ? 0.1 : 0.55, lineJoin: "round" }).addTo(capaOrd);
+              L.polyline(c.ruta.geometria, { color: "#CFD72A", weight: 5.5, opacity: tenue ? 0.25 : 1, lineJoin: "round", dashArray: "1 9", lineCap: "round" }).addTo(capaOrd);
+              L.polyline(c.ruta.geometria, { color: "#CFD72A", weight: 4, opacity: tenue ? 0.2 : 0.75, lineJoin: "round" }).addTo(capaOrd);
+            } else if (p) L.polyline([p.mk.getLatLng(), [o.lat, o.lng]], { color: "#CFD72A", weight: 3.5, opacity: tenue ? 0.15 : 0.9 }).addTo(capaOrd);
+            if (c.desde && c.ruta && c.ruta.va_por) {
+              const txt = `<b>${esc(c.tecnico)}</b> va por <b>${esc(c.ruta.va_por)}</b>${c.ruta.luego.length ? `<br>luego: ${c.ruta.luego.map(esc).join(" → ")}` : ""}<br>faltan ${c.ruta.km} km · unos ${c.ruta.min} min`;
+              L.tooltip({ permanent: m.getZoom() >= 13 || sel === o.tecnico_id, direction: "right", offset: [14, 0], className: "lbl-ruta", interactive: false })
+                .setLatLng(c.desde).setContent(txt).addTo(capaOrd);
+            }
+          } else if (p && ["tecnico_asignado", "cita_confirmada", "en_ruta", "solicitud_enviada"].includes(o.estado)) {
+            L.polyline([p.mk.getLatLng(), [o.lat, o.lng]], { color: "#8A8FB8", weight: 2, dashArray: "4 6", opacity: tenue ? 0.15 : 0.9 }).addTo(capaOrd);
+          }
+        });
+      },
+      marcar(id) { sel = id; pros.forEach((x) => { x.mk.setIcon(icono(x.d)); x.mk.setZIndexOffset(sel === x.d.id ? 1000 : x.d.de_guardia ? 500 : 0); }); },
+      enfocar(id) { const x = pros.get(id); if (x) m.setView(x.mk.getLatLng(), Math.max(m.getZoom(), 14), { animate: true }); },
+      todo() { m.fitBounds(gran || lim); },
+      prueba(lat, lng, id) {  // orden de prueba: marca que late y línea a quien elige GOMO IA (se borra sola)
+        if (this._p) this._p.forEach((x) => m.removeLayer(x));
+        const mk = L.marker([lat, lng], { icon: L.divIcon({ className: "", iconSize: [26, 26], iconAnchor: [13, 13], html: '<span class="ord-prueba">?</span>' }), zIndexOffset: 2000 }).bindTooltip("Orden de prueba").addTo(m);
+        this._p = [mk];
+        const x = id && pros.get(id);
+        if (x) this._p.push(L.polyline([x.mk.getLatLng(), [lat, lng]], { color: "#F2A65A", weight: 4, dashArray: "8 8" }).addTo(m));
+        m.setView([lat, lng], Math.max(m.getZoom(), 13), { animate: true });
+        clearTimeout(this._t); this._t = setTimeout(() => (this._p || []).forEach((y) => m.removeLayer(y)), 30000);
+      },
+    };
+    new ResizeObserver(() => m.invalidateSize()).observe(caja);
+    let ultimaRed = null;
+    const pintarOrig = api_.pintar;
+    api_.pintar = (red) => { ultimaRed = red; pintarOrig(red); };
+    m.on("zoomend", () => { if (ultimaRed) pintarOrig(ultimaRed); });
+    return api_;
+  }
+
+  function cargarThree() {
+    if (window.THREE) return Promise.resolve();
+    return new Promise((ok, mal) => { const sc = document.createElement("script"); sc.src = "/panel/three.min.js"; sc.onload = ok; sc.onerror = () => mal(new Error("falta la librería 3D")); document.head.appendChild(sc); });
+  }
+  async function nucleo3d(cab, activo) {
+    await cargarThree();
+    const T = window.THREE, cv = $("#nuc-c"), caja = cv.parentElement, reducir = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const COL = { libre: 0x3DD68C, camino: 0xF5B83D, servicio: 0xF2666A, apagada: 0x8A8FB8 }, APAG = 0x3A3E66;
+    const EST = { libre: "Libre", camino: "En camino", servicio: "En servicio", apagada: "Sin ubicación al día" };
+    const NOM = { tiempo: "Tiempo de llegada", equidad: "Reparto justo", calidad: "Calificación", ruta: "Cercanía a su zona", experiencia: "Experiencia" };
+    const r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    const esc_ = new T.Scene(), cam = new T.PerspectiveCamera(45, 1, 0.1, 200);
+    esc_.add(new T.AmbientLight(0x9AA0E0, 0.6));
+    const luzL = new T.PointLight(0xCFD72A, activo ? 2.2 : 0.4, 30); esc_.add(luzL);
+    const luzC = new T.PointLight(0xF2A65A, activo ? 1.4 : 0, 20); luzC.position.set(0, 1.5, 0); esc_.add(luzC);
+    const dl = new T.DirectionalLight(0xffffff, 0.5); dl.position.set(5, 10, 8); esc_.add(dl);
+    const mundo = new T.Group(); esc_.add(mundo);
+    const nucleo = new T.Group(); esc_.add(nucleo);
+    const cerebroM = new T.Mesh(new T.IcosahedronGeometry(1.9, 2), new T.MeshStandardMaterial({ color: activo ? 0xCFD72A : 0x5B6088, emissive: activo ? 0x4A4E08 : 0x111322, transparent: true, opacity: 0.28 }));
+    const malla = new T.Mesh(new T.IcosahedronGeometry(1.95, 1), new T.MeshBasicMaterial({ color: 0xCFD72A, wireframe: true, transparent: true, opacity: activo ? 0.55 : 0.12 }));
+    const claude = new T.Mesh(new T.OctahedronGeometry(0.75, 0), new T.MeshStandardMaterial({ color: 0xF2A65A, emissive: 0x9A5212 }));
+    const o1 = new T.Mesh(new T.TorusGeometry(1.1, 0.03, 8, 64), new T.MeshBasicMaterial({ color: 0xF2A65A })), o2 = o1.clone(); o2.rotation.x = Math.PI / 2;
+    nucleo.add(cerebroM, malla); if (activo) nucleo.add(claude, o1, o2);
+    $("#nuc-ne").innerHTML = activo ? "GOMO IA<small>con Claude</small>" : "GOMO IA · OFF<small>reglas clásicas</small>";
+    const R = 8.5;
+    const aro = new T.Mesh(new T.TorusGeometry(R, 0.03, 8, 180), new T.MeshBasicMaterial({ color: 0x2A2F63 })); aro.rotation.x = Math.PI / 2; mundo.add(aro);
+    const geoE = new T.SphereGeometry(0.42, 24, 18), geoH = new T.SphereGeometry(0.8, 24, 18), geoP = new T.SphereGeometry(0.13, 10, 8);
+    const pros = new Map(), clic = [], pulsos = [];
+    let sel = null, objetivo = null, ang = 0, alt = 0.42, dist = 24, arr = null, movido = false, giro = !reducir;
+
+    function rama(p) {
+      if (p.rama) { mundo.remove(p.rama); p.rama.geometry.dispose(); }
+      const medio = p.dest.clone().multiplyScalar(0.5); medio.y += 1.6;
+      p.curva = new T.QuadraticBezierCurve3(new T.Vector3(), medio, p.dest.clone());
+      p.rama = new T.Mesh(new T.TubeGeometry(p.curva, 32, 0.03, 6, false), new T.MeshBasicMaterial({ transparent: true })); mundo.add(p.rama);
+    }
+    function estilo(p) {
+      const g = p.d.de_guardia, on = sel === p, apagar = sel && !on;
+      const c = g ? (p.d.estado === "apagada" ? 0xCFD72A : COL[p.d.estado]) : APAG;  // de guardia siempre brilla
+      p.mat.color.setHex(c); p.mat.emissive.setHex(c);
+      p.mat.emissiveIntensity = on ? 1.5 : apagar ? 0.06 : g ? 0.9 : 0.04;
+      p.rama.material.color.setHex(on ? 0xCFD72A : g ? COL[p.d.estado] : APAG);
+      p.rama.material.opacity = on ? 1 : apagar ? 0.05 : g ? 0.55 : 0.08;
+      p.halo.material.color.setHex(0xCFD72A);
+      p.etq.classList.toggle("on", on); p.etq.classList.toggle("tenue", apagar || (!g && !sel));
+      p.btn.setAttribute("aria-pressed", String(on));
+    }
+    function colocar() {
+      const lista = [...pros.values()], n = lista.length;
+      lista.forEach((p, i) => { const a = (i / Math.max(n, 1)) * Math.PI * 2; p.dest = new T.Vector3(Math.cos(a) * R, Math.sin(a * 3) * 1.3, Math.sin(a) * R); rama(p); estilo(p); });
+    }
+    function ficha(p) {
+      const d = p.d, ini = d.nombre.split(" ").filter(Boolean).map((x) => x[0]).slice(0, 2).join("");
+      $("#nuc-ficha").innerHTML = `<div style="display:flex;gap:10px;align-items:center"><span class="nuc-av" style="background:${d.de_guardia ? "#CFD72A" : "#3A3E66"}">${esc(ini)}</span>
+        <div><b>${esc(d.nombre)}</b><div class="nuc-sua">${esc(d.perfil)} · ${esc(d.codigo)}</div></div></div>
+        <div class="nuc-chips"><span>${d.de_guardia ? "De guardia hoy" : "Fuera de guardia"}</span><span>${esc(EST[d.estado])}</span>${d.calificacion ? `<span>★ ${d.calificacion}</span>` : ""}<span>${d.servicios_hoy} servicio(s) hoy</span>${d.vehiculo ? `<span>${esc(d.vehiculo)}</span>` : ""}<span>Grupo ${esc(d.grupo || "—")}</span></div>
+        <div class="nuc-sua">${esc([d.parroquia, d.municipio].filter(Boolean).join(", ") || d.tienda)} · ${d.jornada ? "confirmó su jornada" : "sin confirmar la jornada de hoy"}${d.verificado ? "" : " · sin verificar"}</div>
+        <div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:28px;color:#B8BF16">${d.puntos}</b><span class="nuc-sua">puntos para una orden cerca de su tienda</span></div>
+        ${Object.keys(d.factores).map((k) => `<div class="nuc-fac"><span>${NOM[k]}</span><span class="nuc-bar"><i style="width:${d.factores[k]}%"></i></span><span>${d.factores[k]}</span></div>`).join("")}`;
+    }
+    let fichaFija = false;  // el resultado de la prueba de equilibrio queda a la vista hasta que se elija a alguien
+    function elegir(p, traer) {
+      sel = p; fichaFija = false; pros.forEach(estilo);
+      if (mapa) mapa.marcar(p ? p.d.id : null);
+      if (!p) { $("#nuc-ficha").innerHTML = `<b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p>`; return; }
+      ficha(p); for (let j = 0; j < 3; j++) setTimeout(() => pulso(p, 0xCFD72A, true), j * 250);
+      $("#nuc-msg").textContent = `${p.d.nombre}: ${p.d.de_guardia ? "de guardia" : "fuera de guardia"}, ${EST[p.d.estado].toLowerCase()}, ${p.d.puntos} puntos.`;
+      if (traer) objetivo = Math.atan2(p.dest.z, p.dest.x) - Math.PI / 2 + ang;
+      if (mapa) mapa.enfocar(p.d.id);
+    }
+    function pulso(p, color, fuera) { if (!p.curva) return; const m = new T.Mesh(geoP, new T.MeshBasicMaterial({ color })); mundo.add(m); pulsos.push({ m, p, t: 0, fuera }); }
+    function agregar(d, animar) {
+      const p = { d, pos: new T.Vector3(0, 0, 0), escala: animar ? 0.01 : 1 };
+      p.mat = new T.MeshStandardMaterial({ roughness: 0.35 });
+      p.m = new T.Mesh(geoE, p.mat); p.m.userData.p = p; mundo.add(p.m); clic.push(p.m);
+      p.halo = new T.Mesh(geoH, new T.MeshBasicMaterial({ transparent: true, opacity: 0 })); mundo.add(p.halo);
+      p.etq = document.createElement("div"); p.etq.className = "nuc-etq"; const pa = d.nombre.split(" "); p.etq.textContent = pa[0] + (pa[1] ? " " + pa[1][0] + "." : "") + (d.nuevo ? " · nuevo" : "");
+      $("#nuc-etq").appendChild(p.etq);
+      p.btn = document.createElement("button"); p.btn.type = "button"; p.btn.className = "nuc-pro";
+      p.btn.innerHTML = `<i style="background:${d.de_guardia ? "#CFD72A" : "#3A3E66"}"></i><span>${esc(d.nombre)} <small>· ${esc(d.perfil)}</small></span><small>${d.de_guardia ? "guardia" : "apagado"}</small>`;
+      p.btn.onclick = () => elegir(p, true); $("#nuc-lista").appendChild(p.btn);
+      pros.set(d.id, p);
+      if (animar) $("#nuc-msg").textContent = `Nuevo profesional conectado a GOMO IA: ${d.nombre}.`;
+    }
+    async function refrescar(primera) {
+      if (!document.body.contains(cv)) return;
+      const red = await api("/supervisor/cerebro/red", { headers: cab() });
+      let nuevos = 0;
+      red.profesionales.forEach((d) => { const p = pros.get(d.id); if (p) p.d = d; else { agregar(d, !primera); nuevos++; } });
+      [...pros.keys()].forEach((id) => { if (!red.profesionales.some((d) => d.id === id)) { const p = pros.get(id); mundo.remove(p.m, p.halo, p.rama); p.etq.remove(); p.btn.remove(); pros.delete(id); if (sel === p) sel = null; } });
+      if (nuevos || primera) colocar(); else pros.forEach(estilo);
+      if (sel && !fichaFija) ficha(sel);
+      const g = red.profesionales.filter((d) => d.de_guardia).length;
+      $("#nuc-cuenta").textContent = `· ${red.profesionales.length} conectados · ${g} de guardia (Grupo ${red.guardia_hoy})`;
+      if (mapa) mapa.pintar(red);
+      ultimaVez = Date.now();
+      if (primera) $("#nuc-msg").textContent = red.profesionales.length ? `${g} de ${red.profesionales.length} profesionales de guardia hoy: brillan. Los demás quedan apagados.` : "Todavía no hay profesionales registrados: aparecerán aquí con cada alta.";
+    }
+    let ultimaVez = 0;
+    const mapa = await mapaCaracas((id) => { const p = pros.get(id); if (p) elegir(p, true); }).catch((x) => { $("#cmap").innerHTML = `<p class="nuc-sua" style="padding:14px">No se pudo cargar el mapa: ${esc(x.message)}</p>`; return null; });
+    if (mapa) $("#cmap-todo").onclick = () => mapa.todo();
+    // Detener o reanudar el giro de la circunferencia
+    const bGiro = $("#nuc-giro");
+    const marcarGiro = () => { bGiro.textContent = giro ? "❚❚ Detener giro" : "▶ Girar"; bGiro.setAttribute("aria-pressed", String(giro)); };
+    bGiro.onclick = () => { giro = !giro; marcarGiro(); }; marcarGiro();
+    // Orden de prueba: GOMO IA real decide una orden inventada (no se crea nada ni se avisa a nadie)
+    let probando = false;
+    $("#nuc-asig").onclick = async () => {
+      if (probando) return; probando = true; elegir(null, false);
+      const msg = $("#nuc-msg");
+      try {
+        const r = await api("/supervisor/cerebro/prueba", { body: {}, headers: cab() });
+        const o = r.orden;
+        msg.textContent = `Orden de prueba · ${o.servicio} en ${o.parroquia} (${o.municipio})${o.piso ? `, piso ${o.piso} ${o.ascensor ? "con" : "sin"} ascensor` : ""}. GOMO IA consulta a los ${r.profesionales} profesionales…`;
+        if (mapa) mapa.prueba(o.lat, o.lng, null);
+        [...pros.values()].forEach((p, i) => setTimeout(() => pulso(p, 0xF2A65A, true), i * 40));
+        await new Promise((ok) => setTimeout(ok, 1600));
+        msg.textContent = `Descarta a ${r.descartados} (perfil, jornada, guardia, zona o ausencia). Compiten ${r.aptos.length}${r.nivel ? ` · ${r.nivel.toLowerCase()}` : ""}. Puntuando…`;
+        pros.forEach((p) => { if (!r.aptos.includes(p.d.id)) { p.rama.material.opacity = 0.04; p.mat.emissiveIntensity = 0.04; p.etq.classList.add("tenue"); } else pulso(p, 0xCFD72A, false); });
+        await new Promise((ok) => setTimeout(ok, 1800));
+        const g = r.ganador && pros.get(r.ganador.id);
+        if (g) {
+          elegir(g, true); if (mapa) mapa.prueba(o.lat, o.lng, g.d.id);
+          const t = r.top.map((x, i) => `${i + 1}. ${x.nombre} (${x.puntos} pts, ${x.km} km)`).join(" · ");
+          msg.textContent = `${r.activo ? "GOMO IA" : "Reglas clásicas (GOMO IA en OFF)"} elige a ${g.d.nombre}. ${t}. Es una prueba: no se creó ninguna orden.`;
+        } else msg.textContent = "Nadie podría tomar esta orden ahora: se avisaría al centro de control para activar la Guardia Retén. Es una prueba.";
+        // Prueba de equilibrio: 30 órdenes repartidas en silencio por toda Caracas
+        const e = r.equilibrio, mx = Math.max(1, ...e.reparto.map((x) => x.ordenes));
+        fichaFija = true;
+        $("#nuc-ficha").innerHTML = `<b>Prueba de equilibrio</b>
+          <div style="display:flex;gap:10px;align-items:center"><span class="nuc-av" style="background:${e.equilibrado ? "#3DD68C" : "#F5B83D"}">${e.equilibrado ? "✓" : "!"}</span>
+            <div><b>${e.equilibrado ? "Equilibrado" : "Revisar"}</b><div class="nuc-sua">un día normal: ${e.ordenes} órdenes de prueba de clientes de ${esc(e.tienda || "la tienda")} (más cerca, más órdenes) · nada se creó</div></div></div>
+          <div class="nuc-sua">${esc(e.veredicto)}</div>
+          <div class="nuc-chips"><span>${e.ordenes - e.sin_profesional} de ${e.ordenes} con profesional</span><span>capacidad ${e.capacidad} al día</span><span>diferencia ${e.diferencia}</span>${e.km_promedio != null ? `<span>${e.km_promedio} km promedio</span>` : ""}</div>
+          ${e.reparto.map((x) => `<div class="nuc-fac"><span>${esc(x.nombre)}</span><span class="nuc-bar"><i style="width:${Math.round((x.ordenes / mx) * 100)}%"></i></span><span>${x.ordenes}</span></div>`).join("")}`;
+      } catch (x) { msg.textContent = "No se pudo hacer la prueba: " + x.message; }
+      probando = false;
+    };
+    await refrescar(true);
+    // GOMO IA verifica todo cada 5 segundos: el núcleo y el mapa se actualizan juntos
+    const reloj = setInterval(() => (document.body.contains(cv) ? refrescar(false).catch(() => {}) : clearInterval(reloj)), 5000);
+    const tic = setInterval(() => {
+      const v = $("#cmap-ver"); if (!v) return clearInterval(tic);
+      const s = Math.max(0, Math.round((Date.now() - ultimaVez) / 1000));
+      v.innerHTML = `<i class="${s < 2 ? "late" : ""}"></i>GOMO IA verifica todo cada 5 s · última hace ${s} s`;
+    }, 1000);
+
+    // Giro, selección y tamaño
+    const ray = new T.Raycaster(), ms = new T.Vector2();
+    const tocar = (e) => { const b = cv.getBoundingClientRect(); ms.set((e.clientX - b.left) / b.width * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1); ray.setFromCamera(ms, cam); const h = ray.intersectObjects(clic)[0]; return h ? h.object.userData.p : null; };
+    cv.addEventListener("pointerdown", (e) => { arr = { x: e.clientX, y: e.clientY, a: ang, h: alt }; movido = false; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener("pointermove", (e) => { if (arr) { if (Math.abs(e.clientX - arr.x) + Math.abs(e.clientY - arr.y) > 5) movido = true; ang = arr.a + (e.clientX - arr.x) * 0.006; alt = Math.max(0.05, Math.min(1.3, arr.h + (e.clientY - arr.y) * 0.004)); objetivo = null; } else cv.style.cursor = tocar(e) ? "pointer" : "grab"; });
+    cv.addEventListener("pointerup", (e) => { if (arr && !movido) elegir(tocar(e) || null, false); arr = null; });
+    cv.addEventListener("wheel", (e) => { e.preventDefault(); dist = Math.max(14, Math.min(60, dist + e.deltaY * 0.02)); }, { passive: false });
+    const medir = () => { const w = caja.clientWidth, h = caja.clientHeight; if (!w) return; r.setSize(w, h, false); cam.aspect = w / h; dist = Math.max(24, Math.min(60, (R + 1.6) / (Math.tan(22.5 * Math.PI / 180) * cam.aspect))); cam.updateProjectionMatrix(); };
+    new ResizeObserver(medir).observe(caja); medir();
+    const v = new T.Vector3(); let ult = performance.now();
+    function cuadro(t) {
+      if (!document.body.contains(cv)) { r.dispose(); return; }  // salió de la pestaña: se detiene
+      const dt = Math.min(0.05, (t - ult) / 1000); ult = t;
+      if (objetivo !== null) { const d = (((objetivo - mundo.rotation.y + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI; mundo.rotation.y += d * Math.min(1, dt * 3); if (Math.abs(d) < 0.002) objetivo = null; }
+      else if (giro && !arr) mundo.rotation.y += dt * 0.12;
+      cam.position.set(Math.sin(ang) * dist * Math.cos(alt), dist * Math.sin(alt), Math.cos(ang) * dist * Math.cos(alt)); cam.lookAt(0, 0, 0);
+      if (!reducir) { malla.rotation.y += dt * (activo ? 0.25 : 0.04); cerebroM.rotation.y -= dt * 0.15; claude.rotation.y += dt * 1.1; o1.rotation.z += dt * 0.7; o2.rotation.y += dt * 0.6; }
+      pros.forEach((p) => {
+        p.pos.lerp(p.dest, Math.min(1, dt * 2.5)); p.escala += (1 - p.escala) * Math.min(1, dt * 2);
+        p.m.position.copy(p.pos); p.halo.position.copy(p.pos);
+        const brillo = p.d.de_guardia && activo;
+        p.m.scale.setScalar(p.escala * (sel === p ? 1.5 : brillo ? 1.12 : 0.9));
+        p.halo.material.opacity = sel === p ? 0.26 + Math.sin(t / 250) * 0.1 : brillo && !sel ? 0.12 + Math.sin(t / 700 + p.d.id) * 0.06 : 0;
+        if (!reducir && brillo && !sel && p.d.estado !== "apagada" && Math.random() < dt * 0.25) pulso(p, COL[p.d.estado], Math.random() < 0.5);
+      });
+      for (let i = pulsos.length - 1; i >= 0; i--) { const u = pulsos[i]; u.t += dt * 0.9; if (u.t >= 1 || !u.p.curva) { mundo.remove(u.m); pulsos.splice(i, 1); continue; } u.m.position.copy(u.p.curva.getPoint(u.fuera ? u.t : 1 - u.t)); }
+      const w = caja.clientWidth, h = caja.clientHeight;
+      pros.forEach((p) => { p.m.getWorldPosition(v); v.y += 0.8; v.project(cam); p.etq.style.transform = `translate(${((v.x + 1) / 2) * w}px,${((1 - v.y) / 2) * h}px) translate(-50%,-100%)`; });
+      v.set(0, 2.5, 0).project(cam); $("#nuc-ne").style.transform = `translate(${((v.x + 1) / 2) * w}px,${((1 - v.y) / 2) * h}px) translate(-50%,-100%)`;
+      r.render(esc_, cam); requestAnimationFrame(cuadro);
+    }
+    requestAnimationFrame(cuadro);
+  }
+
   async function pagTasa(main) {
     const [t, h] = await Promise.all([api("/tasa"), editaTasa() ? api("/admin/tasas") : Promise.resolve([])]);
     main.innerHTML += `<div class="grid" style="grid-template-columns:1fr 1.4fr"><div class="card"><div class="tit">Tasa vigente</div>
@@ -1328,7 +1929,7 @@
     const nuevas = ns.filter((n) => !n.leida), leidas = ns.filter((n) => n.leida), lista = tab === "nuevas" ? nuevas : leidas, pend = pendientesCampana();
     const item = (n) => `<div class="cm-i ${n.leida ? "" : "nueva"} ${claseNoti(n.titulo)}" data-n="${n.id}"><span class="bz-ic">${icoNoti(n.titulo)}</span>
         <div><b>${esc(n.titulo)}</b><small>${esc(n.texto)}</small><em>${fmt("", n.fecha)}</em></div></div>`;
-    m.innerHTML = `<div class="cm-cab"><b>Notificaciones</b>${nuevas.length ? `<button class="enlace" id="cmtodas">Marcar todas como leídas</button>` : ""}</div>
+    m.innerHTML = `<div class="cm-cab"><b>Notificaciones</b><span class="cm-acc">${nuevas.length ? `<button class="enlace" id="cmtodas">Marcar todas como leídas</button>` : ""}<button class="cm-cerrar" id="cmx" title="Cerrar" aria-label="Cerrar notificaciones">✕</button></span></div>
       <div class="cm-tabs"><button class="${tab === "nuevas" ? "on" : ""}" data-ct="nuevas">Nuevas (${nuevas.length + pend.reduce((t, x) => t + x.n, 0)})</button><button class="${tab === "leidas" ? "on" : ""}" data-ct="leidas">Leídas</button></div>
       <div class="cm-lista">${tab === "nuevas" && pend.length ? `<div class="cm-sec">PENDIENTES POR ATENDER</div>` + pend.map((x) => `<a class="cm-i nueva" href="#${x.r}"><span class="bz-ic">${x.i}</span><div><b>${x.t}</b><small>${x.n} pendiente(s) · toca para ir</small></div></a>`).join("") : ""}
         ${lista.length ? (tab === "nuevas" ? `<div class="cm-sec">AVISOS</div>` : "") + lista.slice(0, 25).map(item).join("")
@@ -1336,10 +1937,12 @@
       ${puede("ventas") ? `<a class="cm-pie" href="#ventas">Ver todo en Ventas ›</a>` : ""}`;
     m.querySelectorAll("[data-ct]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); S.camTab = b.dataset.ct; pintarCampana(); }));
     m.querySelectorAll("a.cm-i").forEach((a) => (a.onclick = () => { m.hidden = true; }));
+    $("#cmx").onclick = (e) => { e.stopPropagation(); m.hidden = true; };
     const t = $("#cmtodas"); if (t) t.onclick = async (e) => { e.stopPropagation(); await api("/notificaciones/leer", { body: {} }); revisarCampana(true); };
     m.querySelectorAll("[data-n]").forEach((x) => (x.onclick = async () => { await api(`/notificaciones/${x.dataset.n}/leer`, { body: {} }).catch(() => {}); m.hidden = true; if (puede("ventas")) location.hash = "ventas"; revisarCampana(true); }));
   }
-  document.addEventListener("click", (e) => { const m = document.getElementById("camm"); if (m && !m.hidden && !e.target.closest(".campana")) m.hidden = true; });
+  document.addEventListener("click", (e) => { const m = document.getElementById("camm"); if (m && !m.hidden && !e.target.closest(".campana, .cam-menu")) m.hidden = true; });
+  document.addEventListener("keydown", (e) => { const m = document.getElementById("camm"); if (e.key === "Escape" && m && !m.hidden) m.hidden = true; });
 
   // ---------- Departamento de ventas ----------
   const VEN_TABS = [["resumen", "Resumen"], ["nuevo", "Nuevos"], ["cancelado", "Cancelados"], ["reprogramado", "Reprogramados"], ["fallido", "Entregas fallidas"], ["completado", "Completados"]];
@@ -1516,10 +2119,11 @@
       if (!["supervisor", "superadmin", "ventas", "sistemas"].includes(S.yo.rol)) { salir(); alert("El panel es solo para el equipo de oficina (superadmin, centro de control y ventas). La caja usa la app."); return; }
     }
     if (S.yo.clave_temporal) return cambioObligatorio(app);
-    if (!puede(S.ruta) && !(S.ruta === "usuarios" && S.yo.es_ceo) && !(S.ruta === "auditoria" && S.yo.es_ceo) && !(S.ruta === "correos" && S.yo.es_ceo) && !(S.ruta === "historial" && S.yo.es_ceo)) {
+    if (!puede(S.ruta) && !(S.ruta === "usuarios" && S.yo.es_ceo) && !(S.ruta === "auditoria" && S.yo.es_ceo) && !(S.ruta === "correos" && S.yo.es_ceo) && !(S.ruta === "historial" && S.yo.es_ceo) && !(S.ruta === "cerebro" && S.yo.es_ceo)) {
       const primera = Object.keys(PERM_RUTA).find((k) => puede(k)); S.ruta = S.yo.rol === "sistemas" ? "sistemas" : primera || "sinpermisos"; location.hash = S.ruta;
     }
     if (puedeHacer("ver_tablero")) try { const r = await datos(30); S.cuentas = { verif: r.verificaciones_pendientes, verifTec: r.verif_tecnicos, verifTra: r.verif_transportistas, rep: r.reportes_abiertos }; S.notif = r.verificaciones_pendientes + r.reportes_abiertos; } catch { /* sin datos */ }
+    if (puede("asignaciones")) try { const a = await api("/supervisor/asignaciones/cuenta"); S.cuentas = { ...(S.cuentas || {}), asig: a.pendientes }; S.notif = (S.notif || 0) + a.pendientes; } catch { /* sin datos */ }
     const [g, t] = TITULOS[S.ruta] || ["", S.ruta];
     if (!soloContenido || !$(".main")) {
       app.innerHTML = `<div class="top"><button class="hamb" id="hamb">☰</button><div class="marca"><svg><use href="#logo"/></svg>AHA HOME</div>
@@ -1530,7 +2134,16 @@
         <div class="cuerpo"><nav class="lat ${S.latOculta ? "oculto" : ""}">${menuHTML()}</nav><main class="main"></main></div>`;
       $("#hamb").onclick = () => { S.latOculta = !S.latOculta; $(".lat").classList.toggle("oculto"); };
       $("#tema").onclick = () => { const n = document.documentElement.dataset.tema === "oscuro" ? "claro" : "oscuro"; document.documentElement.dataset.tema = n; localStorage.setItem("ahahome.panel.tema", n); pintar(); };
-      $("#cam").onclick = (e) => { e.stopPropagation(); const m = $("#camm"); m.hidden = !m.hidden; if (!m.hidden) pintarCampana(); };
+      $("#cam").onclick = (e) => {
+        e.stopPropagation(); const m = $("#camm");
+        // La bandeja se desliza desde el borde: va directo en <body> para que la barra superior (vidrio) no la recorte
+        if (m.parentElement !== document.body) {
+          document.querySelectorAll("body > .cam-menu, body > .cam-velo").forEach((x) => x.remove());
+          const v = document.createElement("div"); v.className = "cam-velo"; v.onclick = () => { m.hidden = true; };
+          document.body.append(m, v);
+        }
+        m.hidden = !m.hidden; if (!m.hidden) pintarCampana();
+      };
       revisarCampana(true);
       $("#um").onclick = (e) => { e.stopPropagation(); const m = $("#umm"), abre = m.style.display === "none"; m.style.display = abre ? "block" : "none"; $("#um").setAttribute("aria-expanded", abre); $("#um").classList.toggle("abierto", abre); };
       $("#sal").onclick = () => salir(true);
@@ -1547,6 +2160,7 @@
       $(".lat").innerHTML = menuHTML();
     }
     const main = $(".main");
+    main.onclick = null;
     main.innerHTML = `<div class="migas">${esc(g)} › <b>${esc(t)}</b></div><h1>${esc(t)}</h1>`;
     try {
       if (S.ruta === "sinpermisos") main.innerHTML += `<p class="total">Tu cuenta todavía no tiene permisos. Pídeselos al CEO.</p>`;
@@ -1559,6 +2173,9 @@
       else if (S.ruta === "anuncios") await anuncios(main);
       else if (S.ruta === "auditoria") await auditoria(main);
       else if (S.ruta === "tasa") await pagTasa(main);
+      else if (S.ruta === "cerebro") await pagCerebro(main);
+      else if (S.ruta === "asignaciones") await pagAsignaciones(main);
+      else if (S.ruta === "dotacion") await pagDotacion(main);
       else if (S.ruta === "tarifas") await pagTarifas(main);
       else if (S.ruta === "precios") await pagPrecios(main);
       else if (S.ruta === "qrs") await pagQrs(main);
@@ -1566,10 +2183,223 @@
       else if (S.ruta === "sistemas") await pagSistemas(main);
       else if (/^profesional-\d+$/.test(S.ruta)) await perfilProfesional(main, Number(S.ruta.split("-")[1]));
       else if (/^cliente-\d+$/.test(S.ruta)) await perfilCliente(main, Number(S.ruta.split("-")[1]));
+      else if (/^orden-\d+$/.test(S.ruta)) await fichaOrden(main, Number(S.ruta.split("-")[1]));
+      else if (S.ruta === "liquidaciones") await pagLiquidaciones(main);
       else if (S.ruta === "mensajeria") await mensajeria(main);
       else await tabla(main, S.ruta);
     } catch (e) { main.innerHTML += `<p class="error">${esc(e.message)}</p>`; }
+    chatCerebro();  // ventana de chat con GOMO IA en las pantallas de ventas
     anotarConsulta(main);
+  }
+
+  // ---------- Finanzas por orden: ficha financiera, documentos, liquidación e informes ----------
+  const bsv = (x) => (x == null ? "—" : "Bs " + m2(x));
+  function descargarCSV(nombre, filas) {
+    const csv = filas.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })); a.download = nombre; a.click();
+  }
+
+  async function fichaOrden(main, id) {
+    const f = await api(`/finanzas/ordenes/${id}/ficha`);
+    const t = f.totales, tb = f.totales_bs, L = f.liquidacion, ed = f.puede_editar;
+    const chip = (tono, txt) => `<span class="est ${tono}">${esc(txt)}</span>`;
+    const fila = (a, b) => `<div class="fila"><span>${a}</span><span>${b}</span></div>`;
+    main.innerHTML = `<div class="migas">Finanzas › <a href="#liquidaciones">Liquidaciones</a> › <b>${esc(f.codigo)}</b></div>
+      <div class="fo-tit"><h1>Ficha financiera · ${esc(f.codigo)}</h1>${chip(ESTADO_TONO(f.estado), f.estado_texto)}
+        <span class="esp"></span><button class="btn sec" id="fo-volver">‹ Volver</button></div>
+      <p class="total" style="margin:-4px 0 12px">${esc(f.tipo_servicio)} · cita ${esc(f.fecha_cita)} · ${esc(f.tienda)}${f.factura_tienda ? " · factura de la tienda " + esc(f.factura_tienda) : ""}</p>
+      <div class="fo-grid">
+        <div class="card quieta fo-b"><div class="fo-bt">Cliente</div>
+          ${fila("Nombre", `<b>${esc(f.cliente.nombre)}</b>${f.cliente.codigo ? ` <span class="total">${esc(f.cliente.codigo)}</span>` : ""}`)}
+          ${fila("Cédula o RIF", f.cliente.documento ? esc(f.cliente.documento) : `<span class="fo-falta">Falta para la factura</span>`)}
+          ${fila("Teléfono", esc(f.cliente.telefono || "—"))}${fila("Correo", esc(f.cliente.correo || "—"))}${fila("Dirección", esc(f.cliente.direccion))}</div>
+        <div class="card quieta fo-b"><div class="fo-bt">Profesional</div>
+          ${f.profesional ? fila("Nombre", `<b>${esc(f.profesional.nombre)}</b> <span class="total">${esc(f.profesional.codigo)}</span>`) + fila("Perfil", esc(f.profesional.tipo))
+            + fila("Ayudantes", esc(f.ayudantes.join(", ") || "—") + ` <span class="total">(los paga el profesional)</span>`)
+            + `<button class="btn sec" id="fo-pago" style="margin-top:10px">Ver datos de pago</button><div id="fo-pagodat" hidden></div>`
+            : `<p class="total">Todavía no tiene profesional asignado.</p>`}</div>
+      </div>
+      <div class="fin-kpis fo-kpis">
+        <div class="fin-kpi"><div class="fk-t">Paga el cliente</div><div class="fk-v">${usd(t.total_cliente)}</div><div class="fk-n">IVA incluido · ${bsv(tb.total_cliente)}</div></div>
+        <div class="fin-kpi"><div class="fk-t">IVA ${f.reglas.iva} %</div><div class="fk-v">${usd(t.iva)}</div><div class="fk-n">Base imponible ${usd(t.base)}</div></div>
+        <div class="fin-kpi"><div class="fk-t">Comisión AHA HOME</div><div class="fk-v">${usd(t.comision_neta)}</div><div class="fk-n">${f.reglas.comision} % de ${usd(t.comisionable)}${Number(t.descuento) ? ` · menos descuento ${usd(t.descuento_base)}` : ""}</div></div>
+        <div class="fin-kpi"><div class="fk-t">Para el profesional</div><div class="fk-v">${usd(t.profesional)}</div><div class="fk-n">${Number(t.propina) ? `+ propina ${usd(t.propina)} · ` : ""}${bsv(tb.profesional)}</div></div>
+      </div>
+      <div class="tabla fo-tabla"><div class="barra"><b style="flex:1">Lo que se le factura al cliente</b><span class="total">tasa del cobro: ${f.tasa_cobro ? "Bs " + m2(f.tasa_cobro) : "—"}</span></div>
+        <div class="fo-scroll"><table><thead><tr><th>Concepto</th><th>Cobro</th><th>Referencia</th><th class="num">Total con IVA</th><th class="num">Base</th><th class="num">IVA</th>
+          <th class="num">Comisión AHA</th><th class="num">Profesional</th><th class="num">Total Bs</th><th>Estado</th></tr></thead>
+        <tbody>${f.lineas.length ? f.lineas.map((x) => `<tr><td class="nombre">${esc(x.concepto)}${x.comisionable ? "" : `<div class="total">sin comisión</div>`}</td>
+          <td>${esc(x.metodo_texto)}<div class="total">${esc(x.fecha || "")}</div></td><td>${esc(x.referencia || "—")}${x.conciliado ? `<div class="total">✓ conciliado</div>` : ""}</td>
+          <td class="num"><b>${usd(x.total)}</b></td><td class="num">${usd(x.base)}</td><td class="num">${usd(x.iva)}</td><td class="num">${usd(x.comision)}</td>
+          <td class="num">${usd(x.profesional)}</td><td class="num">${bsv(x.total_bs)}</td><td>${chip(ESTADO_TONO(x.estado), x.estado)}</td></tr>`).join("")
+          : `<tr><td colspan="10" class="total">Esta orden no tiene cobros.</td></tr>`}
+        ${Number(t.descuento) ? `<tr class="fo-desc"><td class="nombre">Descuento ${esc(f.descuento.codigo || "")}<div class="total">lo asume AHA HOME</div></td><td></td><td></td>
+          <td class="num"><b>−${usd(t.descuento)}</b></td><td class="num">−${usd(t.descuento_base)}</td><td class="num">−${usd(t.descuento_iva)}</td><td class="num">−${usd(t.descuento_base)}</td><td class="num">${usd(0)}</td><td></td><td></td></tr>` : ""}
+        </tbody><tfoot><tr><td><b>Total</b></td><td></td><td></td><td class="num"><b>${usd(t.total_cliente)}</b></td><td class="num"><b>${usd(t.base)}</b></td><td class="num"><b>${usd(t.iva)}</b></td>
+          <td class="num"><b>${usd(t.comision_neta)}</b></td><td class="num"><b>${usd(t.profesional)}</b></td><td class="num"><b>${bsv(tb.total_cliente)}</b></td><td></td></tr></tfoot></table></div></div>
+      <div class="fo-grid">
+        <div class="card quieta fo-b"><div class="fo-bt">Liquidación al profesional ${chip(L.estado === "pagada" ? "ok" : L.estado === "por pagar" ? "pend" : "off", L.estado)}</div>
+          ${fila("Monto", `<b>${usd(L.monto)}</b> · ${bsv(L.monto_bs)} <span class="total">(tasa ${L.tasa ? m2(L.tasa) : "—"})</span>`)}
+          ${Number(L.propina) ? fila("Propina", `${usd(L.propina)} <span class="total">(es del profesional; va aparte)</span>`) : ""}
+          ${L.estado === "pagada" ? fila("Pagada el", esc(L.fecha)) + fila("Tipo de pago", esc(L.medio || "—") + (L.cuenta ? " · " + esc(L.cuenta) : "")) + fila("Desde el banco", esc(L.banco)) + fila("Referencia", esc(L.referencia))
+            : L.estado === "por pagar" ? (ed ? `<button class="btn pri" id="fo-liq" style="margin-top:10px">Registrar el pago al profesional</button>` : `<p class="total">Sin permiso para registrar pagos.</p>`)
+            : `<p class="total">${esc(L.motivo)}</p>`}</div>
+        <div class="card quieta fo-b"><div class="fo-bt">Factura y documentos</div>
+          ${fila("Documento interno", `<b>${esc(f.factura.interno)}</b>`)}${fila("Factura fiscal", esc(f.factura.numero || "por definir"))}${fila("Control fiscal", esc(f.factura.control || "por definir"))}
+          <p class="total" style="margin:6px 0 10px">${esc(f.factura.nota)}</p>
+          <div class="fo-docs"><button class="btn sec" data-doc="cliente">🧾 Factura al cliente</button><button class="btn sec" data-doc="liquidacion">📄 Nota de liquidación</button>
+            <button class="btn sec" data-doc="comision">💼 Comisión AHA HOME</button></div>
+          ${ed ? `<div class="fo-docs" style="margin-top:8px"><button class="enlace" id="fo-fact">Editar cédula o RIF y números de factura</button>${L.estado !== "pagada" ? `<button class="enlace" id="fo-desc">${Number(t.descuento) ? "Cambiar descuento" : "Aplicar descuento o código promocional"}</button>` : ""}</div>` : ""}</div>
+      </div>
+      <div class="card quieta fo-b fo-reglas"><div class="fo-bt">Reglas aplicadas</div><ul>${f.reglas.texto.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        <div class="total">Para Odoo: cliente ${esc(f.odoo.cliente_ref)}${f.odoo.cliente_vat ? " (" + esc(f.odoo.cliente_vat) + ")" : ""} · referencia ${esc(f.odoo.factura_ref)} · ${esc(f.odoo.impuesto)}${f.odoo.profesional_ref ? " · proveedor " + esc(f.odoo.profesional_ref) : ""}</div></div>`;
+    $("#fo-volver").onclick = () => (history.length > 1 ? history.back() : (location.hash = "liquidaciones"));
+    const bp = $("#fo-pago");
+    if (bp) bp.onclick = () => {
+      const d = $("#fo-pagodat"), p = f.profesional.pago;
+      d.hidden = !d.hidden; bp.textContent = d.hidden ? "Ver datos de pago" : "Ocultar datos de pago";
+      d.innerHTML = (p.banco || p.numero ? fila("Banco", esc(p.banco || "—")) + fila("Cuenta", `${esc(p.tipo || "")} ${esc(p.numero || "—")}`) + fila("Titular", `${esc(p.titular || "—")} · ${esc(p.cedula || "")}`) : "")
+        + (p.pago_movil_telefono ? fila("Pago móvil", `${esc(p.pago_movil_telefono)} · ${esc(p.pago_movil_banco || "")}`) : "")
+        || `<p class="total">El profesional todavía no cargó sus datos de pago.</p>`;
+    };
+    main.querySelectorAll("[data-doc]").forEach((b) => (b.onclick = () => documentoOrden(f, b.dataset.doc)));
+    const bf = $("#fo-fact");
+    if (bf) bf.onclick = () => cajonFin("Datos de la factura", finCampo("fd-doc", "Cédula o RIF del cliente", f.cliente.documento, "text", 'placeholder="V-12345678 o J-123456789"')
+      + finCampo("fd-num", "Número de factura fiscal", f.factura.numero, "text", 'placeholder="Cuando se defina quién lo emite"') + finCampo("fd-ctl", "Número de control fiscal", f.factura.control),
+      () => api(`/finanzas/ordenes/${id}/factura`, { method: "PUT", body: { documento: $("#fd-doc").value, numero: $("#fd-num").value, control: $("#fd-ctl").value } }));
+    const bd = $("#fo-desc");
+    if (bd) bd.onclick = () => cajonFin("Descuento o código promocional", `<p class="total">Lo asume AHA HOME: baja lo que paga el cliente y sale de la comisión, no de la parte del profesional. Total de la orden: ${usd(t.total_bruto)} con IVA.</p>`
+      + finCampo("dc-cod", "Código promocional", f.descuento.codigo, "text", 'placeholder="Opcional, ej. BIENVENIDA10"') + finCampo("dc-pct", "Porcentaje de descuento", f.descuento.porcentaje || "", "number", 'min="0" max="100" step="0.5"')
+      + finCampo("dc-mon", "O monto en USD (con IVA)", Number(f.descuento.monto) ? f.descuento.monto : "", "number", 'min="0" step="0.01" placeholder="Si lo escribes, manda sobre el porcentaje"'),
+      () => { const mon = $("#dc-mon").value; return api(`/finanzas/ordenes/${id}/descuento`, { method: "PUT", body: { codigo: $("#dc-cod").value, porcentaje: Number($("#dc-pct").value || 0), monto: mon === "" ? null : Number(mon) } }); });
+    const bl = $("#fo-liq");
+    if (bl) bl.onclick = async () => {
+      const m = await api("/finanzas/medios-pago-liquidacion");
+      const c = cajonFin(`Pagar ${usd(L.monto)} a ${esc(f.profesional.nombre)}`, `<p class="total">Su parte de ${esc(f.codigo)}: el ${100 - f.reglas.comision} % de cada servicio y el 100 % de la inspección y los materiales${Number(L.propina) ? ". La propina va aparte" : ""}.</p>`
+        + finSel("lq-medio", "Tipo de pago", m.medios.map((x) => [x.id, `${x.nombre} (${x.moneda})`]), m.medios[0]?.id)
+        + finSel("lq-cuenta", "Cuenta de AHA HOME (opcional)", [["", "—"]].concat(m.cuentas.map((x) => [x.id, `${x.nombre} (${x.moneda})`])), "")
+        + finCampo("lq-banco", "Banco desde el que se pagó", "", "text", 'placeholder="Ej. Banesco, Mercantil, Zelle de Onyxa"')
+        + finCampo("lq-ref", "Referencia del pago", "", "text", 'placeholder="Obligatoria"')
+        + `<p class="total" id="lq-bs"></p>`,
+        () => { const md = m.medios.find((x) => String(x.id) === $("#lq-medio").value);
+          return api(`/finanzas/ordenes/${id}/liquidar`, { body: { medio_id: Number($("#lq-medio").value), cuenta_id: $("#lq-cuenta").value ? Number($("#lq-cuenta").value) : null,
+            banco: $("#lq-banco").value, referencia: $("#lq-ref").value, moneda: md?.moneda || "USD" } }); });
+      const verBs = () => { const md = m.medios.find((x) => String(x.id) === $("#lq-medio").value); $("#lq-bs").textContent = md?.moneda === "Bs" ? `Se pagan ${bsv(Number(L.monto) * (m.tasa || 0))} a la tasa BCV de hoy (Bs ${m2(m.tasa)}).` : ""; };
+      c.querySelector("#lq-medio").onchange = verBs; verBs();
+      c.querySelector("#fg").textContent = "Registrar pago";
+    };
+  }
+
+  // Modelos de documentos (vista previa imprimible; no son documentos fiscales)
+  function documentoOrden(f, tipo) {
+    document.querySelector(".doc-velo")?.remove();
+    const t = f.totales, L = f.liquidacion, hoy = new Date().toLocaleDateString("es-VE");
+    const fila = (a, b, c = "") => `<tr><td>${a}</td><td class="num">${b}</td>${c !== null ? `<td class="num">${c}</td>` : ""}</tr>`;
+    const cab = (titulo, sub) => `<div class="doc-cab"><div class="doc-logo"><svg><use href="#logo"/></svg><div><b>AHA HOME</b><span>Onyxa LLC · RIF [por definir]</span></div></div>
+      <div class="doc-num"><b>${titulo}</b><span>${sub}</span><span>Fecha: ${hoy}</span></div></div>`;
+    let cuerpo = "";
+    if (tipo === "cliente") {
+      cuerpo = cab("Factura al cliente", `N.º interno ${esc(f.factura.interno)}${f.factura.numero ? " · fiscal " + esc(f.factura.numero) : ""}`)
+        + `<div class="doc-dos"><div><span>Cliente</span><b>${esc(f.cliente.nombre)}</b>${esc(f.cliente.documento || "Cédula o RIF: falta")}<br>${esc(f.cliente.direccion)}</div>
+          <div><span>Orden</span><b>${esc(f.codigo)}</b>${esc(f.tipo_servicio)}<br>${esc(f.tienda)} · cita ${esc(f.fecha_cita)}</div></div>
+        <table class="doc-t"><thead><tr><th>Concepto</th><th class="num">Servicio del profesional</th><th class="num">Comisión AHA HOME</th><th class="num">Base</th></tr></thead><tbody>
+        ${f.lineas.map((x) => `<tr><td>${esc(x.concepto)}</td><td class="num">${usd(x.profesional)}</td><td class="num">${usd(x.comision)}</td><td class="num">${usd(x.base)}</td></tr>`).join("")}
+        ${Number(t.descuento) ? `<tr><td>Descuento ${esc(f.descuento.codigo || "")} (lo asume AHA HOME)</td><td class="num">${usd(0)}</td><td class="num">−${usd(t.descuento_base)}</td><td class="num">−${usd(t.descuento_base)}</td></tr>` : ""}
+        </tbody></table>
+        <table class="doc-tot">${fila("Base imponible", usd(t.base), null)}${fila(`IVA ${f.reglas.iva} %`, usd(t.iva), null)}${fila("<b>Total a pagar</b>", `<b>${usd(t.total_cliente)}</b>`, null)}
+          ${f.tasa_cobro ? fila("Equivalente en bolívares", bsv(f.totales_bs.total_cliente), null) + fila("Tasa BCV del cobro", "Bs " + m2(f.tasa_cobro), null) : ""}</table>`;
+    } else if (tipo === "liquidacion") {
+      cuerpo = cab("Nota de liquidación", `Orden ${esc(f.codigo)} · ${esc(L.estado)}`)
+        + `<div class="doc-dos"><div><span>Profesional</span><b>${esc(f.profesional?.nombre || "—")}</b>${esc(f.profesional?.codigo || "")} · ${esc(f.profesional?.tipo || "")}<br>C.I. ${esc(f.profesional?.cedula || "—")}</div>
+          <div><span>Servicio</span><b>${esc(f.tipo_servicio)}</b>Cliente: ${esc(f.cliente.nombre)}<br>Completado: ${esc(f.completado || "—")}</div></div>
+        <table class="doc-t"><thead><tr><th>Concepto</th><th class="num">Base</th><th class="num">Comisión AHA (${f.reglas.comision} %)</th><th class="num">Para el profesional</th></tr></thead><tbody>
+        ${f.lineas.map((x) => `<tr><td>${esc(x.concepto)}</td><td class="num">${usd(x.base)}</td><td class="num">${x.comisionable ? "−" + usd(x.comision) : "sin comisión"}</td><td class="num">${usd(x.profesional)}</td></tr>`).join("")}
+        </tbody></table>
+        <table class="doc-tot">${fila("Total a pagar al profesional", `<b>${usd(L.monto)}</b>`, null)}${fila("Equivalente en bolívares", bsv(L.monto_bs), null)}
+          ${Number(L.propina) ? fila("Propina del cliente (aparte)", usd(L.propina), null) : ""}
+          ${L.estado === "pagada" ? fila("Pagado el", esc(L.fecha), null) + fila("Desde el banco", esc(L.banco), null) + fila("Referencia", esc(L.referencia), null) : ""}</table>
+        <p class="doc-nota">El profesional no factura IVA ni se le aplican retenciones. Los ayudantes los paga el profesional de su parte. Los descuentos los asume AHA HOME.</p>`;
+    } else {
+      const ivaCom = Number(t.comision_neta) * f.reglas.iva / 100;
+      cuerpo = cab("Comisión AHA HOME", `Orden ${esc(f.codigo)} · ingreso propio`)
+        + `<table class="doc-t"><thead><tr><th>Concepto</th><th class="num">Monto</th></tr></thead><tbody>
+          <tr><td>Base de los servicios con comisión</td><td class="num">${usd(t.comisionable)}</td></tr>
+          <tr><td>Comisión por uso de la app (${f.reglas.comision} %)</td><td class="num">${usd(t.comision_bruta)}</td></tr>
+          ${Number(t.descuento) ? `<tr><td>Menos descuento ${esc(f.descuento.codigo || "")} (lo asume AHA HOME)</td><td class="num">−${usd(t.descuento_base)}</td></tr>` : ""}
+          <tr><td>Inspecciones y materiales (son del profesional)</td><td class="num">${usd(Number(t.inspecciones) + Number(t.materiales))} · sin comisión</td></tr></tbody></table>
+        <table class="doc-tot">${fila("Comisión neta (base)", `<b>${usd(t.comision_neta)}</b>`, null)}${fila(`IVA ${f.reglas.iva} % de la comisión`, usd(ivaCom.toFixed(2)), null)}
+          ${fila("Comisión con IVA", `<b>${usd((Number(t.comision_neta) + ivaCom).toFixed(2))}</b>`, null)}</table>`;
+    }
+    const v = document.createElement("div"); v.className = "doc-velo";
+    v.innerHTML = `<div class="doc-hoja" role="dialog" aria-label="Documento">${cuerpo}<p class="doc-pie">Modelo de documento generado por AHA HOME · no es un documento fiscal mientras no tenga número de factura y de control.</p>
+      <div class="doc-acc"><button class="btn sec" id="doc-x">Cerrar</button><button class="btn pri" id="doc-imp">Imprimir o guardar en PDF</button></div></div>`;
+    document.body.appendChild(v);
+    v.onclick = (e) => { if (e.target === v) v.remove(); };
+    $("#doc-x").onclick = () => v.remove();
+    $("#doc-imp").onclick = () => window.print();
+  }
+
+  // Informes: liquidaciones a profesionales, lista con descuentos y exportación para Odoo
+  async function pagLiquidaciones(main) {
+    if (!S.finHasta) { S.finPre = "30"; S.finHasta = hoyLocal(); S.finDesde = restaDias(S.finHasta, 29); }
+    S.liqTab = S.liqTab || "liquidaciones"; S.liqEstado = S.liqEstado ?? "";
+    const TABS = [["liquidaciones", "Liquidaciones a profesionales"], ["lista", "Órdenes y descuentos"], ["odoo", "Exportar para Odoo"]];
+    const TEXTO = { liquidaciones: "Lo que se le paga a cada profesional por cada orden completada: su parte del servicio, la comisión de AHA HOME y los datos del pago. Toca una orden para ver su ficha o registrar el pago.",
+      lista: "Cada orden cobrada con su base, IVA, descuento, comisión de AHA HOME y parte del profesional, en dólares y en bolívares.",
+      odoo: "Líneas de factura listas para importar en Odoo (Contabilidad › Facturas de cliente). El número fiscal queda vacío mientras no se defina quién lo emite." };
+    main.innerHTML += `<div class="fin-barra"><div class="tabs">${TABS.map(([k, t]) => `<button class="${S.liqTab === k ? "on" : ""}" data-lt="${k}">${t}</button>`).join("")}</div></div>
+      <div class="fin-desc"><p class="total">${TEXTO[S.liqTab]}</p><button class="btn sec" id="lcsv">⬇ Descargar Excel (CSV)</button></div>${finPeriodo()}<div id="liq"><p class="total">Cargando…</p></div>`;
+    main.querySelectorAll("[data-lt]").forEach((b) => (b.onclick = () => { S.liqTab = b.dataset.lt; pintar(true); }));
+    enlazarPeriodo(main);
+    const q = `desde=${S.finDesde}&hasta=${S.finHasta}`, box = $("#liq");
+    if (S.liqTab === "liquidaciones") {
+      const r = await api(`/finanzas/liquidaciones-servicio?${q}`);
+      const filas = r.filas.filter((x) => !S.liqEstado || x.estado === S.liqEstado);
+      const porPagar = r.filas.filter((x) => x.estado === "Por pagar"), suma = (a, k) => a.reduce((s, x) => s + Number(x[k] || 0), 0);
+      box.innerHTML = `<div class="fin-kpis fo-kpis"><div class="fin-kpi"><div class="fk-t">Por pagar a profesionales</div><div class="fk-v">${usd(suma(porPagar, "neto_profesional"))}</div><div class="fk-n">${porPagar.length} orden(es)</div></div>
+          <div class="fin-kpi"><div class="fk-t">Comisión AHA HOME</div><div class="fk-v">${usd(suma(r.filas, "comision_base"))}</div><div class="fk-n">${r.comision} % · base, sin IVA</div></div>
+          <div class="fin-kpi"><div class="fk-t">Facturado a clientes</div><div class="fk-v">${usd(suma(r.filas, "total_servicio"))}</div><div class="fk-n">IVA ${r.iva} % incluido</div></div>
+          <div class="fin-kpi"><div class="fk-t">Descuentos asumidos</div><div class="fk-v">${usd(suma(r.filas, "descuento"))}</div><div class="fk-n">salen de la comisión</div></div></div>
+        <div class="tabla"><div class="barra"><b style="flex:1">${filas.length} liquidación(es)</b><select id="lest" class="finp" style="width:auto"><option value="">Todas</option><option ${S.liqEstado === "Por pagar" ? "selected" : ""}>Por pagar</option><option ${S.liqEstado === "Pagada" ? "selected" : ""}>Pagada</option></select></div>
+        <div class="fo-scroll"><table><thead><tr><th>Completada</th><th>Orden</th><th>Cliente</th><th>Profesional</th><th>Servicio</th><th>Pago del cliente</th><th class="num">Total servicio</th>
+          <th class="num">Comisión AHA</th><th class="num">Neto profesional</th><th class="num">Neto Bs</th><th>Pagada</th><th>Estado</th></tr></thead>
+        <tbody>${filas.map((x) => `<tr class="clic" data-o="${x.id}"><td>${esc(x.completado)}</td><td class="nombre">${esc(x.orden)}</td><td>${esc(x.cliente)}<div class="total">${esc(x.documento || "sin cédula/RIF")}</div></td>
+          <td>${esc(x.profesional)}<div class="total">${esc(x.profesional_codigo)}</div></td><td>${esc(x.servicio)}</td><td>${esc(x.metodo)}<div class="total">${esc(x.referencia || "—")} · tasa ${x.tasa ? m2(x.tasa) : "—"}</div></td>
+          <td class="num">${usd(x.total_servicio)}</td><td class="num">${usd(x.comision_base)}</td><td class="num"><b>${usd(x.neto_profesional)}</b></td><td class="num">${bsv(x.neto_profesional_bs)}</td>
+          <td>${x.fecha_liquidacion ? esc(x.fecha_liquidacion) + `<div class="total">${esc(x.pago_banco)} · ${esc(x.pago_referencia)}</div>` : "—"}</td><td><span class="est ${ESTADO_TONO(x.estado)}">${esc(x.estado)}</span></td></tr>`).join("")
+          || `<tr><td colspan="12" class="total">No hay órdenes completadas en este período.</td></tr>`}</tbody></table></div></div>`;
+      $("#lest").onchange = (e) => { S.liqEstado = e.target.value; pintar(true); };
+      $("#lcsv").onclick = () => descargarCSV(`aha-home-liquidaciones-${S.finDesde}-a-${S.finHasta}.csv`, [["Fecha de liquidación", "Orden", "Cédula o RIF", "Cliente", "Correo del cliente", "Profesional", "Código", "Servicio", "Localidad", "Método de pago", "Referencia", "Tasa de cambio",
+        "% comisión", "Total servicio (IVA incluido)", "Base imponible", "Base profesional USD", "Deducciones USD", "IVA profesional USD", "Neto profesional USD", "Base profesional Bs", "Neto profesional Bs",
+        "N.º factura", "N.º control", "Documento interno", "Comisión base USD", "IVA comisión USD", "Comisión total USD", "Comisión base Bs", "IVA comisión Bs", "Comisión total Bs", "Descuento USD", "Código promocional",
+        "Propina USD", "Pagado desde el banco", "Referencia del pago", "Estado"]].concat(filas.map((x) => [x.fecha_liquidacion, x.orden, x.documento, x.cliente, x.correo, x.profesional, x.profesional_codigo, x.servicio, x.localidad,
+        x.metodo, x.referencia, x.tasa, x.porcentaje_comision, x.total_servicio, x.base_imponible, x.base_profesional, x.deducciones, x.iva_profesional, x.neto_profesional, x.base_profesional_bs, x.neto_profesional_bs,
+        x.factura, x.control, x.interno, x.comision_base, x.comision_iva, x.comision_total, x.comision_base_bs, x.comision_iva_bs, x.comision_total_bs, x.descuento, x.descuento_codigo, x.propina, x.pago_banco, x.pago_referencia, x.estado])));
+    } else if (S.liqTab === "lista") {
+      const r = await api(`/finanzas/lista-ordenes?${q}`);
+      box.innerHTML = `<div class="tabla"><div class="barra"><b style="flex:1">${r.filas.length} orden(es) cobradas</b></div><div class="fo-scroll"><table><thead><tr><th>Orden</th><th>Servicio</th><th>Cita</th><th>Cliente</th><th>Moroso</th><th>Profesional</th>
+        <th class="num">Base</th><th class="num">IVA</th><th class="num">Total</th><th>Código</th><th class="num">Descuento</th><th class="num">Neto</th><th class="num">Comisión AHA</th><th class="num">Profesional</th><th class="num">Neto Bs</th><th>Pago</th></tr></thead>
+        <tbody>${r.filas.map((x) => `<tr class="clic" data-o="${x.id}"><td class="nombre">${esc(x.orden)}</td><td>${esc(x.servicio)}</td><td>${esc(x.fecha_cita)}</td><td>${esc(x.cliente)}</td><td>${esc(x.moroso)}</td><td>${esc(x.profesional)}</td>
+          <td class="num">${usd(x.base)}</td><td class="num">${usd(x.iva)}</td><td class="num">${usd(x.total)}</td><td>${esc(x.codigo || "—")}${x.porcentaje ? ` <span class="total">${m2(x.porcentaje)} %</span>` : ""}</td><td class="num">${Number(x.descuento) ? "−" + usd(x.descuento) : "—"}</td>
+          <td class="num"><b>${usd(x.neto)}</b></td><td class="num">${usd(x.comision)}</td><td class="num">${usd(x.profesional_monto)}</td><td class="num">${bsv(x.neto_bs)}</td><td>${esc(x.metodo)}</td></tr>`).join("")
+          || `<tr><td colspan="16" class="total">No hay órdenes cobradas en este período.</td></tr>`}</tbody></table></div></div>`;
+      $("#lcsv").onclick = () => descargarCSV(`aha-home-ordenes-descuentos-${S.finDesde}-a-${S.finHasta}.csv`, [["Orden", "Servicio", "Fecha de cita", "Cliente", "Moroso", "Profesional", "Base USD", "IVA USD", "Total USD", "Código promocional", "% descuento",
+        "Monto descuento USD", "Total neto USD", "Comisión AHA USD", "Profesional USD", "Tasa", "Base Bs", "IVA Bs", "Total Bs", "Descuento Bs", "Neto Bs", "Comisión AHA Bs", "Profesional Bs", "Método de pago"]]
+        .concat(r.filas.map((x) => [x.orden, x.servicio, x.fecha_cita, x.cliente, x.moroso, x.profesional, x.base, x.iva, x.total, x.codigo, x.porcentaje, x.descuento, x.neto, x.comision, x.profesional_monto, x.tasa,
+          x.base_bs, x.iva_bs, x.total_bs, x.descuento_bs, x.neto_bs, x.comision_bs, x.profesional_bs, x.metodo])));
+    } else {
+      const r = await api(`/finanzas/exportar-odoo?${q}`);
+      box.innerHTML = `<div class="tabla"><div class="barra"><b style="flex:1">${r.filas.length} línea(s) de factura</b><span class="total">una fila por concepto · precios con IVA incluido</span></div><div class="fo-scroll"><table><thead><tr><th>Factura</th><th>Referencia</th><th>Fecha</th>
+        <th>Cliente (ref.)</th><th>Cédula o RIF</th><th>Producto</th><th>Descripción</th><th class="num">Precio con IVA</th><th>Impuesto</th><th class="num">Comisión AHA</th><th class="num">Profesional</th><th>Proveedor (ref.)</th></tr></thead>
+        <tbody>${r.filas.map((x) => `<tr class="${x.primera ? "fo-nueva" : ""}"><td>${esc(x.factura)}</td><td class="nombre">${esc(x.referencia)}</td><td>${esc(x.fecha)}</td><td>${esc(x.cliente_ref)}<div class="total">${esc(x.cliente)}</div></td><td>${esc(x.cliente_vat || "falta")}</td>
+          <td><code>${esc(x.producto)}</code></td><td>${esc(x.descripcion)}</td><td class="num">${usd(x.precio_con_iva)}</td><td>${esc(x.impuesto)}</td><td class="num">${usd(x.comision_aha)}</td><td class="num">${usd(x.parte_profesional)}</td><td>${esc(x.profesional_ref || "—")}</td></tr>`).join("")
+          || `<tr><td colspan="12" class="total">No hay facturas en este período.</td></tr>`}</tbody></table></div></div>`;
+      $("#lcsv").onclick = () => descargarCSV(`aha-home-odoo-facturas-${S.finDesde}-a-${S.finHasta}.csv`, [["name", "ref", "invoice_date", "partner_id/ref", "partner_id/name", "partner_id/vat", "invoice_line_ids/product_id/default_code",
+        "invoice_line_ids/name", "invoice_line_ids/quantity", "invoice_line_ids/price_unit", "invoice_line_ids/tax_ids", "currency_id", "x_tasa_bcv", "x_comision_aha", "x_parte_profesional", "x_profesional_ref"]]
+        .concat(r.filas.map((x) => [x.primera ? x.factura : "", x.primera ? x.referencia : "", x.primera ? x.fecha : "", x.primera ? x.cliente_ref : "", x.primera ? x.cliente : "", x.primera ? x.cliente_vat : "",
+          x.producto, x.descripcion, x.cantidad, x.precio_con_iva, x.impuesto, x.moneda, x.tasa, x.comision_aha, x.parte_profesional, x.profesional_ref])));
+    }
+    box.querySelectorAll("tr[data-o]").forEach((tr) => (tr.onclick = () => { location.hash = "orden-" + tr.dataset.o; }));
   }
 
   function login(app) {

@@ -214,7 +214,7 @@ def _tabla_ordenes(db):
             ("fecha", "Cita"), ("estado", "Estado")]
     return cols, [{"id": o.id, "creado": _fecha(o.creado), "codigo": o.codigo, "cliente": o.cliente_nombre, "servicio": TIPO_SERVICIO_TEXTO.get(o.tipo_servicio),
                    "tienda": o.tienda.nombre, "tecnico": o.tecnico.user.nombre if o.tecnico else "Sin técnico", "fecha": f"{o.fecha} {o.franja}",
-                   "estado": ESTADO_TEXTO.get(o.estado, o.estado)} for o in db.scalars(select(Orden))]
+                   "estado": ESTADO_TEXTO.get(o.estado, o.estado), "_acciones": ["ficha"]} for o in db.scalars(select(Orden))]
 
 
 def _tabla_transacciones(db):
@@ -225,16 +225,16 @@ def _tabla_transacciones(db):
         usd = o.monto_instalacion_centavos + o.inspeccion_centavos
         filas.append({"id": f"c{o.id}", "en": _iso(o.pagado_en), "concepto": "Cobro en caja (instalación e inspección)", "orden": o.codigo,
                       "metodo": METODO_PAGO_TEXTO.get(o.pago_metodo or "", ""), "moneda": o.pago_moneda or "USD", "monto_usd": svc.dinero(usd),
-                      "monto_bs": f"{round(usd * o.pago_tasa) / 100:.2f}" if o.pago_tasa else "—", "referencia": o.pago_referencia or "—", "estado": "Cobrado"})
+                      "monto_bs": f"{round(usd * o.pago_tasa) / 100:.2f}" if o.pago_tasa else "—", "referencia": o.pago_referencia or "—", "estado": "Cobrado", "orden_id": o.id, "_acciones": ["ficha"]})
     for p in db.scalars(select(Presupuesto).where(Presupuesto.pago_registrado_en.is_not(None))):
         filas.append({"id": f"p{p.id}", "en": _iso(p.pago_registrado_en), "concepto": "Pago de presupuesto", "orden": p.orden.codigo,
                       "metodo": METODO_PAGO_TEXTO.get(p.pago_metodo or "", ""), "moneda": p.pago_moneda or "USD", "monto_usd": svc.dinero(p.a_pagar_centavos),
                       "monto_bs": f"{round(p.a_pagar_centavos * p.pago_tasa) / 100:.2f}" if p.pago_tasa else "—", "referencia": p.pago_referencia or "—",
-                      "estado": "Confirmado" if p.pago_confirmado_en else "Por confirmar"})
+                      "estado": "Confirmado" if p.pago_confirmado_en else "Por confirmar", "orden_id": p.orden_id, "_acciones": ["ficha"]})
     for o in db.scalars(select(Orden).where(Orden.penalidad_pagada_en.is_not(None))):
         filas.append({"id": f"n{o.id}", "en": _iso(o.penalidad_pagada_en), "concepto": "Penalidad por entrega fallida", "orden": o.codigo,
                       "metodo": METODO_PAGO_TEXTO.get(o.penalidad_metodo or "", ""), "moneda": "", "monto_usd": svc.dinero(o.penalidad_centavos or 0), "monto_bs": "—",
-                      "referencia": o.penalidad_referencia or "—", "estado": "Pagada"})
+                      "referencia": o.penalidad_referencia or "—", "estado": "Pagada", "orden_id": o.id, "_acciones": ["ficha"]})
     return cols, filas
 
 

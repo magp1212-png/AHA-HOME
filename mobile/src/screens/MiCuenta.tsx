@@ -1,13 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Linking, Pressable, Text, View } from "react-native";
 
 import { api, getServer } from "../api";
+import { biometriaDisponible, confirmarIdentidad } from "../biometria";
 import { useNav } from "../nav";
 import { useSession } from "../session";
 import { MenuCliente, MenuTecnico } from "../menus";
 import { ComunicacionDirecta } from "../fusion";
-import { Aviso, Avatar, Boton, C, Campana, Campo, Pantalla, Tarjeta, Texto } from "../ui";
+import MiUbicacion from "./tecnico/MiUbicacion";
+import { Aviso, Avatar, Boton, C, Campana, Campo, Casilla, Pantalla, Tarjeta, Texto } from "../ui";
 
 /** Mi perfil · Datos personales (AHA HOGAR v2): la cédula no se cambia desde la app. */
 function DatosPersonales() {
@@ -63,7 +65,27 @@ export function Seguridad({ alCambiar }: { alCambiar?: () => void } = {}) {
   );
 }
 
-const ROL: Record<string, string> = { cliente: "Cliente", agente: "Agente en caja", tecnico: "Técnico", ayudante: "Ayudante",
+/** El profesional no tiene contraseña propia: entra con la clave que le da la oficina y puede abrir la app con su huella. */
+function AccesoProfesional() {
+  const { huellaActiva, usarHuella } = useSession();
+  const [bio, setBio] = useState(false);
+  useEffect(() => { biometriaDisponible().then(setBio); }, []);
+  return (
+    <Tarjeta>
+      <Texto negrita>Tu clave de acceso</Texto>
+      <Texto gris size={14}>Te la asigna la oficina de AHA HOME. Si la olvidaste o crees que otra persona la conoce, pide una nueva en la oficina: la anterior deja de funcionar.</Texto>
+      {bio ? (
+        <>
+          <Texto negrita>Abrir con mi huella</Texto>
+          <Casilla texto={huellaActiva ? "Activado: la app se abre con tu huella" : "Usar mi huella para abrir la app"} marcado={huellaActiva}
+            onPress={async () => { if (huellaActiva || (await confirmarIdentidad("Confirma tu huella para activarla"))) await usarHuella(!huellaActiva); }} />
+        </>
+      ) : <Texto gris size={13}>Este teléfono no tiene huella configurada. Actívala en los ajustes del teléfono para abrir la app con tu huella.</Texto>}
+    </Tarjeta>
+  );
+}
+
+const ROL: Record<string, string> = { cliente: "Cliente", agente: "Agente en caja", tecnico: "Profesional", ayudante: "Ayudante",
   tecnico_supervisor: "Técnico supervisor", supervisor: "Supervisor", superadmin: "Superadministrador" };
 
 /** Mi cuenta: datos, términos, privacidad, cerrar sesión y eliminar la cuenta (lo exigen Apple y Google). */
@@ -88,15 +110,16 @@ export default function MiCuenta() {
         {perfil.cedula ? <Texto gris>{perfil.cedula}</Texto> : null}
         <Texto gris>{[perfil.telefono, perfil.email].filter(Boolean).join(" · ")}</Texto>
       </Tarjeta>
+      {perfil.rol === "tecnico" ? <MiUbicacion /> : null}
       <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: "#EEF2F7", borderRadius: 14, padding: 4 }}>
-        {([["datos", "Datos personales"], ["seguridad", "Contraseña y seguridad"]] as const).map(([k, t]) => (
+        {([["datos", "Datos personales"], ["seguridad", perfil.rol === "tecnico" ? "Acceso y huella" : "Contraseña y seguridad"]] as const).map(([k, t]) => (
           <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: seccion === k }} onPress={() => setSeccion(k)}
             style={{ flex: 1, minHeight: 44, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: seccion === k ? C.marino : "transparent" }}>
             <Text style={{ fontWeight: "800", fontSize: 13.5, color: seccion === k ? C.lima : C.marino }}>{t}</Text>
           </Pressable>
         ))}
       </View>
-      {seccion === "datos" ? <DatosPersonales /> : <Seguridad />}
+      {seccion === "datos" ? <DatosPersonales /> : perfil.rol === "tecnico" ? <AccesoProfesional /> : <Seguridad />}
       {perfil.rol === "tecnico" || perfil.rol === "ayudante" ? <ComunicacionDirecta /> : null}
       {perfil.rol === "tecnico" ? (
         <>

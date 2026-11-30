@@ -13,7 +13,7 @@ from sqlalchemy import text
 from . import config, sistemas  # sistemas primero: mide cuánto tarda en arrancar
 from .db import Base, engine
 from .routers import sistemas as sistemas_rutas
-from .routers import admin, archivos, auth, banners, chat, legal, ordenes, ceo, profesionales, clientes, conformidad, panel, penalidad, precios, finanzas, finanzas_libro, qr_tiendas, historial, interfaz, ventas, presupuestos, retiro_tienda, soporte, supervisor, tasa, tecnico
+from .routers import admin, archivos, auth, banners, chat, legal, ordenes, ceo, profesionales, clientes, conformidad, panel, penalidad, precios, finanzas, finanzas_libro, finanzas_ordenes, qr_tiendas, historial, interfaz, ventas, presupuestos, retiro_tienda, soporte, supervisor, tasa, tecnico
 
 log = logging.getLogger("ahahome")
 app = FastAPI(title="AHA HOME API", version=config.APP_VERSION)
@@ -99,7 +99,7 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-for r in (auth.router, ordenes.router, tecnico.router, supervisor.router, admin.router, archivos.router, legal.router, presupuestos.router, penalidad.router, chat.router, banners.router, tasa.router, retiro_tienda.router, conformidad.router, soporte.router, ceo.router, panel.router, precios.router, finanzas.router, finanzas_libro.router, qr_tiendas.router, historial.router, sistemas_rutas.router, interfaz.router, ventas.router, profesionales.router, clientes.router):
+for r in (auth.router, ordenes.router, tecnico.router, supervisor.router, admin.router, archivos.router, legal.router, presupuestos.router, penalidad.router, chat.router, banners.router, tasa.router, retiro_tienda.router, conformidad.router, soporte.router, ceo.router, panel.router, precios.router, finanzas.router, finanzas_libro.router, finanzas_ordenes.router, qr_tiendas.router, historial.router, sistemas_rutas.router, interfaz.router, ventas.router, profesionales.router, clientes.router):
     app.include_router(r)
 
 
@@ -154,6 +154,28 @@ def crear_tablas() -> None:
     if os.environ.get("AHAHOME_PURGA", "1") == "1":
         threading.Thread(target=_purga_periodica, daemon=True).start()
     sistemas.arrancar()  # revisa el estado cada 5 minutos y anota cuánto tardó en arrancar
+    if os.environ.get("AHAHOME_OFERTAS", "1") == "1":
+        threading.Thread(target=_ofertas_periodicas, daemon=True).start()
+
+
+def _ofertas_periodicas() -> None:
+    """Cada 5 segundos: las órdenes no aceptadas a tiempo pasan al siguiente, y se vigila a quien va en camino."""
+    from .cerebro import revisar_ofertas
+    from .db import SessionLocal
+    while True:
+        try:
+            with SessionLocal() as db:
+                n = revisar_ofertas(db)
+                if n:
+                    log.info("órdenes no aceptadas a tiempo, pasadas al siguiente: %s", n)
+                from .llegada import vigilar
+                n = vigilar(db)
+                if n:
+                    log.info("alarmas de vigilancia en camino: %s", n)
+        except Exception:
+            log.exception("falló la revisión de ofertas vencidas")
+        from .cerebro import CADA_SEGUNDOS
+        time.sleep(CADA_SEGUNDOS)
 
 
 def _purga_periodica() -> None:
