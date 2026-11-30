@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from . import config
 from .asignacion import distancia_km, hoy
-from .models import Orden, Viaje, ahora
+from .models import Orden, TiempoServicio, Viaje, ahora
 
 log = logging.getLogger("ahahome.llegada")
 FACTOR_CALLES = 1.35        # la distancia por calle es más larga que la línea recta
@@ -41,9 +41,12 @@ GOOGLE_CADA_MIN = GOOGLE_MINUTOS[0]
 GOOGLE_TOPE_MES = int(os.environ.get("AHAHOME_GOOGLE_TOPE_MES", "4500"))
 # Llegada automática: si el profesional está a 100 m o menos del pin confirmado del cliente, ya llegó
 METROS_LLEGADA = 100
-# Duración normal del servicio en la casa del cliente (minutos); 30 minutos más y se avisa al centro de control
+# Duración del servicio en la casa del cliente (minutos). Son los valores de arranque: con 5 servicios o más
+# de un tipo, el cerebro usa lo que aprendió (la mediana real). 30 minutos más de lo normal y avisa.
 DURACION = {"traslado": 60, "instalacion": 120, "traslado_instalacion": 150}
 MARGEN_SERVICIO = 30
+MINIMO_SERVICIOS = 5
+TIPO_TEXTO = {"traslado": "Traslado", "instalacion": "Instalación", "traslado_instalacion": "Traslado e instalación"}
 _cache: dict[tuple, tuple[float, float]] = {}  # (origen, destino redondeados) → (minutos, cuándo)
 
 
@@ -165,30 +168,101 @@ def llegada_automatica(db: Session, t, lat: float, lng: float) -> list[Orden]:
     hechas = []
     for o in db.scalars(select(Orden).where(Orden.tecnico_id == t.id, Orden.estado == "en_ruta")).all():
         if en_la_puerta(o, lat, lng):
-            svc.marcar_llegada(db, o, None, "Llegada confirmada por ubicación (está en la casa del cliente)")
+            svc.marcar_llegada(db, o, None, "Llegada confirmada por ubicación (está en la casa del cliente)", auto=True)
             hechas.append(o)
     return hechas
 
 
-def cerrar_viaje(db: Session, o: Orden) -> None:
-    """Al llegar: el viaje real queda guardado y el cerebro aprende de él."""
+def cerrar_viaje(db: Session, o: Orden, auto: bool = False) -> None:
+    """Al llegar (detectado por la ubicación o marcado a mano): el viaje real queda guardado y el cerebro aprende de él."""
+    v = dict(o.vigilancia or {})
+    v.update({"nivel": "ok", "texto": "En el servicio", "llego_en": ahora().isoformat(), "llegada_auto": auto})
+    o.vigilancia = v
     if not o.salida_en:
         return
     real = (ahora() - o.salida_en).total_seconds() / 60
     est = ((o.eta_prometida or o.salida_en) - o.salida_en).total_seconds() / 60
     db.add(Viaje(orden_id=o.id, tecnico_id=o.tecnico_id, zona=o.zona, hora=local(o.salida_en).hour, km=o.distancia_salida or 0.0,
-                 minutos_real=round(real, 1), minutos_estimados=round(est, 1), fuente=o.eta_fuente))
-    v = dict(o.vigilancia or {})
-    v.update({"nivel": "ok", "texto": "En el servicio", "llego_en": ahora().isoformat()})
-    o.vigilancia = v
+                 minutos_real=round(real, 1), minutos_estimados=round(est, 1), fuente=o.eta_fuente, llegada_auto=auto))
 
 
-def terminar_servicio(o: Orden) -> None:
+def terminar_servicio(db: Session, o: Orden) -> None:
+    """Al cerrar: cuánto duró el servicio en la casa del cliente queda guardado para aprender los tiempos."""
+    from .cerebro import es_grande
     v = dict(o.vigilancia or {})
     if v.get("llego_en"):
-        v["minutos_servicio"] = round((ahora() - dt.datetime.fromisoformat(v["llego_en"].rstrip("Z"))).total_seconds() / 60)
+        minutos = round((ahora() - dt.datetime.fromisoformat(v["llego_en"].rstrip("Z"))).total_seconds() / 60, 1)
+        v["minutos_servicio"] = minutos
+        db.add(TiempoServicio(orden_id=o.id, tecnico_id=o.tecnico_id, tipo_servicio=o.tipo_servicio, articulos=len(o.articulos),
+                              grande=es_grande(o), tipo_inmueble=o.tipo_inmueble, piso=o.piso, ascensor=o.ascensor,
+                              minutos=minutos, llegada_auto=bool(v.get("llegada_auto"))))
     v.update({"nivel": "ok", "texto": "Servicio culminado"})
     o.vigilancia = v
+
+
+def _validos(ms: list[float]) -> list[float]:
+    return [m for m in ms if 5 <= m <= 600]  # descarta cierres olvidados o marcados por error
+
+
+def duracion_normal(db: Session, tipo: str) -> tuple[float, str]:
+    """Duración normal de un tipo de servicio: la aprendida (mediana de los últimos 100) o la de arranque."""
+    ms = _validos(list(db.scalars(select(TiempoServicio.minutos).where(TiempoServicio.tipo_servicio == tipo)
+                                  .order_by(TiempoServicio.id.desc()).limit(100))))
+    if len(ms) >= MINIMO_SERVICIOS:
+        return statistics.median(ms), "aprendida"
+    return float(DURACION.get(tipo, 120)), "arranque"
+
+
+def _resumen(ms: list[float]) -> dict:
+    ms = sorted(_validos(ms))
+    if not ms:
+        return {"n": 0}
+    p = lambda q: ms[min(len(ms) - 1, int(round(q * (len(ms) - 1))))]
+    return {"n": len(ms), "mediana": round(statistics.median(ms)), "rapido": round(p(0.2)), "lento": round(p(0.8)),
+            "minimo": round(ms[0]), "maximo": round(ms[-1])}
+
+
+def estadistica(db: Session, dias: int = 90) -> dict:
+    """Lo que el cerebro va aprendiendo en el camino: viajes por zona y hora, y duración de los servicios."""
+    from .models import Tecnico
+    desde = ahora() - dt.timedelta(days=dias)
+    vs = db.scalars(select(Viaje).where(Viaje.creado >= desde)).all()
+    ts = db.scalars(select(TiempoServicio).where(TiempoServicio.creado >= desde)).all()
+    viajes = []
+    for zona in sorted({v.zona for v in vs}):
+        for pico in (True, False):
+            g = [v for v in vs if v.zona == zona and hora_pico(v.hora) == pico]
+            if not g:
+                continue
+            r = _resumen([v.minutos_real for v in g])
+            vel = [v.km * FACTOR_CALLES / (v.minutos_real / 60) for v in g if v.minutos_real > 2]
+            vel = [x for x in vel if 3 <= x <= 70]
+            viajes.append({"zona": zona, "tramo": "Hora pico" if pico else "Resto del día", **r,
+                           "velocidad": round(statistics.median(vel), 1) if vel else None,
+                           "usa": "aprendida" if len(vel) >= MINIMO_VIAJES else "base",
+                           "a_tiempo": round(sum(1 for v in g if abs(v.minutos_real - v.minutos_estimados) <= 15) * 100 / len(g))})
+    servicios = []
+    for tipo in ("traslado", "instalacion", "traslado_instalacion"):
+        g = [t for t in ts if t.tipo_servicio == tipo]
+        normal, fuente = duracion_normal(db, tipo)
+        fila = {"tipo": tipo, "texto": TIPO_TEXTO[tipo], **_resumen([t.minutos for t in g]), "normal": round(normal), "usa": fuente,
+                "arranque": DURACION[tipo]}
+        dif = [t.minutos for t in g if t.grande and t.piso is not None and t.piso >= 3 and t.ascensor is False]
+        if len(dif) >= 3:
+            fila["piso_alto_sin_ascensor"] = round(statistics.median(dif))
+        servicios.append(fila)
+    por_pro = []
+    for tid in {t.tecnico_id for t in ts if t.tecnico_id}:
+        g = [t for t in ts if t.tecnico_id == tid]
+        tec = db.get(Tecnico, tid)
+        if tec and len(g) >= 3:
+            norm = statistics.mean(t.minutos / max(1.0, duracion_normal(db, t.tipo_servicio)[0]) for t in g)
+            por_pro.append({"id": tid, "nombre": tec.user.nombre, "servicios": len(g), "ritmo": round(norm * 100)})
+    por_pro.sort(key=lambda x: x["ritmo"])
+    auto = sum(1 for v in vs if v.llegada_auto)
+    return {"dias": dias, "viajes": viajes, "servicios": servicios, "profesionales": por_pro[:20],
+            "llegadas": {"total": len(vs), "detectadas": auto, "a_mano": len(vs) - auto},
+            "precision": precision(db, dias)}
 
 
 def precision(db: Session, dias: int = 30) -> dict:
@@ -245,7 +319,7 @@ def vigilar(db: Session) -> int:
             llego = (o.vigilancia or {}).get("llego_en")
             if llego:
                 dentro = (ahora_ - dt.datetime.fromisoformat(llego.rstrip("Z"))).total_seconds() / 60
-                normal = DURACION.get(o.tipo_servicio, 120)
+                normal = round(duracion_normal(db, o.tipo_servicio)[0])
                 if dentro >= normal + MARGEN_SERVICIO:
                     _alarma(db, o, "servicio_largo", "atencion", f"El servicio lleva {round(dentro)} min (lo normal son {normal})"); n += 1
             continue

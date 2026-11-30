@@ -943,4 +943,22 @@ class Viaje(Base):
     minutos_real: Mapped[float] = mapped_column(Float, default=0.0)
     minutos_estimados: Mapped[float] = mapped_column(Float, default=0.0)
     fuente: Mapped[str] = mapped_column(String(12), default="")
+    llegada_auto: Mapped[bool] = mapped_column(Boolean, default=False)      # la detectó la ubicación (no la marcó a mano)
+    creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+
+
+class TiempoServicio(Base):
+    """Cuánto duró cada servicio en la casa del cliente (de la llegada al cierre): el cerebro aprende los tiempos."""
+    __tablename__ = "tiempos_servicio"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    orden_id: Mapped[int] = mapped_column(ForeignKey("ordenes.id"), index=True)
+    tecnico_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    tipo_servicio: Mapped[str] = mapped_column(String(30), default="")
+    articulos: Mapped[int] = mapped_column(Integer, default=1)
+    grande: Mapped[bool] = mapped_column(Boolean, default=False)
+    tipo_inmueble: Mapped[str] = mapped_column(String(10), default="")
+    piso: Mapped[int | None] = mapped_column(Integer)
+    ascensor: Mapped[bool | None] = mapped_column(Boolean)
+    minutos: Mapped[float] = mapped_column(Float, default=0.0)
+    llegada_auto: Mapped[bool] = mapped_column(Boolean, default=False)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)

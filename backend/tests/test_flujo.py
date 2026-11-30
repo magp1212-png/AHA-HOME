@@ -2014,3 +2014,27 @@ def test_pin_aproximado_no_confirma_llegada_sola(client):
     client.post(f"/tecnico/ordenes/{o['id']}/salir", headers=tec)
     r = client.post("/tecnico/ubicacion", json={"lat": o["cliente"]["lat"], "lng": o["cliente"]["lng"]}, headers=tec).json()
     assert r["llegada_confirmada"] == []  # pin del sector sin confirmar: lo marca el profesional
+
+
+def test_el_cerebro_aprende_los_tiempos_de_servicio(client):
+    from app import llegada
+    from app.models import TiempoServicio, Viaje
+    agente = login(client, "agente@ahahome.test")
+    o = nueva(client, agente)
+    with SessionLocal() as db:
+        assert llegada.duracion_normal(db, "instalacion") == (120.0, "arranque")
+        for m in (80, 85, 90, 95, 100):
+            db.add(TiempoServicio(orden_id=o["id"], tecnico_id=o["tecnico"]["id"], tipo_servicio="instalacion", minutos=m))
+        for m in (20, 25, 30, 22, 28):
+            db.add(Viaje(orden_id=o["id"], zona="Central", hora=8, km=4.0, minutos_real=m, minutos_estimados=25, llegada_auto=True))
+        db.commit()
+        assert llegada.duracion_normal(db, "instalacion") == (90, "aprendida")  # ya usa lo aprendido
+    _ceo()
+    ceo = login(client, "superadmin@ahahome.test")
+    ceo = ceo | {"X-Cerebro": client.post("/supervisor/cerebro/clave", json={"clave": "cerebro2026"}, headers=ceo).json()["llave"]}
+    e = client.get("/supervisor/cerebro/tiempos", headers=ceo).json()
+    inst = next(x for x in e["servicios"] if x["tipo"] == "instalacion")
+    assert inst["n"] == 5 and inst["mediana"] == 90 and inst["usa"] == "aprendida" and inst["arranque"] == 120
+    central = next(x for x in e["viajes"] if x["zona"] == "Central" and x["tramo"] == "Hora pico")
+    assert central["n"] == 5 and central["usa"] == "aprendida" and e["llegadas"]["detectadas"] == 5
+    assert e["profesionales"][0]["servicios"] == 5

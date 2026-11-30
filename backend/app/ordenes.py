@@ -109,10 +109,10 @@ def poner_cuadrilla(db: Session, orden: Orden, tec: Tecnico | None, ayudantes: l
     orden.ayudantes = list(ayudantes if ayudantes is not None else (ayudantes_disponibles(tec) if tec else []))
 
 
-def marcar_llegada(db: Session, orden: Orden, actor: User | None, nota: str = "Cuadrilla en el domicilio") -> None:
+def marcar_llegada(db: Session, orden: Orden, actor: User | None, nota: str = "Cuadrilla en el domicilio", auto: bool = False) -> None:
     """La cuadrilla llegó (la marca el profesional o la confirma su ubicación): empieza el servicio."""
     from .llegada import cerrar_viaje
-    cerrar_viaje(db, orden)  # el cerebro aprende cuánto tardó de verdad
+    cerrar_viaje(db, orden, auto)  # el cerebro aprende cuánto tardó de verdad
     registrar(db, orden, "en_progreso", actor, nota)
     notificar(db, orden.cliente_id, "Llegamos", f"{orden.codigo}: comenzó el servicio.", orden.id)
     avisar_seguimiento(db, orden, f"{orden.codigo} en progreso", nota)
@@ -401,7 +401,7 @@ def marcar_completada(db: Session, orden: Orden, actor: User) -> None:
         raise HTTPException(422, {"mensaje": "Completa el checklist y las fotos antes de cerrar", "faltan": falta})
     orden.completado_en = ahora()
     from .llegada import terminar_servicio
-    terminar_servicio(orden)  # la vigilancia termina: anota cuánto duró el servicio
+    terminar_servicio(db, orden)  # la vigilancia termina: anota cuánto duró el servicio para aprender los tiempos
     nota = ("Entrega en empaque original completada" if orden.tipo_servicio == "traslado"
             else "Instalación y retiro de embalaje completados" if orden.retirar_residuos is not False
             else "Instalación completada · el cliente se quedó con el empaque")

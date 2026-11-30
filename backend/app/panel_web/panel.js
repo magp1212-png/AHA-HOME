@@ -715,7 +715,8 @@
           ${Object.entries(c.pesos).map(([k, v]) => `<div style="display:grid;grid-template-columns:190px 1fr 44px;gap:10px;align-items:center;padding:4px 0"><span>${esc(c.pesos_texto[k])}</span>
             <input type="range" min="0" max="60" value="${v}" data-pk="${k}" aria-label="${esc(c.pesos_texto[k])}"><b data-pv="${k}">${v}</b></div>`).join("")}
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sec" id="sp">Probar con las órdenes de la semana</button><button class="btn pri" id="ap">Aplicar si mejora</button></div>
-          <div id="rs" class="total" style="margin-top:10px">Antes de cambiar los pesos se prueban con las órdenes de los últimos 7 días. Solo se aplican si el resultado no empeora.</div></div></div>`;
+          <div id="rs" class="total" style="margin-top:10px">Antes de cambiar los pesos se prueban con las órdenes de los últimos 7 días. Solo se aplican si el resultado no empeora.</div></div></div>
+      <div id="apr" style="margin-top:14px"><p class="total">Cargando lo que el cerebro va aprendiendo…</p></div>`;
     const err = (x) => { if (/clave/i.test(x.message)) { S.llaveCerebro = null; pintar(); } else $("#ec").textContent = x.message; };
     $("#cc").onclick = () => api("/supervisor/cerebro/cerrar", { body: {}, headers: cab() }).finally(() => { S.llaveCerebro = null; pintar(); });
     $("#onoff").onclick = () => api("/supervisor/cerebro/encendido", { method: "PUT", body: { activo: !c.activo, motivo: $("#mo").value }, headers: cab() }).then(() => pintar()).catch(err);
@@ -729,6 +730,30 @@
     $("#ap").onclick = () => api("/supervisor/cerebro/pesos", { method: "PUT", body: pesos(), headers: cab() }).then((r) => { mostrar(r.simulacion); setTimeout(pintar, 1500); }).catch(err);
     $("#gm").onclick = () => api("/supervisor/cerebro/modo", { method: "PUT", body: { modo: main.querySelector("[name=modo]:checked").value }, headers: cab() }).then(() => pintar()).catch(err);
     nucleo3d(cab, c.activo).catch((x) => ($("#nuc-msg").textContent = "No se pudo dibujar el núcleo 3D: " + x.message));
+    aprendido(cab).catch((x) => ($("#apr").innerHTML = `<p class="error">${esc(x.message)}</p>`));
+  }
+
+  // ---------- Lo que el cerebro aprende en el camino: llegadas, cierres y tiempos ----------
+  async function aprendido(cab) {
+    const e = await api("/supervisor/cerebro/tiempos?dias=90", { headers: cab() });
+    const usa = (u) => (u === "aprendida" ? `<span class="est ok">Aprendido</span>` : `<span class="est neutro">${u === "base" ? "Velocidad base" : "Valor de arranque"}</span>`);
+    const min = (x) => (x == null ? "—" : `${x} min`);
+    const L = e.llegadas, pc = L.total ? Math.round((L.detectadas * 100) / L.total) : null;
+    $("#apr").innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>Lo que el cerebro va aprendiendo · últimos ${e.dias} días</b>
+        <div class="total" style="margin-top:4px">Detecta la llegada por la ubicación y el cierre de cada servicio, y con eso calcula sus propios tiempos. Con 5 casos de un tipo deja los valores de arranque y usa lo aprendido.</div>
+        <div class="total" style="margin-top:6px">Llegadas registradas: <b>${L.total}</b>${pc != null ? ` · ${pc} % detectadas solas por la ubicación (${L.detectadas}) y ${L.a_mano} marcadas a mano` : ""}${e.precision.porcentaje != null ? ` · llegan a tiempo el <b>${e.precision.porcentaje} %</b>` : ""}</div></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px">
+        <div class="tabla"><div class="barra"><b style="flex:1">Duración del servicio en la casa del cliente</b></div>
+          <table><thead><tr><th>Servicio</th><th>Casos</th><th>Normal</th><th>Rápido · lento</th><th></th></tr></thead><tbody>
+          ${e.servicios.map((x) => `<tr><td class="nombre">${esc(x.texto)}${x.piso_alto_sin_ascensor ? `<div class="total">piso alto sin ascensor: ${x.piso_alto_sin_ascensor} min</div>` : ""}</td><td>${x.n}</td>
+            <td><b>${x.normal} min</b>${x.usa !== "aprendida" ? `<div class="total">arranque: ${x.arranque} min</div>` : ""}</td><td>${x.n ? `${min(x.rapido)} · ${min(x.lento)}` : "—"}</td><td>${usa(x.usa)}</td></tr>`).join("")}</tbody></table></div>
+        <div class="tabla"><div class="barra"><b style="flex:1">Viajes hacia el cliente</b></div>
+          <table><thead><tr><th>Zona y horario</th><th>Viajes</th><th>Tiempo normal</th><th>Velocidad</th><th>A tiempo</th></tr></thead><tbody>
+          ${e.viajes.map((x) => `<tr><td class="nombre">${esc(x.zona)}<div class="total">${esc(x.tramo)}</div></td><td>${x.n}</td><td>${min(x.mediana)}</td>
+            <td>${x.velocidad ? `${x.velocidad} km/h` : "—"} ${usa(x.usa)}</td><td>${x.a_tiempo} %</td></tr>`).join("") || `<tr><td colspan="5" class="total">Todavía no hay viajes registrados: se llena solo con cada servicio.</td></tr>`}</tbody></table></div></div>
+      ${e.profesionales.length ? `<div class="tabla" style="margin-top:12px"><div class="barra"><b style="flex:1">Ritmo de cada profesional</b><span class="total">100 = el tiempo normal · menos es más rápido</span></div>
+        <table><thead><tr><th>Profesional</th><th>Servicios</th><th>Ritmo</th></tr></thead><tbody>
+        ${e.profesionales.map((x) => `<tr><td class="nombre">${esc(x.nombre)}</td><td>${x.servicios}</td><td><b>${x.ritmo}</b> <span class="total">${x.ritmo <= 90 ? "más rápido" : x.ritmo >= 115 ? "más lento" : "normal"}</span></td></tr>`).join("")}</tbody></table></div>` : ""}`;
   }
 
   // ---------- Núcleo 3D: Cerebro AHA con Claude al centro; los profesionales en la circunferencia ----------

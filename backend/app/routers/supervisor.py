@@ -702,6 +702,13 @@ def red_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
     return {"activo": cerebro.activo(db), "guardia_hoy": asignacion.grupo_de_guardia(hoy_d), "pesos": pesos_, "profesionales": filas}
 
 
+@router.get("/cerebro/tiempos")
+def tiempos_cerebro(dias: int = 90, user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Lo que el cerebro va aprendiendo: viajes por zona y hora, duración de cada tipo de servicio y ritmo de cada profesional."""
+    from .. import llegada
+    return llegada.estadistica(db, max(7, min(365, dias)))
+
+
 class Encendido(BaseModel):
     activo: bool
     motivo: str = Field(default="", max_length=200)
