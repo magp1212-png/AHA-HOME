@@ -2146,3 +2146,25 @@ def test_gran_caracas(client):
     assert "Guarenas" in client.post("/supervisor/cerebro/preguntar", json={"texto": "¿Cuánta gente necesito en Guarenas?"}, headers=sup).json()["respuesta"] or True
     cat = client.get("/tecnico/municipios").json()
     assert any(m["municipio"] == "Los Salias" for m in cat)
+
+
+def test_recorrido_y_ruta_del_traslado(client, monkeypatch):
+    from app import rutas
+    agente, sup = login(client, "agente@ahahome.test"), login(client, "supervisor@ahahome.test")
+    o = nueva(client, agente, **SOLO_INSTALACION, fecha=dt.date.today().isoformat(), pago={"metodo": "zelle", "referencia": "Z5"})
+    tec = login_pin(client, tel_de(o["tecnico"]["id"]))
+    client.post("/tecnico/ubicacion", json={"lat": 10.520, "lng": -66.980}, headers=tec)
+    client.post(f"/tecnico/ordenes/{o['id']}/salir", headers=tec)
+    for i in range(4):  # avanza ~300 m cada vez
+        client.post("/tecnico/ubicacion", json={"lat": 10.518 - i * 0.002, "lng": -66.975 + i * 0.002}, headers=tec)
+    client.post("/tecnico/ubicacion", json={"lat": 10.512 + 0.00005, "lng": -66.969}, headers=tec)  # 5 m: no suma punto
+    falsa = {"geometria": [[10.51, -66.97], [10.497, -66.928]], "pasos": [{"calle": "Autopista Francisco Fajardo", "km": 3.1, "min": 6}],
+             "km": 3.1, "min": 6, "va_por": "Autopista Francisco Fajardo", "luego": []}
+    monkeypatch.setattr(rutas, "ruta", lambda a, b: falsa)
+    _ceo()
+    ceo = login(client, "superadmin@ahahome.test")
+    ceo = ceo | {"X-Cerebro": client.post("/supervisor/cerebro/clave", json={"clave": "cerebro2026"}, headers=ceo).json()["llave"]}
+    for h in (ceo, sup):
+        ruta_url = "/supervisor/cerebro/red" if h is ceo else "/supervisor/mapa-vivo"
+        c = next(x for x in client.get(ruta_url, headers=h).json()["ordenes"] if x["id"] == o["id"])["camino"]
+        assert len(c["recorrido"]) == 4 and c["ruta"]["va_por"] == "Autopista Francisco Fajardo" and c["tecnico"]

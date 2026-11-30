@@ -730,7 +730,15 @@ def _red(db: Session) -> dict:
         if o.lat is None:
             continue
         lv = llegada.vista(o) or {}
-        ords.append({"id": o.id, "codigo": o.codigo, "estado": o.estado, "estado_texto": svc.ESTADO_TEXTO.get(o.estado, o.estado),
+        camino = None
+        if o.estado == "en_ruta" and o.tecnico:
+            from .. import rutas
+            vivo = asignacion.estado_ubicacion(o.tecnico)["al_dia"] and o.tecnico.lat_actual is not None
+            desde = (o.tecnico.lat_actual, o.tecnico.lng_actual) if vivo else None
+            r = rutas.ruta(desde, (o.lat, o.lng)) if desde else None
+            camino = {"recorrido": (o.vigilancia or {}).get("recorrido") or [], "ruta": r, "desde": list(desde) if desde else None,
+                      "tecnico": o.tecnico.user.nombre}
+        ords.append({"camino": camino, "id": o.id, "codigo": o.codigo, "estado": o.estado, "estado_texto": svc.ESTADO_TEXTO.get(o.estado, o.estado),
                      "lat": o.lat, "lng": o.lng, "zona": o.zona, "franja": o.franja, "tecnico_id": o.tecnico_id or o.sugerido_id,
                      "sugerida": bool(o.sugerido_id and not o.tecnico_id), "eta": lv.get("eta_texto"), "nivel": lv.get("nivel", "ok"),
                      "alerta": lv.get("texto") if lv.get("nivel") in ("alerta", "atencion") else None})

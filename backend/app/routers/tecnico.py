@@ -615,6 +615,9 @@ def ubicacion(body: Ubicacion, user: User = Depends(campo), db: Session = Depend
         t = t.jefe
     t.lat_actual, t.lng_actual, t.ubicacion_en = body.lat, body.lng, ahora()
     from .. import llegada as viaje
+    from .. import rutas
+    for o in db.scalars(select(Orden).where(Orden.tecnico_id == t.id, Orden.estado == "en_ruta")).all():
+        o.vigilancia = rutas.anotar_recorrido(o.vigilancia, body.lat, body.lng)  # por dónde ha ido (para el mapa)
     llegaron = viaje.llegada_automatica(db, t, body.lat, body.lng)  # en la puerta del cliente: llegada confirmada sola
     db.commit()
     return {"ok": True, "llegada_confirmada": [o.id for o in llegaron]}

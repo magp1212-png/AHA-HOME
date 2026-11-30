@@ -14,6 +14,7 @@ os.environ["AHAHOME_PBKDF2_ITER"] = "1000"
 os.environ["AHAHOME_CEREBRO_MODO"] = "automatico"  # las pruebas de siempre: el cerebro asigna solo
 os.environ["AHAHOME_GEOCODIFICAR"] = "0"
 os.environ["AHAHOME_OFERTAS"] = "0"
+os.environ["AHAHOME_RUTAS"] = "0"  # las pruebas no consultan el servidor de rutas
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import pytest  # noqa: E402

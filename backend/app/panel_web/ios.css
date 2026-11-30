@@ -601,3 +601,6 @@ b.acento,.acento{color:var(--acento)}
 .mk.base { border: 2.5px dashed #21244D !important; background: rgba(255,255,255,.7) !important }
 .mk.sel { box-shadow: 0 0 0 6px rgba(207,215,42,.7), 0 0 18px #9AA215 !important }
 .ord { border-color: #FFFFFF; box-shadow: 0 1px 4px rgba(0,0,0,.45); background: #21244D }
+
+.lbl-ruta { background: #21244D; color: #FFFFFF; border: 2px solid #CFD72A; border-radius: 10px; padding: 6px 10px; font: 500 12px/1.4 Inter, system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,.3); white-space: nowrap }
+.lbl-ruta b { color: #E6EC7A } .lbl-ruta::before { border-right-color: #CFD72A !important }

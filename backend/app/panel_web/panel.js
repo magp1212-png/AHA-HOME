@@ -903,7 +903,8 @@
     const mapa = await mapaCaracas((id) => {
       mapa.marcar(id); mapa.enfocar(id);
       const d = red && red.profesionales.find((x) => x.id === id), os = red ? red.ordenes.filter((o) => o.tecnico_id === id) : [];
-      if (d) $("#vmap-info").textContent = `${d.nombre} · ${d.de_guardia ? "de guardia" : "fuera de guardia"} · ${d.donde === "vivo" ? "ubicación en vivo" : "punto de su parroquia"} · ${os.length ? os.map((o) => `${o.codigo} (${o.estado_texto}${o.eta ? `, llega ${o.eta}` : ""})`).join(", ") : "sin órdenes hoy"}`;
+      const va = os.find((o) => o.camino && o.camino.ruta && o.camino.ruta.va_por);
+      if (d) $("#vmap-info").textContent = `${d.nombre} · ${d.de_guardia ? "de guardia" : "fuera de guardia"} · ${d.donde === "vivo" ? "ubicación en vivo" : "punto de su parroquia"} · ${os.length ? os.map((o) => `${o.codigo} (${o.estado_texto}${o.eta ? `, llega ${o.eta}` : ""})`).join(", ") : "sin órdenes hoy"}${va ? ` · va por ${va.camino.ruta.va_por}` : ""}`;
     });
     $("#cmap-todo").onclick = () => mapa.todo();
     const cargar = async () => { red = await api("/supervisor/mapa-vivo"); mapa.pintar(red); ultima = Date.now(); };
@@ -955,7 +956,7 @@
     // Mapa normal (calles claras, nítidas): se acerca y aleja con la rueda, con dos toques o pellizcando, y se arrastra.
     // El zoom va en pasos enteros para que las calles no se vean borrosas.
     const m = L.map(caja, { zoomControl: true, attributionControl: true, scrollWheelZoom: true, doubleClickZoom: true, touchZoom: true,
-      dragging: true, wheelPxPerZoomLevel: 120, zoomSnap: 1, zoomDelta: 1, minZoom: 9, maxZoom: window.AHA_MAPA_BASE ? 16 : 19 }).fitBounds(lim);
+      dragging: true, wheelPxPerZoomLevel: 120, zoomSnap: 1, zoomDelta: 1, minZoom: 9, maxZoom: window.AHA_MAPA_BASE ? 17 : 19 }).fitBounds(lim);
     baseMapa(L, m);
     const gran = await limitesCaracas(L, m);
     const capaOrd = L.layerGroup().addTo(m), pros = new Map();
@@ -980,10 +981,22 @@
           L.marker([o.lat, o.lng], { icon: L.divIcon({ className: "", iconSize: [16, 16], iconAnchor: [8, 8], html: `<span class="ord ${nivel}"></span>` }) })
             .bindTooltip(`<b>${esc(o.codigo)}</b> · ${esc(o.estado_texto)}<br>${esc(o.franja)}${o.eta ? ` · llega ${esc(o.eta)}` : ""}${o.alerta ? `<br>⚠ ${esc(o.alerta)}` : ""}${o.sugerida ? "<br>Sugerida, por aprobar" : ""}`).addTo(capaOrd);
           const p = o.tecnico_id && pros.get(o.tecnico_id);
-          if (p && ["tecnico_asignado", "cita_confirmada", "en_ruta", "solicitud_enviada"].includes(o.estado)) {
-            const enRuta = o.estado === "en_ruta";
-            L.polyline([p.mk.getLatLng(), [o.lat, o.lng]], { color: enRuta ? "#CFD72A" : "#8A8FB8", weight: enRuta ? 3.5 : 2, dashArray: enRuta ? null : "4 6",
-              opacity: sel && sel !== o.tecnico_id ? 0.15 : 0.9 }).addTo(capaOrd);
+          const c = o.camino, tenue = sel && sel !== o.tecnico_id;
+          if (c && (c.recorrido.length > 1 || c.ruta)) {
+            // Traslado en camino: lo que ya recorrió (azul marino) y la ruta por calles que le falta (verde lima)
+            if (c.recorrido.length > 1) L.polyline(c.recorrido, { color: "#21244D", weight: 5, opacity: tenue ? 0.2 : 0.85, lineJoin: "round" }).addTo(capaOrd);
+            if (c.ruta) {
+              L.polyline(c.ruta.geometria, { color: "#21244D", weight: 9, opacity: tenue ? 0.1 : 0.55, lineJoin: "round" }).addTo(capaOrd);
+              L.polyline(c.ruta.geometria, { color: "#CFD72A", weight: 5.5, opacity: tenue ? 0.25 : 1, lineJoin: "round", dashArray: "1 9", lineCap: "round" }).addTo(capaOrd);
+              L.polyline(c.ruta.geometria, { color: "#CFD72A", weight: 4, opacity: tenue ? 0.2 : 0.75, lineJoin: "round" }).addTo(capaOrd);
+            } else if (p) L.polyline([p.mk.getLatLng(), [o.lat, o.lng]], { color: "#CFD72A", weight: 3.5, opacity: tenue ? 0.15 : 0.9 }).addTo(capaOrd);
+            if (c.desde && c.ruta && c.ruta.va_por) {
+              const txt = `<b>${esc(c.tecnico)}</b> va por <b>${esc(c.ruta.va_por)}</b>${c.ruta.luego.length ? `<br>luego: ${c.ruta.luego.map(esc).join(" → ")}` : ""}<br>faltan ${c.ruta.km} km · unos ${c.ruta.min} min`;
+              L.tooltip({ permanent: m.getZoom() >= 13 || sel === o.tecnico_id, direction: "right", offset: [14, 0], className: "lbl-ruta", interactive: false })
+                .setLatLng(c.desde).setContent(txt).addTo(capaOrd);
+            }
+          } else if (p && ["tecnico_asignado", "cita_confirmada", "en_ruta", "solicitud_enviada"].includes(o.estado)) {
+            L.polyline([p.mk.getLatLng(), [o.lat, o.lng]], { color: "#8A8FB8", weight: 2, dashArray: "4 6", opacity: tenue ? 0.15 : 0.9 }).addTo(capaOrd);
           }
         });
       },
@@ -1001,6 +1014,10 @@
       },
     };
     new ResizeObserver(() => m.invalidateSize()).observe(caja);
+    let ultimaRed = null;
+    const pintarOrig = api_.pintar;
+    api_.pintar = (red) => { ultimaRed = red; pintarOrig(red); };
+    m.on("zoomend", () => { if (ultimaRed) pintarOrig(ultimaRed); });
     return api_;
   }
 
