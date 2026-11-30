@@ -682,6 +682,12 @@
         <div style="flex:1"><b style="font-size:17px">${c.activo ? "Cerebro AHA encendido" : "Cerebro AHA apagado"}</b>
           <div class="total">${c.activo ? "Reparte las órdenes con su puntuación y su modo de trabajo." : "La app reparte sola con las reglas clásicas: guardia de la zona, quien tenga menos trabajo y quien esté más cerca. Sin puntuación ni IA."}</div></div>
         <input id="mo" placeholder="Motivo (opcional)" style="${caja};max-width:240px"></div>
+      <div class="nuc" id="nuc"><div class="nuc-esc"><canvas id="nuc-c" aria-label="Núcleo del Cerebro AHA: profesionales conectados en 3D; use la lista para elegir uno"></canvas><div id="nuc-etq"></div>
+          <div class="nuc-ne" id="nuc-ne">Cerebro AHA<small>con Claude</small></div>
+          <div class="nuc-ley"><span><i style="background:#CFD72A;box-shadow:0 0 8px #CFD72A"></i>De guardia (brilla)</span><span><i style="background:#3A3E66"></i>Fuera de guardia (apagado)</span><span><i style="background:#3DD68C"></i>Libre</span><span><i style="background:#F5B83D"></i>En camino</span><span><i style="background:#F2666A"></i>En servicio</span></div>
+          <div class="nuc-msg" id="nuc-msg" aria-live="polite">Cargando a los profesionales…</div></div>
+        <div class="nuc-lado"><div class="nuc-card" id="nuc-ficha"><b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p></div>
+          <div class="nuc-card"><b>Profesionales <span class="nuc-sua" id="nuc-cuenta"></span></b><div class="nuc-lista" id="nuc-lista"></div></div></div></div>
       <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px">
         <div class="card"><div class="tit">Aciertos · ${e.dias} días</div><div class="grande">${pct}</div><div class="total">meta ${e.meta} % · ${e.revisadas} revisadas</div></div>
         <div class="card"><div class="tit">Corregidas</div><div class="grande">${e.corregidas}</div><div class="total">${e.pendientes} por revisar</div></div>
@@ -710,6 +716,139 @@
     $("#sp").onclick = () => api("/supervisor/cerebro/simular", { body: pesos(), headers: cab() }).then(mostrar).catch(err);
     $("#ap").onclick = () => api("/supervisor/cerebro/pesos", { method: "PUT", body: pesos(), headers: cab() }).then((r) => { mostrar(r.simulacion); setTimeout(pintar, 1500); }).catch(err);
     $("#gm").onclick = () => api("/supervisor/cerebro/modo", { method: "PUT", body: { modo: main.querySelector("[name=modo]:checked").value }, headers: cab() }).then(() => pintar()).catch(err);
+    nucleo3d(cab, c.activo).catch((x) => ($("#nuc-msg").textContent = "No se pudo dibujar el núcleo 3D: " + x.message));
+  }
+
+  // ---------- Núcleo 3D: Cerebro AHA con Claude al centro; los profesionales en la circunferencia ----------
+  // Cada alta nueva se agrega sola (se consulta cada 30 s). Brillan los de guardia activa; los demás quedan apagados.
+  function cargarThree() {
+    if (window.THREE) return Promise.resolve();
+    return new Promise((ok, mal) => { const sc = document.createElement("script"); sc.src = "/panel/three.min.js"; sc.onload = ok; sc.onerror = () => mal(new Error("falta la librería 3D")); document.head.appendChild(sc); });
+  }
+  async function nucleo3d(cab, activo) {
+    await cargarThree();
+    const T = window.THREE, cv = $("#nuc-c"), caja = cv.parentElement, reducir = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const COL = { libre: 0x3DD68C, camino: 0xF5B83D, servicio: 0xF2666A, apagada: 0x8A8FB8 }, APAG = 0x3A3E66;
+    const EST = { libre: "Libre", camino: "En camino", servicio: "En servicio", apagada: "Sin ubicación al día" };
+    const NOM = { tiempo: "Tiempo de llegada", equidad: "Reparto justo", calidad: "Calificación", ruta: "Cercanía a su zona", experiencia: "Experiencia" };
+    const r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    const esc_ = new T.Scene(), cam = new T.PerspectiveCamera(45, 1, 0.1, 200);
+    esc_.add(new T.AmbientLight(0x9AA0E0, 0.6));
+    const luzL = new T.PointLight(0xCFD72A, activo ? 2.2 : 0.4, 30); esc_.add(luzL);
+    const luzC = new T.PointLight(0xF2A65A, activo ? 1.4 : 0, 20); luzC.position.set(0, 1.5, 0); esc_.add(luzC);
+    const dl = new T.DirectionalLight(0xffffff, 0.5); dl.position.set(5, 10, 8); esc_.add(dl);
+    const mundo = new T.Group(); esc_.add(mundo);
+    const nucleo = new T.Group(); esc_.add(nucleo);
+    const cerebroM = new T.Mesh(new T.IcosahedronGeometry(1.9, 2), new T.MeshStandardMaterial({ color: activo ? 0xCFD72A : 0x5B6088, emissive: activo ? 0x4A4E08 : 0x111322, transparent: true, opacity: 0.28 }));
+    const malla = new T.Mesh(new T.IcosahedronGeometry(1.95, 1), new T.MeshBasicMaterial({ color: 0xCFD72A, wireframe: true, transparent: true, opacity: activo ? 0.55 : 0.12 }));
+    const claude = new T.Mesh(new T.OctahedronGeometry(0.75, 0), new T.MeshStandardMaterial({ color: 0xF2A65A, emissive: 0x9A5212 }));
+    const o1 = new T.Mesh(new T.TorusGeometry(1.1, 0.03, 8, 64), new T.MeshBasicMaterial({ color: 0xF2A65A })), o2 = o1.clone(); o2.rotation.x = Math.PI / 2;
+    nucleo.add(cerebroM, malla); if (activo) nucleo.add(claude, o1, o2);
+    $("#nuc-ne").innerHTML = activo ? "Cerebro AHA<small>con Claude</small>" : "Cerebro AHA · OFF<small>reglas clásicas</small>";
+    const R = 8.5;
+    const aro = new T.Mesh(new T.TorusGeometry(R, 0.03, 8, 180), new T.MeshBasicMaterial({ color: 0x2A2F63 })); aro.rotation.x = Math.PI / 2; mundo.add(aro);
+    const geoE = new T.SphereGeometry(0.42, 24, 18), geoH = new T.SphereGeometry(0.8, 24, 18), geoP = new T.SphereGeometry(0.13, 10, 8);
+    const pros = new Map(), clic = [], pulsos = [];
+    let sel = null, objetivo = null, ang = 0, alt = 0.42, dist = 24, arr = null, movido = false, giro = !reducir;
+
+    function rama(p) {
+      if (p.rama) { mundo.remove(p.rama); p.rama.geometry.dispose(); }
+      const medio = p.dest.clone().multiplyScalar(0.5); medio.y += 1.6;
+      p.curva = new T.QuadraticBezierCurve3(new T.Vector3(), medio, p.dest.clone());
+      p.rama = new T.Mesh(new T.TubeGeometry(p.curva, 32, 0.03, 6, false), new T.MeshBasicMaterial({ transparent: true })); mundo.add(p.rama);
+    }
+    function estilo(p) {
+      const g = p.d.de_guardia, on = sel === p, apagar = sel && !on;
+      const c = g ? (p.d.estado === "apagada" ? 0xCFD72A : COL[p.d.estado]) : APAG;  // de guardia siempre brilla
+      p.mat.color.setHex(c); p.mat.emissive.setHex(c);
+      p.mat.emissiveIntensity = on ? 1.5 : apagar ? 0.06 : g ? 0.9 : 0.04;
+      p.rama.material.color.setHex(on ? 0xCFD72A : g ? COL[p.d.estado] : APAG);
+      p.rama.material.opacity = on ? 1 : apagar ? 0.05 : g ? 0.55 : 0.08;
+      p.halo.material.color.setHex(0xCFD72A);
+      p.etq.classList.toggle("on", on); p.etq.classList.toggle("tenue", apagar || (!g && !sel));
+      p.btn.setAttribute("aria-pressed", String(on));
+    }
+    function colocar() {
+      const lista = [...pros.values()], n = lista.length;
+      lista.forEach((p, i) => { const a = (i / Math.max(n, 1)) * Math.PI * 2; p.dest = new T.Vector3(Math.cos(a) * R, Math.sin(a * 3) * 1.3, Math.sin(a) * R); rama(p); estilo(p); });
+    }
+    function ficha(p) {
+      const d = p.d, ini = d.nombre.split(" ").filter(Boolean).map((x) => x[0]).slice(0, 2).join("");
+      $("#nuc-ficha").innerHTML = `<div style="display:flex;gap:10px;align-items:center"><span class="nuc-av" style="background:${d.de_guardia ? "#CFD72A" : "#3A3E66"}">${esc(ini)}</span>
+        <div><b>${esc(d.nombre)}</b><div class="nuc-sua">${esc(d.perfil)} · ${esc(d.codigo)}</div></div></div>
+        <div class="nuc-chips"><span>${d.de_guardia ? "De guardia hoy" : "Fuera de guardia"}</span><span>${esc(EST[d.estado])}</span>${d.calificacion ? `<span>★ ${d.calificacion}</span>` : ""}<span>${d.servicios_hoy} servicio(s) hoy</span>${d.vehiculo ? `<span>${esc(d.vehiculo)}</span>` : ""}<span>Grupo ${esc(d.grupo || "—")}</span></div>
+        <div class="nuc-sua">${esc([d.parroquia, d.municipio].filter(Boolean).join(", ") || d.tienda)} · ${d.jornada ? "confirmó su jornada" : "sin confirmar la jornada de hoy"}${d.verificado ? "" : " · sin verificar"}</div>
+        <div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:28px;color:#B8BF16">${d.puntos}</b><span class="nuc-sua">puntos para una orden cerca de su tienda</span></div>
+        ${Object.keys(d.factores).map((k) => `<div class="nuc-fac"><span>${NOM[k]}</span><span class="nuc-bar"><i style="width:${d.factores[k]}%"></i></span><span>${d.factores[k]}</span></div>`).join("")}`;
+    }
+    function elegir(p, traer) {
+      sel = p; pros.forEach(estilo);
+      if (!p) { $("#nuc-ficha").innerHTML = `<b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p>`; return; }
+      ficha(p); for (let j = 0; j < 3; j++) setTimeout(() => pulso(p, 0xCFD72A, true), j * 250);
+      $("#nuc-msg").textContent = `${p.d.nombre}: ${p.d.de_guardia ? "de guardia" : "fuera de guardia"}, ${EST[p.d.estado].toLowerCase()}, ${p.d.puntos} puntos.`;
+      if (traer) objetivo = Math.atan2(p.dest.z, p.dest.x) - Math.PI / 2 + ang;
+    }
+    function pulso(p, color, fuera) { if (!p.curva) return; const m = new T.Mesh(geoP, new T.MeshBasicMaterial({ color })); mundo.add(m); pulsos.push({ m, p, t: 0, fuera }); }
+    function agregar(d, animar) {
+      const p = { d, pos: new T.Vector3(0, 0, 0), escala: animar ? 0.01 : 1 };
+      p.mat = new T.MeshStandardMaterial({ roughness: 0.35 });
+      p.m = new T.Mesh(geoE, p.mat); p.m.userData.p = p; mundo.add(p.m); clic.push(p.m);
+      p.halo = new T.Mesh(geoH, new T.MeshBasicMaterial({ transparent: true, opacity: 0 })); mundo.add(p.halo);
+      p.etq = document.createElement("div"); p.etq.className = "nuc-etq"; const pa = d.nombre.split(" "); p.etq.textContent = pa[0] + (pa[1] ? " " + pa[1][0] + "." : "") + (d.nuevo ? " · nuevo" : "");
+      $("#nuc-etq").appendChild(p.etq);
+      p.btn = document.createElement("button"); p.btn.type = "button"; p.btn.className = "nuc-pro";
+      p.btn.innerHTML = `<i style="background:${d.de_guardia ? "#CFD72A" : "#3A3E66"}"></i><span>${esc(d.nombre)} <small>· ${esc(d.perfil)}</small></span><small>${d.de_guardia ? "guardia" : "apagado"}</small>`;
+      p.btn.onclick = () => elegir(p, true); $("#nuc-lista").appendChild(p.btn);
+      pros.set(d.id, p);
+      if (animar) $("#nuc-msg").textContent = `Nuevo profesional conectado al cerebro: ${d.nombre}.`;
+    }
+    async function refrescar(primera) {
+      if (!document.body.contains(cv)) return;
+      const red = await api("/supervisor/cerebro/red", { headers: cab() });
+      let nuevos = 0;
+      red.profesionales.forEach((d) => { const p = pros.get(d.id); if (p) p.d = d; else { agregar(d, !primera); nuevos++; } });
+      [...pros.keys()].forEach((id) => { if (!red.profesionales.some((d) => d.id === id)) { const p = pros.get(id); mundo.remove(p.m, p.halo, p.rama); p.etq.remove(); p.btn.remove(); pros.delete(id); if (sel === p) sel = null; } });
+      if (nuevos || primera) colocar(); else pros.forEach(estilo);
+      if (sel) ficha(sel);
+      const g = red.profesionales.filter((d) => d.de_guardia).length;
+      $("#nuc-cuenta").textContent = `· ${red.profesionales.length} conectados · ${g} de guardia (Grupo ${red.guardia_hoy})`;
+      if (primera) $("#nuc-msg").textContent = red.profesionales.length ? `${g} de ${red.profesionales.length} profesionales de guardia hoy: brillan. Los demás quedan apagados.` : "Todavía no hay profesionales registrados: aparecerán aquí con cada alta.";
+    }
+    await refrescar(true);
+    const reloj = setInterval(() => (document.body.contains(cv) ? refrescar(false).catch(() => {}) : clearInterval(reloj)), 30000);
+
+    // Giro, selección y tamaño
+    const ray = new T.Raycaster(), ms = new T.Vector2();
+    const tocar = (e) => { const b = cv.getBoundingClientRect(); ms.set((e.clientX - b.left) / b.width * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1); ray.setFromCamera(ms, cam); const h = ray.intersectObjects(clic)[0]; return h ? h.object.userData.p : null; };
+    cv.addEventListener("pointerdown", (e) => { arr = { x: e.clientX, y: e.clientY, a: ang, h: alt }; movido = false; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener("pointermove", (e) => { if (arr) { if (Math.abs(e.clientX - arr.x) + Math.abs(e.clientY - arr.y) > 5) movido = true; ang = arr.a + (e.clientX - arr.x) * 0.006; alt = Math.max(0.05, Math.min(1.3, arr.h + (e.clientY - arr.y) * 0.004)); objetivo = null; } else cv.style.cursor = tocar(e) ? "pointer" : "grab"; });
+    cv.addEventListener("pointerup", (e) => { if (arr && !movido) elegir(tocar(e) || null, false); arr = null; });
+    cv.addEventListener("wheel", (e) => { e.preventDefault(); dist = Math.max(14, Math.min(60, dist + e.deltaY * 0.02)); }, { passive: false });
+    const medir = () => { const w = caja.clientWidth, h = caja.clientHeight; if (!w) return; r.setSize(w, h, false); cam.aspect = w / h; dist = Math.max(24, Math.min(60, (R + 1.6) / (Math.tan(22.5 * Math.PI / 180) * cam.aspect))); cam.updateProjectionMatrix(); };
+    new ResizeObserver(medir).observe(caja); medir();
+    const v = new T.Vector3(); let ult = performance.now();
+    function cuadro(t) {
+      if (!document.body.contains(cv)) { r.dispose(); return; }  // salió de la pestaña: se detiene
+      const dt = Math.min(0.05, (t - ult) / 1000); ult = t;
+      if (objetivo !== null) { const d = (((objetivo - mundo.rotation.y + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI; mundo.rotation.y += d * Math.min(1, dt * 3); if (Math.abs(d) < 0.002) objetivo = null; }
+      else if (giro && !arr) mundo.rotation.y += dt * 0.12;
+      cam.position.set(Math.sin(ang) * dist * Math.cos(alt), dist * Math.sin(alt), Math.cos(ang) * dist * Math.cos(alt)); cam.lookAt(0, 0, 0);
+      if (!reducir) { malla.rotation.y += dt * (activo ? 0.25 : 0.04); cerebroM.rotation.y -= dt * 0.15; claude.rotation.y += dt * 1.1; o1.rotation.z += dt * 0.7; o2.rotation.y += dt * 0.6; }
+      pros.forEach((p) => {
+        p.pos.lerp(p.dest, Math.min(1, dt * 2.5)); p.escala += (1 - p.escala) * Math.min(1, dt * 2);
+        p.m.position.copy(p.pos); p.halo.position.copy(p.pos);
+        const brillo = p.d.de_guardia && activo;
+        p.m.scale.setScalar(p.escala * (sel === p ? 1.5 : brillo ? 1.12 : 0.9));
+        p.halo.material.opacity = sel === p ? 0.26 + Math.sin(t / 250) * 0.1 : brillo && !sel ? 0.12 + Math.sin(t / 700 + p.d.id) * 0.06 : 0;
+        if (!reducir && brillo && !sel && p.d.estado !== "apagada" && Math.random() < dt * 0.25) pulso(p, COL[p.d.estado], Math.random() < 0.5);
+      });
+      for (let i = pulsos.length - 1; i >= 0; i--) { const u = pulsos[i]; u.t += dt * 0.9; if (u.t >= 1 || !u.p.curva) { mundo.remove(u.m); pulsos.splice(i, 1); continue; } u.m.position.copy(u.p.curva.getPoint(u.fuera ? u.t : 1 - u.t)); }
+      const w = caja.clientWidth, h = caja.clientHeight;
+      pros.forEach((p) => { p.m.getWorldPosition(v); v.y += 0.8; v.project(cam); p.etq.style.transform = `translate(${((v.x + 1) / 2) * w}px,${((1 - v.y) / 2) * h}px) translate(-50%,-100%)`; });
+      v.set(0, 2.5, 0).project(cam); $("#nuc-ne").style.transform = `translate(${((v.x + 1) / 2) * w}px,${((1 - v.y) / 2) * h}px) translate(-50%,-100%)`;
+      r.render(esc_, cam); requestAnimationFrame(cuadro);
+    }
+    requestAnimationFrame(cuadro);
   }
 
   async function pagTasa(main) {

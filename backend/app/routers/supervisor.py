@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import asignacion, cerebro
+from .. import asignacion, cerebro, codigos
 from .. import ordenes as svc
 from ..db import get_db
 from ..deps import current_user, require, exigir_permiso
@@ -629,6 +629,38 @@ def cerrar_cerebro(x_cerebro: str = Header(default=""), user: User = Depends(sol
 def ver_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
     return {"activo": cerebro.activo(db), "modo": cerebro.modo(db), "modos": cerebro.MODOS, "pesos": cerebro.pesos(db), "pesos_texto": cerebro.PESO_TEXTO,
             "estadisticas": cerebro.estadisticas(db), "puede_cambiar": True}
+
+
+@router.get("/cerebro/red")
+def red_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Los profesionales conectados al cerebro (la circunferencia del núcleo): cada alta nueva se agrega sola.
+    Brillan los que están de guardia activa hoy; los demás quedan apagados."""
+    from ..models import ahora
+    hoy_d = asignacion.hoy()
+    hoy_ = hoy_d.isoformat()
+    calif = cerebro.calificaciones(db)
+    pesos_ = cerebro.pesos(db)
+    tecs = db.scalars(select(Tecnico).join(User, User.id == Tecnico.user_id)
+                      .where(Tecnico.es_ayudante.is_(False), Tecnico.retirado_en.is_(None)).order_by(User.creado, Tecnico.id)).all()
+    abiertas = db.scalars(select(Orden).where(Orden.fecha == hoy_, Orden.estado.in_(("en_ruta", "en_progreso")))).all()
+    en = {o.tecnico_id: o.estado for o in abiertas}
+    cargas = {t.id: asignacion.carga(db, t.id, hoy_) for t in tecs}
+    minimo = min(cargas.values()) if cargas else 0
+    filas = []
+    for t in tecs:
+        guardia = bool(t.verificado and t.disponible and t.user.activo and t.ausente_fecha != hoy_ and asignacion.de_guardia(t, hoy_d))
+        ub = asignacion.estado_ubicacion(t)
+        estado = "servicio" if en.get(t.id) == "en_progreso" else "camino" if en.get(t.id) == "en_ruta" else ("libre" if ub["al_dia"] else "apagada")
+        prom, hechos = calif.get(t.id, (None, 0))
+        f = cerebro.factores(t, t.tienda.lat, t.tienda.lng, cargas[t.id], minimo, prom, hechos, ub["al_dia"])
+        filas.append({"id": t.id, "nombre": t.user.nombre, "tipo": "M" if t.conduce and t.instala else "C" if t.conduce else "I",
+                      "perfil": codigos.actividad_texto(t), "codigo": codigos.profesional(t), "grupo": t.grupo or "", "tienda": t.tienda.nombre,
+                      "municipio": t.municipio, "parroquia": t.parroquia, "vehiculo": t.vehiculo_tipo, "calificacion": round(prom, 1) if prom else None,
+                      "servicios_hoy": cargas[t.id], "verificado": t.verificado, "de_guardia": guardia, "estado": estado,
+                      "ubicacion": ub["texto"], "jornada": t.jornada_fecha == hoy_,
+                      "nuevo": bool(t.user.creado and (ahora() - t.user.creado).days < 7),
+                      "factores": {k: round(v) for k, v in f.items()}, "puntos": round(cerebro.total(f, pesos_))})
+    return {"activo": cerebro.activo(db), "guardia_hoy": asignacion.grupo_de_guardia(hoy_d), "pesos": pesos_, "profesionales": filas}
 
 
 class Encendido(BaseModel):

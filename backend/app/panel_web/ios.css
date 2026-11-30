@@ -486,3 +486,28 @@ b.acento,.acento{color:var(--acento)}
 .pf-clave{min-height:0!important;display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px;border:2px solid #CFD72A!important}
 .pf-clave>div{flex:1;min-width:220px;display:flex;flex-direction:column;gap:2px}
 .pf-clave-num{font:800 30px/1 ui-monospace,"SF Mono",Consolas,monospace;letter-spacing:.12em;padding:10px 16px;border-radius:12px;background:var(--vidrio2)}
+
+/* Núcleo 3D del Cerebro AHA (sala de control: siempre oscura, a propósito) */
+.nuc { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; margin-bottom: 14px }
+.nuc-esc { position: relative; height: 560px; border-radius: 20px; overflow: hidden; border: 1px solid #2A2F63; background: radial-gradient(70% 70% at 50% 48%, #20245A 0%, #0B0D20 72%); color: #ECEEFA }
+.nuc-esc canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none }
+.nuc-etq { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; font: 700 11.5px Inter, system-ui, sans-serif; padding: 3px 8px; border-radius: 8px; background: rgba(11,13,32,.82); border: 1px solid #2A2F63; color: #ECEEFA }
+.nuc-etq.on { border-color: #CFD72A; box-shadow: 0 0 0 3px rgba(207,215,42,.25); font-size: 13px }
+.nuc-etq.tenue { opacity: .3 }
+.nuc-ne { position: absolute; left: 0; top: 0; pointer-events: none; text-align: center; font: 700 13px Inter, system-ui, sans-serif; color: #ECEEFA }
+.nuc-ne small { display: block; font-weight: 600; font-size: 11px; color: #F2A65A }
+.nuc-ley { position: absolute; top: 10px; right: 10px; display: grid; gap: 3px; font-size: 11.5px; background: rgba(11,13,32,.8); padding: 8px 10px; border-radius: 12px; border: 1px solid #2A2F63 }
+.nuc-ley span { display: flex; gap: 6px; align-items: center } .nuc-ley i { width: 10px; height: 10px; border-radius: 50% }
+.nuc-msg { position: absolute; left: 10px; right: 10px; bottom: 10px; font-size: 13px; font-weight: 600; background: rgba(11,13,32,.88); border: 1px solid #2A2F63; border-radius: 12px; padding: 8px 12px }
+.nuc-lado { display: grid; gap: 12px; align-content: start }
+.nuc-card { background: var(--panel, #fff); border: 1px solid var(--borde, #ddd); border-radius: 16px; padding: 12px 14px; display: grid; gap: 8px }
+.nuc-sua { color: var(--suave, #777); font-size: 12.5px; font-weight: 500 }
+.nuc-av { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #0B0D20; flex: none }
+.nuc-chips { display: flex; flex-wrap: wrap; gap: 5px } .nuc-chips span { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 8px; border: 1px solid var(--borde, #ddd) }
+.nuc-fac { display: grid; grid-template-columns: 118px 1fr 30px; gap: 8px; align-items: center; font-size: 12px }
+.nuc-bar { height: 6px; border-radius: 99px; background: rgba(127,127,160,.2); overflow: hidden } .nuc-bar i { display: block; height: 100%; background: #CFD72A }
+.nuc-lista { display: grid; gap: 2px; max-height: 260px; overflow: auto }
+.nuc-pro { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; text-align: left; width: 100%; background: none; border: 1px solid transparent; border-radius: 9px; padding: 5px 7px; color: inherit; font: 500 12.5px Inter, system-ui, sans-serif; cursor: pointer }
+.nuc-pro:hover { background: rgba(127,127,160,.12) } .nuc-pro[aria-pressed="true"] { border-color: #CFD72A }
+.nuc-pro i { width: 10px; height: 10px; border-radius: 50% } .nuc-pro small { color: var(--suave, #777) }
+@media (max-width: 1100px) { .nuc { grid-template-columns: minmax(0, 1fr) } .nuc-esc { height: 460px } }
