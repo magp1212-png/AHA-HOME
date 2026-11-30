@@ -35,6 +35,7 @@
   const CHEV = '<svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   const MENU = [
     { k: "inicio", t: "Panel principal", i: "⌂" },
+    { k: "cerebro", t: "Genio AHA", i: "🧞", ceo: true },
     { sec: "REGISTROS" },
     { k: "clientes", t: "Clientes", i: "🙋" },
     { k: "empresas", t: "Empresas aliadas", i: "🏬" },
@@ -42,7 +43,6 @@
     { g: "Técnicos instaladores", i: "🔧", hijos: [["tecnicos", "Técnicos y ayudantes"], ["verificaciones_tecnicos", "Verificaciones", "verifTec"]] },
     { sec: "OPERACIÓN" },
     { k: "ordenes", t: "Órdenes", i: "🛒" },
-    { k: "cerebro", t: "Genio AHA", i: "🧞", ceo: true },
     { g: "Centro de soporte", i: "◎", hijos: [["mensajeria", "Mensajería"], ["reportes", "Reportes", "rep"], ["resenas", "Reseñas"]] },
     { k: "anuncios", t: "Banners y aliados", i: "▤" },
     { sec: "VENTAS Y FINANZAS" },
@@ -62,7 +62,7 @@
     { k: "historial", t: "Historial de actividad", i: "📒", ceo: true },
   ];
   const TITULOS = { inicio: ["Tableros", "Panel principal"], tecnicos: ["Técnicos instaladores", "Técnicos y ayudantes"], empresas: ["Registros", "Empresas aliadas"], clientes: ["Registros", "Clientes"],
-    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], asignaciones: ["Ventas", "Asignaciones por aprobar"], dotacion: ["Ventas", "Zonas de Caracas y personal"], cerebro: ["Operación", "Genio AHA"], transacciones: ["Finanzas", "Transacciones"],
+    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], asignaciones: ["Ventas", "Asignaciones por aprobar"], dotacion: ["Ventas", "Zonas de Caracas y personal"], cerebro: ["Tableros", "Genio AHA"], transacciones: ["Finanzas", "Transacciones"],
     mensajeria: ["Centro de soporte", "Mensajería"], liquidaciones: ["Finanzas", "Liquidaciones"], verificaciones: ["Técnicos", "Verificaciones"], verificaciones_tecnicos: ["Técnicos instaladores", "Verificaciones"], transportistas: ["Conductores", "Conductores y ayudantes"],
     verificaciones_transportistas: ["Conductores", "Verificaciones"], reportes: ["Centro de soporte", "Reportes"],
     resenas: ["Centro de soporte", "Reseñas"], auditoria: ["Administración", "Auditoría del equipo"], usuarios: ["Administración", "Usuarios y permisos"], correos: ["Administración", "Correos corporativos"], historial: ["Administración", "Historial de actividad"], sistemas: ["Administración", "Departamento de sistemas"],
@@ -649,7 +649,7 @@
             ${l.plan_b ? `<div class="total">Plan B: ${esc(l.plan_b.nombre)} · ${esc(l.plan_b.tienda)}</div>` : ""}</td>
           <td>${l.plan_b ? `<button class="btn sec" data-pb="${x.orden_id}">Usar plan B</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="5" class="total">No hay servicios de hoy por salir ni en camino.</td></tr>`}</tbody></table></div>
       <div class="cmap" style="margin-top:14px"><div class="cmap-cab"><b>Caracas en vivo</b><span class="nuc-sua" id="vmap-info">toca un profesional para ver sus órdenes de hoy</span>
-          <button class="btn sec" id="cmap-todo" type="button" style="padding:4px 10px;font-size:12px">Ver toda Caracas</button>
+          <button class="btn sec" id="cmap-todo" type="button" style="padding:4px 10px;font-size:12px">Ver la Gran Caracas</button>
           <span class="cmap-ver" id="cmap-ver" aria-live="off"><i></i>Se actualiza cada 5 s</span></div>
         <div class="cmap-m" id="cmap" role="region" aria-label="Mapa de Caracas con los profesionales y las órdenes de hoy"></div>
         <div class="cmap-ley"><span><i class="mk g libre"></i>De guardia</span><span><i class="mk o"></i>Fuera de guardia</span><span><i class="mk g libre base"></i>Sin ubicación en vivo (punto de su parroquia)</span>
@@ -709,7 +709,7 @@
         <div class="nuc-lado"><div class="nuc-card" id="nuc-ficha"><b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p></div>
           <div class="nuc-card"><b>Profesionales <span class="nuc-sua" id="nuc-cuenta"></span></b><div class="nuc-lista" id="nuc-lista"></div></div></div></div>
       <div class="cmap"><div class="cmap-cab"><b>Caracas en vivo</b><span class="nuc-sua">los mismos profesionales del núcleo, en su ubicación · toca uno y se ilumina en los dos</span>
-          <button class="btn sec" id="cmap-todo" type="button" style="padding:4px 10px;font-size:12px">Ver toda Caracas</button>
+          <button class="btn sec" id="cmap-todo" type="button" style="padding:4px 10px;font-size:12px">Ver la Gran Caracas</button>
           <span class="cmap-ver" id="cmap-ver" aria-live="off"><i></i>El Genio verifica todo cada 5 s</span></div>
         <div class="cmap-m" id="cmap" role="region" aria-label="Mapa de Caracas con los profesionales y las órdenes de hoy"></div>
         <div class="cmap-ley"><span><i class="mk g libre"></i>De guardia</span><span><i class="mk o"></i>Fuera de guardia</span><span><i class="mk g libre base"></i>Sin ubicación en vivo (punto de su parroquia)</span>
@@ -918,14 +918,39 @@
     const css = document.createElement("link"); css.rel = "stylesheet"; css.href = window.AHA_LEAFLET_CSS || "/panel/leaflet.css"; document.head.appendChild(css);
     return new Promise((ok, mal) => { const sc = document.createElement("script"); sc.src = window.AHA_LEAFLET_JS || "/panel/leaflet.js"; sc.onload = ok; sc.onerror = () => mal(new Error("falta la librería del mapa")); document.head.appendChild(sc); });
   }
+  // Mapa base: el del servidor de mapas (en vivo) o, en el enlace de prueba, imágenes guardadas (una amplia y una detallada)
+  function baseMapa(L, m) {
+    if (window.AHA_MAPA_BASE) (Array.isArray(window.AHA_MAPA_BASE) ? window.AHA_MAPA_BASE : [{ img: window.AHA_MAPA_BASE, lim: [[10.40, -67.09], [10.54, -66.715]] }])
+      .forEach((x, i) => L.imageOverlay(x.img, x.lim, i ? {} : { attribution: "Mapa © colaboradores de OpenStreetMap" }).addTo(m));
+    else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© colaboradores de OpenStreetMap" }).addTo(m);
+  }
+  // Demarcación de los municipios de la Gran Caracas, con su color y su nombre
+  const COLOR_LIM = { Libertador: "#3557E0", Chacao: "#D2347E", Baruta: "#16935A", Sucre: "#E07A10", "El Hatillo": "#7C4BD8", "La Guaira (Vargas)": "#0E8FA8",
+    "Plaza (Guarenas)": "#B5651D", "Zamora (Guatire)": "#8A6F00", "Los Salias": "#5E8C31", Carrizal: "#A23B72", "Guaicaipuro (Los Teques)": "#4A5A8C" };
+  let _limites = null;
+  async function limitesCaracas(L, m) {
+    try {
+      _limites = _limites || await fetch(window.AHA_LIMITES || "/panel/caracas.geojson").then((r) => r.json());
+      const capa = L.geoJSON(_limites, {
+        style: (f) => ({ color: COLOR_LIM[f.properties.municipio] || "#21244D", weight: f.properties.distrito ? 2.6 : 1.8, opacity: 0.95,
+          fillColor: COLOR_LIM[f.properties.municipio] || "#21244D", fillOpacity: f.properties.distrito ? 0.07 : 0.04, dashArray: f.properties.distrito ? null : "6 5" }),
+        interactive: false,
+      }).addTo(m);
+      _limites.features.forEach((f) => { if (f.properties.centro) L.tooltip({ permanent: true, direction: "center", className: "lbl-muni", interactive: false })
+        .setLatLng(f.properties.centro).setContent(esc(f.properties.municipio)).addTo(m); });
+      m.attributionControl.addAttribution(esc(_limites.fuente || "Límites: geoBoundaries"));
+      return capa.getBounds();
+    } catch (e) { return null; }
+  }
   async function mapaCaracas(alElegir) {
     await cargarLeaflet();
     const L = window.L, caja = $("#cmap"), lim = [[10.40, -67.09], [10.54, -66.715]];
-    // Mapa vivo: se acerca y aleja con la rueda, con dos toques o pellizcando, y se arrastra
+    // Mapa normal (calles claras, nítidas): se acerca y aleja con la rueda, con dos toques o pellizcando, y se arrastra.
+    // El zoom va en pasos enteros para que las calles no se vean borrosas.
     const m = L.map(caja, { zoomControl: true, attributionControl: true, scrollWheelZoom: true, doubleClickZoom: true, touchZoom: true,
-      dragging: true, wheelPxPerZoomLevel: 180, zoomSnap: 0.5, minZoom: 11, maxZoom: window.AHA_MAPA_BASE ? 16 : 19 }).fitBounds(lim);
-    if (window.AHA_MAPA_BASE) L.imageOverlay(window.AHA_MAPA_BASE, lim, { attribution: "Mapa © colaboradores de OpenStreetMap" }).addTo(m);  // enlace de prueba
-    else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© colaboradores de OpenStreetMap" }).addTo(m);
+      dragging: true, wheelPxPerZoomLevel: 120, zoomSnap: 1, zoomDelta: 1, minZoom: 9, maxZoom: window.AHA_MAPA_BASE ? 16 : 19 }).fitBounds(lim);
+    baseMapa(L, m);
+    const gran = await limitesCaracas(L, m);
     const capaOrd = L.layerGroup().addTo(m), pros = new Map();
     let tiendas = false, sel = null;
     const icono = (d) => L.divIcon({ className: "", iconSize: [22, 22], iconAnchor: [11, 11],
@@ -957,7 +982,7 @@
       },
       marcar(id) { sel = id; pros.forEach((x) => { x.mk.setIcon(icono(x.d)); x.mk.setZIndexOffset(sel === x.d.id ? 1000 : x.d.de_guardia ? 500 : 0); }); },
       enfocar(id) { const x = pros.get(id); if (x) m.setView(x.mk.getLatLng(), Math.max(m.getZoom(), 14), { animate: true }); },
-      todo() { m.fitBounds(lim); },
+      todo() { m.fitBounds(gran || lim); },
       prueba(lat, lng, id) {  // orden de prueba: marca que late y línea a quien elige el Genio (se borra sola)
         if (this._p) this._p.forEach((x) => m.removeLayer(x));
         const mk = L.marker([lat, lng], { icon: L.divIcon({ className: "", iconSize: [26, 26], iconAnchor: [13, 13], html: '<span class="ord-prueba">?</span>' }), zIndexOffset: 2000 }).bindTooltip("Orden de prueba").addTo(m);
