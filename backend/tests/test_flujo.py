@@ -1826,6 +1826,8 @@ def test_pesos_solo_cambian_si_la_simulacion_no_empeora(client):
     red = client.get("/supervisor/cerebro/red", headers=ceo).json()
     assert len(red["profesionales"]) == 10 and all("de_guardia" in x and "puntos" in x for x in red["profesionales"])
     assert client.get("/supervisor/cerebro/red", headers=login(client, "supervisor@ahahome.test")).status_code == 403
+    mv = client.get("/supervisor/mapa-vivo", headers=login(client, "supervisor@ahahome.test")).json()
+    assert len(mv["profesionales"]) == 10 and "puntos" not in mv["profesionales"][0] and "lat" in mv["profesionales"][0] and "pesos" not in mv
     sim = client.post("/supervisor/cerebro/simular", json={"tiempo": 30, "equidad": 25, "calidad": 20, "ruta": 15, "experiencia": 10}, headers=ceo).json()
     assert sim["ordenes"] >= 3 and sim["cambian"] == 0 and sim["mejora"]
     assert client.put("/supervisor/cerebro/pesos", json={"tiempo": 0, "equidad": 0, "calidad": 0, "ruta": 0, "experiencia": 0}, headers=ceo).status_code == 422

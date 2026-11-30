@@ -674,6 +674,21 @@ def ver_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
 def red_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
     """Los profesionales conectados al cerebro (la circunferencia del núcleo): cada alta nueva se agrega sola.
     Brillan los que están de guardia activa hoy; los demás quedan apagados."""
+    return _red(db)
+
+
+@router.get("/mapa-vivo")
+def mapa_vivo(user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """El mismo mapa de Caracas para ventas y el centro de control: dónde está cada profesional y las órdenes de hoy.
+    Sin los puntajes ni los pesos del cerebro (eso es solo del CEO)."""
+    r = _red(db)
+    for d in r["profesionales"]:
+        d.pop("factores", None); d.pop("puntos", None)
+    r.pop("pesos", None)
+    return r
+
+
+def _red(db: Session) -> dict:
     from ..models import ahora
     hoy_d = asignacion.hoy()
     hoy_ = hoy_d.isoformat()

@@ -647,7 +647,14 @@
           <td>${l.eta_texto ? `<b>${esc(l.eta_texto)}</b><div class="total">${{ google: "con tráfico real (Google Maps)", aprendida: "aprendida de los viajes", base: "velocidad base de Caracas" }[l.fuente] || ""}</div>` : `<span class="total">${x.estado === "en_ruta" ? "calculando" : x.estado === "en_progreso" ? "ya llegó" : "por salir"}</span>`}</td>
           <td>${alerta ? `<span style="display:inline-flex;gap:6px;align-items:baseline"><span style="width:8px;height:8px;border-radius:50%;background:${l.nivel === "alerta" ? "#D64545" : "#E0A100"}"></span><b>${esc(l.texto)}</b></span>` : `<span class="total">${esc(l.texto || "Sin novedad")}</span>`}
             ${l.plan_b ? `<div class="total">Plan B: ${esc(l.plan_b.nombre)} · ${esc(l.plan_b.tienda)}</div>` : ""}</td>
-          <td>${l.plan_b ? `<button class="btn sec" data-pb="${x.orden_id}">Usar plan B</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="5" class="total">No hay servicios de hoy por salir ni en camino.</td></tr>`}</tbody></table></div>`;
+          <td>${l.plan_b ? `<button class="btn sec" data-pb="${x.orden_id}">Usar plan B</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="5" class="total">No hay servicios de hoy por salir ni en camino.</td></tr>`}</tbody></table></div>
+      <div class="cmap" style="margin-top:14px"><div class="cmap-cab"><b>Caracas en vivo</b><span class="nuc-sua" id="vmap-info">toca un profesional para ver sus órdenes de hoy</span>
+          <button class="btn sec" id="cmap-todo" type="button" style="padding:4px 10px;font-size:12px">Ver toda Caracas</button>
+          <span class="cmap-ver" id="cmap-ver" aria-live="off"><i></i>Se actualiza cada 5 s</span></div>
+        <div class="cmap-m" id="cmap" role="region" aria-label="Mapa de Caracas con los profesionales y las órdenes de hoy"></div>
+        <div class="cmap-ley"><span><i class="mk g libre"></i>De guardia</span><span><i class="mk o"></i>Fuera de guardia</span><span><i class="mk g libre base"></i>Sin ubicación en vivo (punto de su parroquia)</span>
+          <span><i class="ord ok"></i>Orden de hoy</span><span><i class="ord alerta"></i>Orden con alarma</span><span>★ Tienda</span><span><b style="color:#B8BF16">━━</b> En camino</span></div></div>`;
+    mapaVentas().catch((x) => { const c = $("#cmap"); if (c) c.innerHTML = `<p class="nuc-sua" style="padding:14px">No se pudo cargar el mapa: ${esc(x.message)}</p>`; });
     main.querySelectorAll("[data-pb]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.pb}/plan-b`, { body: {} }).then(() => pintar()).catch((x) => ($("#ec").textContent = x.message))));
     const err = (x) => ($("#ec").textContent = x.message);
     main.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.ap}/aprobar`, { body: {} }).then(() => pintar()).catch(err)));
@@ -699,6 +706,7 @@
         <div class="nuc-lado"><div class="nuc-card" id="nuc-ficha"><b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p></div>
           <div class="nuc-card"><b>Profesionales <span class="nuc-sua" id="nuc-cuenta"></span></b><div class="nuc-lista" id="nuc-lista"></div></div></div></div>
       <div class="cmap"><div class="cmap-cab"><b>Caracas en vivo</b><span class="nuc-sua">los mismos profesionales del núcleo, en su ubicación · toca uno y se ilumina en los dos</span>
+          <button class="btn sec" id="cmap-todo" type="button" style="padding:4px 10px;font-size:12px">Ver toda Caracas</button>
           <span class="cmap-ver" id="cmap-ver" aria-live="off"><i></i>El cerebro verifica todo cada 5 s</span></div>
         <div class="cmap-m" id="cmap" role="region" aria-label="Mapa de Caracas con los profesionales y las órdenes de hoy"></div>
         <div class="cmap-ley"><span><i class="mk g libre"></i>De guardia</span><span><i class="mk o"></i>Fuera de guardia</span><span><i class="mk g libre base"></i>Sin ubicación en vivo (punto de su parroquia)</span>
@@ -763,6 +771,23 @@
 
   // ---------- Núcleo 3D: Cerebro AHA con Claude al centro; los profesionales en la circunferencia ----------
   // Cada alta nueva se agrega sola (se consulta cada 30 s). Brillan los de guardia activa; los demás quedan apagados.
+  // Mapa de ventas y del centro de control: el mismo de Cerebro AHA, sin los puntajes del cerebro
+  async function mapaVentas() {
+    let red = null, ultima = 0;
+    const mapa = await mapaCaracas((id) => {
+      mapa.marcar(id); mapa.enfocar(id);
+      const d = red && red.profesionales.find((x) => x.id === id), os = red ? red.ordenes.filter((o) => o.tecnico_id === id) : [];
+      if (d) $("#vmap-info").textContent = `${d.nombre} · ${d.de_guardia ? "de guardia" : "fuera de guardia"} · ${d.donde === "vivo" ? "ubicación en vivo" : "punto de su parroquia"} · ${os.length ? os.map((o) => `${o.codigo} (${o.estado_texto}${o.eta ? `, llega ${o.eta}` : ""})`).join(", ") : "sin órdenes hoy"}`;
+    });
+    $("#cmap-todo").onclick = () => mapa.todo();
+    const cargar = async () => { red = await api("/supervisor/mapa-vivo"); mapa.pintar(red); ultima = Date.now(); };
+    await cargar();
+    const caja = $("#cmap"), vivo = () => document.body.contains(caja);  // al salir de la pantalla se detiene
+    const reloj = setInterval(() => (vivo() ? cargar().catch(() => {}) : clearInterval(reloj)), 5000);
+    const tic = setInterval(() => { const v = $("#cmap-ver"); if (!vivo() || !v) return clearInterval(tic); const s = Math.round((Date.now() - ultima) / 1000);
+      v.innerHTML = `<i class="${s < 2 ? "late" : ""}"></i>Se actualiza cada 5 s · última hace ${s} s`; }, 1000);
+  }
+
   // ---------- Mapa de Caracas en vivo (Leaflet), sincronizado con el núcleo 3D ----------
   function cargarLeaflet() {
     if (window.L) return Promise.resolve();
@@ -772,7 +797,9 @@
   async function mapaCaracas(alElegir) {
     await cargarLeaflet();
     const L = window.L, caja = $("#cmap"), lim = [[10.40, -67.09], [10.54, -66.715]];
-    const m = L.map(caja, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, minZoom: 11, maxZoom: 18 }).fitBounds(lim);
+    // Mapa vivo: se acerca y aleja con la rueda, con dos toques o pellizcando, y se arrastra
+    const m = L.map(caja, { zoomControl: true, attributionControl: true, scrollWheelZoom: true, doubleClickZoom: true, touchZoom: true,
+      dragging: true, wheelPxPerZoomLevel: 180, zoomSnap: 0.5, minZoom: 11, maxZoom: window.AHA_MAPA_BASE ? 16 : 19 }).fitBounds(lim);
     if (window.AHA_MAPA_BASE) L.imageOverlay(window.AHA_MAPA_BASE, lim, { attribution: "Mapa © colaboradores de OpenStreetMap" }).addTo(m);  // enlace de prueba
     else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© colaboradores de OpenStreetMap" }).addTo(m);
     const capaOrd = L.layerGroup().addTo(m), pros = new Map();
@@ -805,7 +832,8 @@
         });
       },
       marcar(id) { sel = id; pros.forEach((x) => { x.mk.setIcon(icono(x.d)); x.mk.setZIndexOffset(sel === x.d.id ? 1000 : x.d.de_guardia ? 500 : 0); }); },
-      enfocar(id) { const x = pros.get(id); if (x) m.panTo(x.mk.getLatLng(), { animate: true }); },
+      enfocar(id) { const x = pros.get(id); if (x) m.setView(x.mk.getLatLng(), Math.max(m.getZoom(), 14), { animate: true }); },
+      todo() { m.fitBounds(lim); },
     };
     new ResizeObserver(() => m.invalidateSize()).observe(caja);
     return api_;
@@ -910,6 +938,7 @@
     }
     let ultimaVez = 0;
     const mapa = await mapaCaracas((id) => { const p = pros.get(id); if (p) elegir(p, true); }).catch((x) => { $("#cmap").innerHTML = `<p class="nuc-sua" style="padding:14px">No se pudo cargar el mapa: ${esc(x.message)}</p>`; return null; });
+    if (mapa) $("#cmap-todo").onclick = () => mapa.todo();
     await refrescar(true);
     // El cerebro verifica todo cada 5 segundos: el núcleo y el mapa se actualizan juntos
     const reloj = setInterval(() => (document.body.contains(cv) ? refrescar(false).catch(() => {}) : clearInterval(reloj)), 5000);
