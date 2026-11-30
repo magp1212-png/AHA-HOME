@@ -1,9 +1,9 @@
 """Cerebro de asignación: revisa la orden, puntúa a los profesionales, trabaja en tres modos y mide cuánto acierta.
 
 Modos (los fija solo el CEO):
-- sugerir:    el Genio propone y una persona del centro de control aprueba o corrige cada orden.
-- revision:   el Genio asigna solo, y el centro de control revisa y puede corregir después.
-- automatico: el Genio asigna solo.
+- sugerir:    GOMO IA propone y una persona del centro de control aprueba o corrige cada orden.
+- revision:   GOMO IA asigna solo, y el centro de control revisa y puede corregir después.
+- automatico: GOMO IA asigna solo.
 
 Los pesos de la puntuación (tiempo, equidad, calidad, ruta, experiencia) solo cambian si una simulación con las
 órdenes de los últimos días muestra que el cambio no empeora el resultado.
@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from . import config
 from .models import ConfigSistema, DecisionCerebro, Orden, Tecnico, ahora
 
-CADA_SEGUNDOS = int(os.environ.get("AHAHOME_CEREBRO_SEGUNDOS", "5"))  # el Genio verifica todo cada 5 segundos
+CADA_SEGUNDOS = int(os.environ.get("AHAHOME_CEREBRO_SEGUNDOS", "5"))  # GOMO IA verifica todo cada 5 segundos
 MODOS = {"sugerir": "Sugerir (una persona aprueba cada orden)",
          "revision": "Automático con revisión (el centro de control revisa después)",
          "automatico": "Automático"}
@@ -58,7 +58,7 @@ def poner_modo(db: Session, nuevo: str) -> None:
 
 
 def activo(db: Session) -> bool:
-    """Botón de apagado: con el Genio apagado la app reparte con las reglas clásicas, sin puntuación ni IA."""
+    """Botón de apagado: con GOMO IA apagado la app reparte con las reglas clásicas, sin puntuación ni IA."""
     return (_leer(db, "cerebro_activo") or "1") == "1"
 
 
@@ -170,7 +170,7 @@ def ultima_decision(db: Session, orden_id: int) -> DecisionCerebro | None:
 
 
 def resolver(db: Session, orden: Orden, final_id: int | None, user_id: int | None, motivo: str = "") -> None:
-    """Una persona aprobó o cambió lo que hizo el Genio: queda como acierto o como corrección."""
+    """Una persona aprobó o cambió lo que hizo GOMO IA: queda como acierto o como corrección."""
     d = ultima_decision(db, orden.id)
     if not d or d.resultado not in ("pendiente",):
         return
@@ -189,7 +189,7 @@ def estadisticas(db: Session, dias: int = 30) -> dict:
     siguiente = {"sugerir": "revision", "revision": "automatico"}.get(m)
     listo = bool(siguiente and pct is not None and len(resueltas) >= MINIMO_DECISIONES and pct >= META_ACIERTO)
     if not siguiente:
-        rec = "El Genio ya trabaja en modo automático."
+        rec = "GOMO IA ya trabaja en modo automático."
     elif listo:
         rec = f"Acierta el {pct} % de las veces en {len(resueltas)} órdenes: ya puede pasar a «{MODOS[siguiente]}»."
     else:
@@ -281,7 +281,7 @@ def simular(db: Session, nuevos: dict, dias: int = 7) -> dict:
     if not ords:
         veredicto = "No hay órdenes en los últimos días para probar el cambio."
     elif not cambian:
-        veredicto = "Con estos pesos el Genio habría repartido igual."
+        veredicto = "Con estos pesos GOMO IA habría repartido igual."
     elif mejora:
         veredicto = f"Cambian {cambian} de {len(ords)} órdenes y el resultado no empeora."
     else:

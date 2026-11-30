@@ -42,7 +42,7 @@ def distancia_km(lat1, lng1, lat2, lng2) -> float:
 
 
 def carga(db: Session, tecnico_id: int, fecha: str) -> int:
-    """Órdenes abiertas del día, contando también las que el Genio le sugirió y esperan aprobación."""
+    """Órdenes abiertas del día, contando también las que GOMO IA le sugirió y esperan aprobación."""
     from sqlalchemy import or_
     return db.scalar(select(func.count(Orden.id)).where(
         or_(Orden.tecnico_id == tecnico_id, Orden.sugerido_id == tecnico_id), Orden.fecha == fecha, Orden.estado.not_in(CERRADAS))) or 0
@@ -118,7 +118,7 @@ def elegir_tecnico(db: Session, orden: Orden, pesos_: dict | None = None, carga_
 def niveles(orden: Orden, todos: list, cargar) -> list[tuple[str, list]]:
     """Los niveles en orden de preferencia: el primero que tenga a alguien es donde compite la puntuación.
 
-    El Genio mira su base de datos: qué zonas tienen equipo propio de guardia hoy (gente de una tienda de esa zona).
+    GOMO IA mira su base de datos: qué zonas tienen equipo propio de guardia hoy (gente de una tienda de esa zona).
     - Zona con equipo propio: la atiende su equipo; la zona vecina ayuda solo si tiene a alguien sin órdenes.
     - Zona sin equipo propio (por ejemplo, en el piloto con una sola tienda): la cubre la gente de guardia de las tiendas
       que existen, y gana el más cercano por puntaje. Al abrir una tienda en esa zona, pasa sola a tener equipo propio.

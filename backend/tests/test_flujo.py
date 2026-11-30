@@ -190,7 +190,7 @@ def test_registro_en_app_y_alta_en_oficina(client, monkeypatch):
     tienda_id = client.get("/tiendas").json()[0]["id"]
     datos = {"nombre": "Kevin Suárez", "cedula": "v 25.123.456", "telefono": "0412-999-0000", "email": "kevin@correo.com",
              "password": "clave123", "pin": "4321", "tienda_id": tienda_id, "municipio": "Libertador", "parroquia": "Sucre (Catia)"}
-    # sin municipio y parroquia no se registra: el Genio necesita saber dónde vive
+    # sin municipio y parroquia no se registra: GOMO IA necesita saber dónde vive
     assert client.post("/tecnico/registro", json={k: v for k, v in datos.items() if k != "parroquia"}).status_code == 422
     assert "Caricuao" in [p["nombre"] for m in client.get("/tecnico/municipios").json() if m["municipio"] == "Libertador" for p in m["parroquias"]]
     r = client.post("/tecnico/registro", json=datos)
@@ -1794,7 +1794,7 @@ def test_modo_sugerir_mide_aciertos_y_correcciones(client):
         otro = db.scalar(select(Tecnico.id).where(Tecnico.es_ayudante.is_(False), Tecnico.verificado.is_(True),
                                                   Tecnico.id != o2["cerebro"]["sugerido"]["id"]))
     assert client.post(f"/supervisor/ordenes/{o2['id']}/reasignar", json={"tecnico_id": otro, "motivo": "Conoce al cliente"}, headers=sup).status_code == 200
-    # El Genio AHA es solo del CEO y con su clave
+    # GOMO IA es solo del CEO y con su clave
     assert client.get("/supervisor/cerebro", headers=sup).status_code == 403
     _ceo()
     ceo = login(client, "superadmin@ahahome.test")
@@ -1868,7 +1868,7 @@ def test_cerebro_apagado_reparte_con_reglas_clasicas(client):
         db.commit()
     ventas = login(client, "ventas@ahahome.test")
     assert client.get("/supervisor/asignaciones", headers=ventas).status_code == 200
-    # Con el Genio encendido y en «Sugerir», a ventas le llega el aviso y el contador del menú sube
+    # Con GOMO IA encendido y en «Sugerir», a ventas le llega el aviso y el contador del menú sube
     client.put("/supervisor/cerebro/encendido", json={"activo": True}, headers=ceo)
     o3 = nueva(client, agente)
     assert f"Aprobar asignación de {o3['codigo']}" in titulos(client, ventas)
@@ -2096,7 +2096,7 @@ def test_chat_con_el_cerebro(client):
     agente, sup = login(client, "agente@ahahome.test"), login(client, "supervisor@ahahome.test")
     o = nueva(client, agente, fecha=dt.date.today().isoformat())
     pr = lambda t: client.post("/supervisor/cerebro/preguntar", json={"texto": t}, headers=sup).json()["respuesta"]
-    assert "Genio AHA" in pr("hola")
+    assert "GOMO IA" in pr("hola")
     assert "Grupo" in pr("¿Quién está de guardia hoy?") or "Retén" in pr("¿Quién está de guardia hoy?")
     assert o["codigo"] in pr(f"¿cómo va la {o['codigo']}?")
     assert "Hoy hay" in pr("¿Cuántas órdenes hay hoy?")

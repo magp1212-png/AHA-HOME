@@ -117,7 +117,7 @@ def tecnico_controlado(db: Session, user: User, tec_id: int) -> Tecnico:
 class Reasignar(BaseModel):
     tecnico_id: int | None = None       # vacío = el sistema elige
     ayudantes: list[int] | None = None  # vacío = los ayudantes del técnico
-    motivo: str = Field(default="", max_length=300)  # por qué se cambió lo que eligió el Genio (le enseña)
+    motivo: str = Field(default="", max_length=300)  # por qué se cambió lo que eligió GOMO IA (le enseña)
 
 
 @router.post("/ordenes/{orden_id}/reasignar")
@@ -515,7 +515,7 @@ def visto_bueno(orden_id: int, user: User = Depends(asigna), db: Session = Depen
     o = orden_controlada(db, user, orden_id)
     d = cerebro.ultima_decision(db, o.id)
     if not d or d.resultado != "pendiente":
-        raise HTTPException(409, "Esta orden no tiene una asignación del Genio por revisar")
+        raise HTTPException(409, "Esta orden no tiene una asignación de GOMO IA por revisar")
     cerebro.resolver(db, o, d.sugerido_id, user.id)
     db.commit()
     return {"ok": True}
@@ -583,22 +583,22 @@ def cuenta_asignaciones(user: User = Depends(asigna), db: Session = Depends(get_
 
 @router.get("/asignaciones")
 def asignaciones(user: User = Depends(asigna), db: Session = Depends(get_db)):
-    """Centro de control: lo que el Genio sugirió (o asignó en modo revisión) y espera una persona."""
+    """Centro de control: lo que GOMO IA sugirió (o asignó en modo revisión) y espera una persona."""
     return {"activo": cerebro.activo(db), "modo": cerebro.modo(db), "modo_texto": cerebro.MODOS[cerebro.modo(db)], "pendientes": _pendientes(db, user)}
 
 
-# ---------- Genio AHA: solo el CEO, con su clave de acceso ----------
+# ---------- GOMO IA: solo el CEO, con su clave de acceso ----------
 import secrets as _secrets
 import time as _time
 
-_LLAVES: dict[str, float] = {}           # llave de sesión del Genio AHA → vence (segundos)
+_LLAVES: dict[str, float] = {}           # llave de sesión de GOMO IA → vence (segundos)
 _FALLOS: dict[int, list[float]] = {}     # intentos fallidos por usuario
 MINUTOS_LLAVE = 15
 
 
 def solo_ceo(user: User = Depends(current_user)) -> User:
     if user.rol != "superadmin" or not user.es_ceo:
-        raise HTTPException(403, "El Genio AHA es solo para el CEO")
+        raise HTTPException(403, "GOMO IA es solo para el CEO")
     return user
 
 
@@ -606,7 +606,7 @@ def con_llave(x_cerebro: str = Header(default=""), user: User = Depends(solo_ceo
     vence = _LLAVES.get(x_cerebro)
     if not vence or vence < _time.time():
         _LLAVES.pop(x_cerebro, None)
-        raise HTTPException(423, "Escribe tu clave del Genio AHA")
+        raise HTTPException(423, "Escribe tu clave de GOMO IA")
     _LLAVES[x_cerebro] = _time.time() + MINUTOS_LLAVE * 60  # se mantiene abierto mientras se usa
     return user
 
@@ -647,7 +647,7 @@ def abrir_cerebro(body: ClaveCerebro, user: User = Depends(solo_ceo), db: Sessio
         raise HTTPException(429, "Demasiados intentos: espera 15 minutos")
     c = db.get(ConfigSistema, "cerebro_clave")
     if not c:
-        raise HTTPException(409, "Primero crea tu clave del Genio AHA")
+        raise HTTPException(409, "Primero crea tu clave de GOMO IA")
     if not verify_password(body.clave, c.valor):
         _FALLOS[user.id] = fallos + [ahora_]
         raise HTTPException(403, f"Clave incorrecta ({4 - len(fallos)} intentos más)")
@@ -672,7 +672,7 @@ def ver_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
 
 @router.get("/cerebro/red")
 def red_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
-    """Los profesionales conectados al Genio (la circunferencia del núcleo): cada alta nueva se agrega sola.
+    """Los profesionales conectados a GOMO IA (la circunferencia del núcleo): cada alta nueva se agrega sola.
     Brillan los que están de guardia activa hoy; los demás quedan apagados."""
     return _red(db)
 
@@ -680,7 +680,7 @@ def red_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
 @router.get("/mapa-vivo")
 def mapa_vivo(user: User = Depends(asigna), db: Session = Depends(get_db)):
     """El mismo mapa de Caracas para ventas y el centro de control: dónde está cada profesional y las órdenes de hoy.
-    Sin los puntajes ni los pesos del Genio (eso es solo del CEO)."""
+    Sin los puntajes ni los pesos de GOMO IA (eso es solo del CEO)."""
     r = _red(db)
     for d in r["profesionales"]:
         d.pop("factores", None); d.pop("puntos", None)
@@ -749,7 +749,7 @@ def _red(db: Session) -> dict:
 
 @router.get("/cerebro/tiempos")
 def tiempos_cerebro(dias: int = 90, user: User = Depends(con_llave), db: Session = Depends(get_db)):
-    """Lo que el Genio va aprendiendo: viajes por zona y hora, duración de cada tipo de servicio y ritmo de cada profesional."""
+    """Lo que GOMO IA va aprendiendo: viajes por zona y hora, duración de cada tipo de servicio y ritmo de cada profesional."""
     from .. import llegada
     return llegada.estadistica(db, max(7, min(365, dias)))
 
@@ -766,7 +766,7 @@ def _volumen_del_dia(db: Session) -> int:
 
 
 def _prueba_equilibrio(db: Session, tienda) -> dict:
-    """El Genio reparte en silencio 30 órdenes de prueba por toda Caracas (sin crear nada) y revisa si queda equilibrado:
+    """GOMO IA reparte en silencio 30 órdenes de prueba por toda Caracas (sin crear nada) y revisa si queda equilibrado:
     que ninguna orden quede sin profesional, que el trabajo quede parejo entre los de guardia y que las distancias sean razonables."""
     import random
     import statistics
@@ -839,7 +839,7 @@ def _prueba_equilibrio(db: Session, tienda) -> dict:
 
 @router.post("/cerebro/prueba")
 def orden_de_prueba(user: User = Depends(con_llave), db: Session = Depends(get_db)):
-    """Simulacro: el Genio real decide una orden inventada con los profesionales reales.
+    """Simulacro: GOMO IA real decide una orden inventada con los profesionales reales.
     No se crea ninguna orden, no se avisa a nadie y no cuenta en las estadísticas."""
     import random
     from ..models import ahora
@@ -922,14 +922,14 @@ class Pregunta(BaseModel):
 
 @router.post("/cerebro/preguntar")
 def preguntar_al_cerebro(body: Pregunta, user: User = Depends(asigna), db: Session = Depends(get_db)):
-    """Chat con el Genio para ventas y el centro de control: responde con los datos del sistema."""
+    """Chat con GOMO IA para ventas y el centro de control: responde con los datos del sistema."""
     from .. import cerebro_chat
     return cerebro_chat.responder(db, user, body.texto)
 
 
 @router.post("/cerebro/consultar")
 def consultar_cerebro_ceo(body: Pregunta, user: User = Depends(con_llave), db: Session = Depends(get_db)):
-    """Chat del CEO en Genio AHA: además de lo de ventas, analiza cada departamento («¿cómo va finanzas hasta hoy?»)."""
+    """Chat del CEO en GOMO IA: además de lo de ventas, analiza cada departamento («¿cómo va finanzas hasta hoy?»)."""
     from .. import cerebro_chat
     return cerebro_chat.responder_ceo(db, user, body.texto)
 
@@ -943,7 +943,7 @@ def supervision_departamentos(periodo: str = "", user: User = Depends(con_llave)
 
 @router.get("/cerebro/consultas")
 def consultas_al_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
-    """El CEO ve qué le preguntan al Genio y qué no supo responder (para enseñarle)."""
+    """El CEO ve qué le preguntan a GOMO IA y qué no supo responder (para enseñarle)."""
     from ..models import ConsultaCerebro
     filas = db.scalars(select(ConsultaCerebro).order_by(ConsultaCerebro.id.desc()).limit(100)).all()
     return [{"pregunta": c.pregunta, "respuesta": c.respuesta, "entendida": c.entendida, "quien": (db.get(User, c.user_id).nombre if c.user_id and db.get(User, c.user_id) else ""),
@@ -973,10 +973,10 @@ def encender_cerebro(body: Encendido, user: User = Depends(con_llave), db: Sessi
             svc.asignar(db, o, user, "Cerebro apagado: asignación clásica", automatico=False)
             d = cerebro.ultima_decision(db, o.id)
             if d and d.resultado == "pendiente":
-                d.resultado, d.motivo, d.resuelto_en = "anulada", "Cerebro apagado", ahora()  # no cuenta como error del Genio
+                d.resultado, d.motivo, d.resuelto_en = "anulada", "Cerebro apagado", ahora()  # no cuenta como error de GOMO IA
     for u in db.scalars(select(User).where(User.rol.in_(("supervisor", "superadmin")), User.activo.is_(True))).all():
-        notificar(db, u.id, "Genio AHA " + ("encendido" if body.activo else "apagado"),
-                  "El Genio vuelve a repartir las órdenes." if body.activo else
+        notificar(db, u.id, "GOMO IA " + ("encendido" if body.activo else "apagado"),
+                  "GOMO IA vuelve a repartir las órdenes." if body.activo else
                   "Las órdenes se reparten con las reglas clásicas, sin IA" + (f": {body.motivo.strip()}" if body.motivo.strip() else "."), None)
     db.commit()
     return ver_cerebro(user, db)

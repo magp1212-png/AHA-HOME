@@ -35,7 +35,7 @@
   const CHEV = '<svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   const MENU = [
     { k: "inicio", t: "Panel principal", i: "⌂" },
-    { k: "cerebro", t: "Genio AHA", i: "🧞", ceo: true },
+    { k: "cerebro", t: "GOMO IA", i: "🤖", ceo: true },
     { sec: "REGISTROS" },
     { k: "clientes", t: "Clientes", i: "🙋" },
     { k: "empresas", t: "Empresas aliadas", i: "🏬" },
@@ -62,7 +62,7 @@
     { k: "historial", t: "Historial de actividad", i: "📒", ceo: true },
   ];
   const TITULOS = { inicio: ["Tableros", "Panel principal"], tecnicos: ["Técnicos instaladores", "Técnicos y ayudantes"], empresas: ["Registros", "Empresas aliadas"], clientes: ["Registros", "Clientes"],
-    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], asignaciones: ["Ventas", "Asignaciones por aprobar"], dotacion: ["Ventas", "Zonas de Caracas y personal"], cerebro: ["Tableros", "Genio AHA"], transacciones: ["Finanzas", "Transacciones"],
+    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], asignaciones: ["Ventas", "Asignaciones por aprobar"], dotacion: ["Ventas", "Zonas de Caracas y personal"], cerebro: ["Tableros", "GOMO IA"], transacciones: ["Finanzas", "Transacciones"],
     mensajeria: ["Centro de soporte", "Mensajería"], liquidaciones: ["Finanzas", "Liquidaciones"], verificaciones: ["Técnicos", "Verificaciones"], verificaciones_tecnicos: ["Técnicos instaladores", "Verificaciones"], transportistas: ["Conductores", "Conductores y ayudantes"],
     verificaciones_transportistas: ["Conductores", "Verificaciones"], reportes: ["Centro de soporte", "Reportes"],
     resenas: ["Centro de soporte", "Reseñas"], auditoria: ["Administración", "Auditoría del equipo"], usuarios: ["Administración", "Usuarios y permisos"], correos: ["Administración", "Correos corporativos"], historial: ["Administración", "Historial de actividad"], sistemas: ["Administración", "Departamento de sistemas"],
@@ -634,8 +634,8 @@
       <td>${ficha(x.modo === "sugerir" ? x.sugerido : x.asignado)}${x.requiere_dos ? `<div><span class="est info">Van 2 personas</span></div>` : ""}</td>
       <td style="white-space:nowrap">${x.modo === "sugerir" ? `<button class="btn pri" data-ap="${x.orden_id}">Aprobar</button>` : `<button class="btn pri" data-vb="${x.orden_id}">Está bien</button>`}
         <button class="btn sec" data-co="${x.orden_id}">Elegir a otro</button></td></tr>`).join("");
-    main.innerHTML += `<p class="total" style="margin-top:-6px">${c.activo ? `El Genio trabaja en modo <b>${esc(c.modo_texto)}</b>. Aquí apruebas lo que sugiere o corriges lo que asignó; cada corrección, con su motivo, le enseña.`
-        : "<b>El Genio AHA está apagado</b>: las órdenes se reparten solas con las reglas clásicas (guardia de la zona, menos trabajo y más cerca)."}</p>
+    main.innerHTML += `<p class="total" style="margin-top:-6px">${c.activo ? `GOMO IA trabaja en modo <b>${esc(c.modo_texto)}</b>. Aquí apruebas lo que sugiere o corriges lo que asignó; cada corrección, con su motivo, le enseña.`
+        : "<b>GOMO IA está apagada</b>: las órdenes se reparten solas con las reglas clásicas (guardia de la zona, menos trabajo y más cerca)."}</p>
       <div class="tabla"><div class="barra"><b style="flex:1">Por aprobar o revisar</b><span class="total">${c.pendientes.length}</span></div>
         <table><thead><tr><th>Orden</th><th>Servicio y revisión</th><th>Profesional</th><th></th></tr></thead><tbody>${filas || `<tr><td colspan="4" class="total">No hay nada pendiente.</td></tr>`}</tbody></table></div>
       <p class="error" id="ec"></p>
@@ -660,12 +660,12 @@
     main.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.ap}/aprobar`, { body: {} }).then(() => pintar()).catch(err)));
     main.querySelectorAll("[data-vb]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.vb}/visto-bueno`, { body: {} }).then(() => pintar()).catch(err)));
     main.querySelectorAll("[data-co]").forEach((b) => (b.onclick = () => {
-      b.closest("td").innerHTML = `<input id="mt" placeholder="¿Por qué? (le enseña al Genio)" style="${caja};margin-bottom:6px"><button class="btn pri" id="ok">Que el sistema elija otro</button>`;
+      b.closest("td").innerHTML = `<input id="mt" placeholder="¿Por qué? (le enseña a GOMO IA)" style="${caja};margin-bottom:6px"><button class="btn pri" id="ok">Que el sistema elija otro</button>`;
       $("#ok").onclick = () => api(`/supervisor/ordenes/${b.dataset.co}/reasignar`, { body: { motivo: $("#mt").value } }).then(() => pintar()).catch(err);
     }));
   }
 
-  // ---------- Genio AHA: solo el CEO, con su clave. ON/OFF, modo, aciertos y pesos ----------
+  // ---------- GOMO IA: solo el CEO, con su clave. ON/OFF, modo, aciertos y pesos ----------
   async function pagCerebro(main) {
     const cab = () => (S.llaveCerebro ? { "X-Cerebro": S.llaveCerebro } : {});
     const caja = "width:100%;height:42px;border-radius:10px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 12px";
@@ -674,7 +674,7 @@
     if (!c) {
       const a = await api("/supervisor/cerebro/acceso");
       main.innerHTML += `<div class="card" style="max-width:440px;margin:30px auto;text-align:center">
-        <div style="font-size:40px">🔒</div><div class="tit" style="margin:6px 0">${a.tiene_clave ? "Escribe tu clave del Genio AHA" : "Crea tu clave del Genio AHA"}</div>
+        <div style="font-size:40px">🔒</div><div class="tit" style="margin:6px 0">${a.tiene_clave ? "Escribe tu clave de GOMO IA" : "Crea tu clave de GOMO IA"}</div>
         <p class="total">${a.tiene_clave ? "Solo el CEO entra aquí. Se cierra solo tras 15 minutos sin uso." : "Primera vez: elige una clave de al menos 6 caracteres. Solo tú la sabrás; no se la des a nadie."}</p>
         <form id="fc" style="display:grid;gap:8px;margin-top:10px"><input id="k1" type="password" autocomplete="off" placeholder="Clave" style="${caja}">
           ${a.tiene_clave ? "" : `<input id="k2" type="password" autocomplete="off" placeholder="Repite la clave" style="${caja}">`}
@@ -690,27 +690,27 @@
       return;
     }
     const e = c.estadisticas, pct = e.porcentaje == null ? "—" : e.porcentaje + " %";
-    main.innerHTML += `<div style="display:flex;gap:10px;align-items:center;margin:-6px 0 12px"><p class="total" style="flex:1;margin:0">Solo tú entras aquí. Desde aquí enciendes o apagas el Genio, eliges cómo trabaja y le enseñas.</p>
+    main.innerHTML += `<div style="display:flex;gap:10px;align-items:center;margin:-6px 0 12px"><p class="total" style="flex:1;margin:0"><b>GOMO IA</b>, la inteligencia de GOMOTICA. Solo tú entras aquí. Desde aquí enciendes o apagas GOMO IA, eliges cómo trabaja y le enseñas.</p>
         <button class="btn sec" id="cc">🔒 Cerrar con clave</button></div>
       <div class="card" style="display:flex;gap:16px;align-items:center;margin-bottom:14px;min-height:0;border:2px solid ${c.activo ? "#1E8A4C" : "#D64545"}">
-        <button id="onoff" role="switch" aria-checked="${c.activo}" aria-label="Genio AHA encendido o apagado" style="width:92px;height:46px;border-radius:999px;border:0;cursor:pointer;position:relative;flex:none;background:${c.activo ? "#1E8A4C" : "#8A8FA8"}">
+        <button id="onoff" role="switch" aria-checked="${c.activo}" aria-label="GOMO IA encendida o apagada" style="width:92px;height:46px;border-radius:999px;border:0;cursor:pointer;position:relative;flex:none;background:${c.activo ? "#1E8A4C" : "#8A8FA8"}">
           <span style="position:absolute;top:5px;${c.activo ? "right:5px" : "left:5px"};width:36px;height:36px;border-radius:50%;background:#fff"></span>
           <b style="position:absolute;top:13px;${c.activo ? "left:12px" : "right:10px"};color:#fff;font-size:14px">${c.activo ? "ON" : "OFF"}</b></button>
-        <div style="flex:1"><b style="font-size:17px">${c.activo ? "Genio AHA encendido" : "Genio AHA apagado"}</b>
+        <div style="flex:1"><b style="font-size:17px">${c.activo ? "GOMO IA encendida" : "GOMO IA apagada"}</b>
           <div class="total">${c.activo ? "Reparte las órdenes con su puntuación y su modo de trabajo." : "La app reparte sola con las reglas clásicas: guardia de la zona, quien tenga menos trabajo y quien esté más cerca. Sin puntuación ni IA."}</div></div>
         <input id="mo" placeholder="Motivo (opcional)" style="${caja};max-width:240px"></div>
-      <div class="nuc" id="nuc"><div class="nuc-izq"><div class="nuc-esc"><canvas id="nuc-c" aria-label="Núcleo del Genio AHA: profesionales conectados en 3D; use la lista para elegir uno"></canvas><div id="nuc-etq"></div>
-          <div class="nuc-ne" id="nuc-ne">Genio AHA<small>con Claude</small></div>
+      <div class="nuc" id="nuc"><div class="nuc-izq"><div class="nuc-esc"><canvas id="nuc-c" aria-label="Núcleo de GOMO IA: profesionales conectados en 3D; use la lista para elegir uno"></canvas><div id="nuc-etq"></div>
+          <div class="nuc-ne" id="nuc-ne">GOMO IA<small>con Claude</small></div>
           <div class="nuc-ley"><span><i style="background:#CFD72A;box-shadow:0 0 8px #CFD72A"></i>De guardia (brilla)</span><span><i style="background:#3A3E66"></i>Fuera de guardia (apagado)</span><span><i style="background:#3DD68C"></i>Libre</span><span><i style="background:#F5B83D"></i>En camino</span><span><i style="background:#F2666A"></i>En servicio</span></div>
           <div class="nuc-aviso"><span id="nuc-msg" aria-live="polite">Cargando a los profesionales…</span></div></div>
         <div class="nuc-ctrl"><button class="btn pri" id="nuc-asig" type="button">Asignar una orden de prueba</button>
           <button class="btn sec" id="nuc-giro" type="button" aria-pressed="true">❚❚ Detener giro</button>
-          <span class="nuc-sua">La orden de prueba no se crea ni avisa a nadie: sirve para ver si el Genio reparte equilibrado.</span></div></div>
+          <span class="nuc-sua">La orden de prueba no se crea ni avisa a nadie: sirve para ver si GOMO IA reparte equilibrado.</span></div></div>
         <div class="nuc-lado"><div class="nuc-card" id="nuc-ficha"><b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p></div>
           <div class="nuc-card"><b>Profesionales <span class="nuc-sua" id="nuc-cuenta"></span></b><div class="nuc-lista" id="nuc-lista"></div></div></div></div>
       <div class="cmap"><div class="cmap-cab"><b>Caracas en vivo</b><span class="nuc-sua">los mismos profesionales del núcleo, en su ubicación · toca uno y se ilumina en los dos</span>
           <button class="btn sec" id="cmap-todo" type="button" style="padding:4px 10px;font-size:12px">Ver la Gran Caracas</button>
-          <span class="cmap-ver" id="cmap-ver" aria-live="off"><i></i>El Genio verifica todo cada 5 s</span></div>
+          <span class="cmap-ver" id="cmap-ver" aria-live="off"><i></i>GOMO IA verifica todo cada 5 s</span></div>
         <div class="cmap-m" id="cmap" role="region" aria-label="Mapa de Caracas con los profesionales y las órdenes de hoy"></div>
         <div class="cmap-ley"><span><i class="mk g libre"></i>De guardia</span><span><i class="mk o"></i>Fuera de guardia</span><span><i class="mk g libre base"></i>Sin ubicación en vivo (punto de su parroquia)</span>
           <span><i class="ord ok"></i>Orden de hoy</span><span><i class="ord alerta"></i>Orden con alarma</span><span>★ Tienda</span><span><b style="color:#B8BF16">━━</b> En camino</span></div></div>
@@ -727,14 +727,14 @@
         <div class="card"><div class="tit">Modo de trabajo</div>
           ${Object.entries(c.modos).map(([k, t]) => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="modo" value="${k}" ${k === c.modo ? "checked" : ""}> ${esc(t)}</label>`).join("")}
           <button class="btn pri" id="gm" style="margin-top:8px">Cambiar modo</button></div>
-        <div class="card"><div class="tit">Enseñar al Genio: pesos de la decisión</div>
+        <div class="card"><div class="tit">Enseñar a GOMO IA: pesos de la decisión</div>
           ${Object.entries(c.pesos).map(([k, v]) => `<div style="display:grid;grid-template-columns:190px 1fr 44px;gap:10px;align-items:center;padding:4px 0"><span>${esc(c.pesos_texto[k])}</span>
             <input type="range" min="0" max="60" value="${v}" data-pk="${k}" aria-label="${esc(c.pesos_texto[k])}"><b data-pv="${k}">${v}</b></div>`).join("")}
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sec" id="sp">Probar con las órdenes de la semana</button><button class="btn pri" id="ap">Aplicar si mejora</button></div>
           <div id="rs" class="total" style="margin-top:10px">Antes de cambiar los pesos se prueban con las órdenes de los últimos 7 días. Solo se aplican si el resultado no empeora.</div></div></div>
-      <div id="sup" style="margin-top:14px"><p class="total">El Genio está revisando los departamentos…</p></div>
+      <div id="sup" style="margin-top:14px"><p class="total">GOMO IA está revisando los departamentos…</p></div>
       <div id="dot" style="margin-top:14px"><p class="total">Calculando cuánta gente hace falta…</p></div>
-      <div id="apr" style="margin-top:14px"><p class="total">Cargando lo que el Genio va aprendiendo…</p></div>`;
+      <div id="apr" style="margin-top:14px"><p class="total">Cargando lo que GOMO IA va aprendiendo…</p></div>`;
     const err = (x) => { if (/clave/i.test(x.message)) { S.llaveCerebro = null; pintar(); } else $("#ec").textContent = x.message; };
     $("#cc").onclick = () => api("/supervisor/cerebro/cerrar", { body: {}, headers: cab() }).finally(() => { S.llaveCerebro = null; pintar(); });
     $("#onoff").onclick = () => api("/supervisor/cerebro/encendido", { method: "PUT", body: { activo: !c.activo, motivo: $("#mo").value }, headers: cab() }).then(() => pintar()).catch(err);
@@ -754,11 +754,11 @@
     chatCerebro();
   }
 
-  // ---------- Supervisión de los departamentos (Genio AHA, solo el CEO) ----------
+  // ---------- Supervisión de los departamentos (GOMO IA, solo el CEO) ----------
   async function supervisionDeptos(cab) {
     const r = await api("/supervisor/cerebro/supervision", { headers: cab() });
     const SEM = { bien: ["#1E8A4C", "Bien"], atencion: ["#B88A00", "Atención"], mal: ["#C23B3B", "Mal"] };
-    $("#sup").innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>El Genio supervisa los departamentos · ${esc(r.periodo)}</b>
+    $("#sup").innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>GOMO IA supervisa los departamentos · ${esc(r.periodo)}</b>
         <div class="total">Toca un departamento para ver el análisis completo, o pregúntale en el chat: «¿cómo va finanzas hasta hoy?».</div></div>
       <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:12px">${r.departamentos.map((d) => `<button type="button" class="card sup-d" data-dep="${d.clave}" style="text-align:left;cursor:pointer;border:2px solid ${SEM[d.nivel][0]};min-height:0">
         <div style="display:flex;gap:8px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:${SEM[d.nivel][0]}"></span><b>${esc(d.nombre)}</b><span class="total" style="margin-left:auto">${SEM[d.nivel][1]}</span></div>
@@ -767,7 +767,7 @@
   }
   const main_q = (sel) => document.querySelector(sel);
 
-  // ---------- Chat con el Genio (ventas y centro de control; en Genio AHA, el chat del CEO que supervisa todo) ----------
+  // ---------- Chat con GOMO IA (ventas y centro de control; en GOMO IA, el chat del CEO que supervisa todo) ----------
   let abrirChat = () => {};
   function chatCerebro() {
     const ceo = S.ruta === "cerebro" && !!S.llaveCerebro;
@@ -776,10 +776,10 @@
     if (!ceo && (!rutas.includes(S.ruta) || !puede("asignaciones"))) { $("#cc-btn")?.remove(); $("#cc-win")?.remove(); return; }
     if ($("#cc-btn")) return;
     const clave = ceo ? "ccHistCeo" : "ccHist";
-    S[clave] = S[clave] || [{ de: "cerebro", t: ceo ? "Hola, soy el Genio AHA. Supervisaré todos los departamentos por ti. Pregúntame, por ejemplo: «¿cómo va finanzas hasta hoy?» o «¿cómo vamos en todos los departamentos?»."
-      : "Hola, soy el Genio AHA. Pregúntame por guardias, órdenes, alarmas, zonas, personal o tiempos." }];
+    S[clave] = S[clave] || [{ de: "cerebro", t: ceo ? "Hola, soy GOMO IA. Supervisaré todos los departamentos por ti. Pregúntame, por ejemplo: «¿cómo va finanzas hasta hoy?» o «¿cómo vamos en todos los departamentos?»."
+      : "Hola, soy GOMO IA. Pregúntame por guardias, órdenes, alarmas, zonas, personal o tiempos." }];
     const b = document.createElement("button"); b.id = "cc-btn"; b.type = "button"; b.className = "cc-btn"; b.dataset.modo = ceo ? "ceo" : "ventas";
-    b.innerHTML = ceo ? "🧞 Hablar con el Genio" : "🧞 Preguntar al Genio";
+    b.innerHTML = ceo ? "🤖 Hablar con GOMO IA" : "🤖 Preguntar a GOMO IA";
     document.body.appendChild(b);
     const ruta = ceo ? "/supervisor/cerebro/consultar" : "/supervisor/cerebro/preguntar";
     const cab = () => (ceo && S.llaveCerebro ? { "X-Cerebro": S.llaveCerebro } : {});
@@ -792,8 +792,8 @@
     };
     const abrir = () => {
       if ($("#cc-win")) return;
-      const w = document.createElement("div"); w.id = "cc-win"; w.className = "cc-win"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "Chat con el Genio AHA");
-      w.innerHTML = `<div class="cc-cab"><b>🧞 Genio AHA</b><span class="total">${ceo ? "supervisa todos los departamentos · solo tú" : "responde con los datos del sistema"}</span><button type="button" class="cc-x" aria-label="Cerrar">✕</button></div>
+      const w = document.createElement("div"); w.id = "cc-win"; w.className = "cc-win"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "Chat con GOMO IA");
+      w.innerHTML = `<div class="cc-cab"><b>🤖 GOMO IA</b><span class="total">${ceo ? "supervisa todos los departamentos · solo tú" : "responde con los datos del sistema"}</span><button type="button" class="cc-x" aria-label="Cerrar">✕</button></div>
         <div class="cc-msgs" aria-live="polite"></div><div class="cc-sug">${sug.map((x) => `<button type="button">${esc(x)}</button>`).join("")}</div>
         <form class="cc-f"><input id="cc-in" placeholder="Escribe tu pregunta…" autocomplete="off" maxlength="500"><button class="btn pri" type="submit">Enviar</button></form>`;
       document.body.appendChild(w); pintarChat(); $("#cc-in").focus();
@@ -829,7 +829,7 @@
     await dotacionUI("#dotv", "/supervisor/dotacion", () => ({}));
   }
 
-  // ---------- ¿Cuánta gente necesito? (dotación calculada con la base de datos del Genio) ----------
+  // ---------- ¿Cuánta gente necesito? (dotación calculada con la base de datos de GOMO IA) ----------
   function dotacionCerebro(cab, valores) { return dotacionUI("#dot", "/supervisor/cerebro/dotacion", cab, valores); }
   async function dotacionUI(raiz, ruta, cab, valores) {
     const sel = valores?.sel || "";
@@ -848,7 +848,7 @@
       ["m:La Guaira (Vargas)", "La Guaira (Vargas)"], ["m:Plaza (Guarenas)", "Plaza (Guarenas)"], ["m:Zamora (Guatire)", "Zamora (Guatire)"],
       ["m:Los Salias", "Los Salias"], ["m:Carrizal", "Carrizal"], ["m:Guaicaipuro (Los Teques)", "Guaicaipuro (Los Teques)"]];
     $(raiz).innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>¿Cuánta gente necesito? · ${esc(r.seleccion)} · clientes de ${esc(r.tienda)}</b>
-        <div class="total" style="margin-top:4px">El Genio lo calcula con su base de datos. Elige una zona o un municipio, o escribe las órdenes por día que esperas.</div>
+        <div class="total" style="margin-top:4px">GOMO IA lo calcula con su base de datos. Elige una zona o un municipio, o escribe las órdenes por día que esperas.</div>
         <form id="dotf" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:10px">
           <label class="total">Zona de Caracas<br><select id="dz" style="${caja};width:170px">${OPC.map(([k, t]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${t}</option>`).join("")}</select></label>
           <label class="total">Órdenes en un día normal<br><input id="dn" type="number" min="0" max="500" step="1" value="${E.ordenes_normal.valor}" style="${caja}"></label>
@@ -872,13 +872,13 @@
     $("#dr").onclick = () => dotacionUI(raiz, ruta, cab, { sel: $("#dz").value }).catch(fallo);
   }
 
-  // ---------- Lo que el Genio aprende en el camino: llegadas, cierres y tiempos ----------
+  // ---------- Lo que GOMO IA aprende en el camino: llegadas, cierres y tiempos ----------
   async function aprendido(cab) {
     const e = await api("/supervisor/cerebro/tiempos?dias=90", { headers: cab() });
     const usa = (u) => (u === "aprendida" ? `<span class="est ok">Aprendido</span>` : `<span class="est neutro">${u === "base" ? "Velocidad base" : "Valor de arranque"}</span>`);
     const min = (x) => (x == null ? "—" : `${x} min`);
     const L = e.llegadas, pc = L.total ? Math.round((L.detectadas * 100) / L.total) : null;
-    $("#apr").innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>Lo que el Genio va aprendiendo · últimos ${e.dias} días</b>
+    $("#apr").innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>Lo que GOMO IA va aprendiendo · últimos ${e.dias} días</b>
         <div class="total" style="margin-top:4px">Detecta la llegada por la ubicación y el cierre de cada servicio, y con eso calcula sus propios tiempos. Con 5 casos de un tipo deja los valores de arranque y usa lo aprendido.</div>
         <div class="total" style="margin-top:6px">Llegadas registradas: <b>${L.total}</b>${pc != null ? ` · ${pc} % detectadas solas por la ubicación (${L.detectadas}) y ${L.a_mano} marcadas a mano` : ""}${e.precision.porcentaje != null ? ` · llegan a tiempo el <b>${e.precision.porcentaje} %</b>` : ""}</div></div>
       <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px">
@@ -895,9 +895,9 @@
         ${e.profesionales.map((x) => `<tr><td class="nombre">${esc(x.nombre)}</td><td>${x.servicios}</td><td><b>${x.ritmo}</b> <span class="total">${x.ritmo <= 90 ? "más rápido" : x.ritmo >= 115 ? "más lento" : "normal"}</span></td></tr>`).join("")}</tbody></table></div>` : ""}`;
   }
 
-  // ---------- Núcleo 3D: Genio AHA con Claude al centro; los profesionales en la circunferencia ----------
+  // ---------- Núcleo 3D: GOMO IA con Claude al centro; los profesionales en la circunferencia ----------
   // Cada alta nueva se agrega sola (se consulta cada 30 s). Brillan los de guardia activa; los demás quedan apagados.
-  // Mapa de ventas y del centro de control: el mismo de Genio AHA, sin los puntajes del Genio
+  // Mapa de ventas y del centro de control: el mismo de GOMO IA, sin los puntajes de GOMO IA
   async function mapaVentas() {
     let red = null, ultima = 0;
     const mapa = await mapaCaracas((id) => {
@@ -1007,7 +1007,7 @@
       marcar(id) { sel = id; pros.forEach((x) => { x.mk.setIcon(icono(x.d)); x.mk.setZIndexOffset(sel === x.d.id ? 1000 : x.d.de_guardia ? 500 : 0); }); },
       enfocar(id) { const x = pros.get(id); if (x) m.setView(x.mk.getLatLng(), Math.max(m.getZoom(), 14), { animate: true }); },
       todo() { m.fitBounds(gran || lim); },
-      prueba(lat, lng, id) {  // orden de prueba: marca que late y línea a quien elige el Genio (se borra sola)
+      prueba(lat, lng, id) {  // orden de prueba: marca que late y línea a quien elige GOMO IA (se borra sola)
         if (this._p) this._p.forEach((x) => m.removeLayer(x));
         const mk = L.marker([lat, lng], { icon: L.divIcon({ className: "", iconSize: [26, 26], iconAnchor: [13, 13], html: '<span class="ord-prueba">?</span>' }), zIndexOffset: 2000 }).bindTooltip("Orden de prueba").addTo(m);
         this._p = [mk];
@@ -1048,7 +1048,7 @@
     const claude = new T.Mesh(new T.OctahedronGeometry(0.75, 0), new T.MeshStandardMaterial({ color: 0xF2A65A, emissive: 0x9A5212 }));
     const o1 = new T.Mesh(new T.TorusGeometry(1.1, 0.03, 8, 64), new T.MeshBasicMaterial({ color: 0xF2A65A })), o2 = o1.clone(); o2.rotation.x = Math.PI / 2;
     nucleo.add(cerebroM, malla); if (activo) nucleo.add(claude, o1, o2);
-    $("#nuc-ne").innerHTML = activo ? "Genio AHA<small>con Claude</small>" : "Genio AHA · OFF<small>reglas clásicas</small>";
+    $("#nuc-ne").innerHTML = activo ? "GOMO IA<small>con Claude</small>" : "GOMO IA · OFF<small>reglas clásicas</small>";
     const R = 8.5;
     const aro = new T.Mesh(new T.TorusGeometry(R, 0.03, 8, 180), new T.MeshBasicMaterial({ color: 0x2A2F63 })); aro.rotation.x = Math.PI / 2; mundo.add(aro);
     const geoE = new T.SphereGeometry(0.42, 24, 18), geoH = new T.SphereGeometry(0.8, 24, 18), geoP = new T.SphereGeometry(0.13, 10, 8);
@@ -1107,7 +1107,7 @@
       p.btn.innerHTML = `<i style="background:${d.de_guardia ? "#CFD72A" : "#3A3E66"}"></i><span>${esc(d.nombre)} <small>· ${esc(d.perfil)}</small></span><small>${d.de_guardia ? "guardia" : "apagado"}</small>`;
       p.btn.onclick = () => elegir(p, true); $("#nuc-lista").appendChild(p.btn);
       pros.set(d.id, p);
-      if (animar) $("#nuc-msg").textContent = `Nuevo profesional conectado al Genio: ${d.nombre}.`;
+      if (animar) $("#nuc-msg").textContent = `Nuevo profesional conectado a GOMO IA: ${d.nombre}.`;
     }
     async function refrescar(primera) {
       if (!document.body.contains(cv)) return;
@@ -1130,7 +1130,7 @@
     const bGiro = $("#nuc-giro");
     const marcarGiro = () => { bGiro.textContent = giro ? "❚❚ Detener giro" : "▶ Girar"; bGiro.setAttribute("aria-pressed", String(giro)); };
     bGiro.onclick = () => { giro = !giro; marcarGiro(); }; marcarGiro();
-    // Orden de prueba: el Genio real decide una orden inventada (no se crea nada ni se avisa a nadie)
+    // Orden de prueba: GOMO IA real decide una orden inventada (no se crea nada ni se avisa a nadie)
     let probando = false;
     $("#nuc-asig").onclick = async () => {
       if (probando) return; probando = true; elegir(null, false);
@@ -1138,7 +1138,7 @@
       try {
         const r = await api("/supervisor/cerebro/prueba", { body: {}, headers: cab() });
         const o = r.orden;
-        msg.textContent = `Orden de prueba · ${o.servicio} en ${o.parroquia} (${o.municipio})${o.piso ? `, piso ${o.piso} ${o.ascensor ? "con" : "sin"} ascensor` : ""}. El Genio consulta a los ${r.profesionales} profesionales…`;
+        msg.textContent = `Orden de prueba · ${o.servicio} en ${o.parroquia} (${o.municipio})${o.piso ? `, piso ${o.piso} ${o.ascensor ? "con" : "sin"} ascensor` : ""}. GOMO IA consulta a los ${r.profesionales} profesionales…`;
         if (mapa) mapa.prueba(o.lat, o.lng, null);
         [...pros.values()].forEach((p, i) => setTimeout(() => pulso(p, 0xF2A65A, true), i * 40));
         await new Promise((ok) => setTimeout(ok, 1600));
@@ -1149,7 +1149,7 @@
         if (g) {
           elegir(g, true); if (mapa) mapa.prueba(o.lat, o.lng, g.d.id);
           const t = r.top.map((x, i) => `${i + 1}. ${x.nombre} (${x.puntos} pts, ${x.km} km)`).join(" · ");
-          msg.textContent = `${r.activo ? "El Genio" : "Reglas clásicas (Genio en OFF)"} elige a ${g.d.nombre}. ${t}. Es una prueba: no se creó ninguna orden.`;
+          msg.textContent = `${r.activo ? "GOMO IA" : "Reglas clásicas (GOMO IA en OFF)"} elige a ${g.d.nombre}. ${t}. Es una prueba: no se creó ninguna orden.`;
         } else msg.textContent = "Nadie podría tomar esta orden ahora: se avisaría al centro de control para activar la Guardia Retén. Es una prueba.";
         // Prueba de equilibrio: 30 órdenes repartidas en silencio por toda Caracas
         const e = r.equilibrio, mx = Math.max(1, ...e.reparto.map((x) => x.ordenes));
@@ -1164,12 +1164,12 @@
       probando = false;
     };
     await refrescar(true);
-    // El Genio verifica todo cada 5 segundos: el núcleo y el mapa se actualizan juntos
+    // GOMO IA verifica todo cada 5 segundos: el núcleo y el mapa se actualizan juntos
     const reloj = setInterval(() => (document.body.contains(cv) ? refrescar(false).catch(() => {}) : clearInterval(reloj)), 5000);
     const tic = setInterval(() => {
       const v = $("#cmap-ver"); if (!v) return clearInterval(tic);
       const s = Math.max(0, Math.round((Date.now() - ultimaVez) / 1000));
-      v.innerHTML = `<i class="${s < 2 ? "late" : ""}"></i>El Genio verifica todo cada 5 s · última hace ${s} s`;
+      v.innerHTML = `<i class="${s < 2 ? "late" : ""}"></i>GOMO IA verifica todo cada 5 s · última hace ${s} s`;
     }, 1000);
 
     // Giro, selección y tamaño
@@ -2174,7 +2174,7 @@
       else if (S.ruta === "mensajeria") await mensajeria(main);
       else await tabla(main, S.ruta);
     } catch (e) { main.innerHTML += `<p class="error">${esc(e.message)}</p>`; }
-    chatCerebro();  // ventana de chat con el Genio en las pantallas de ventas
+    chatCerebro();  // ventana de chat con GOMO IA en las pantallas de ventas
     anotarConsulta(main);
   }
 

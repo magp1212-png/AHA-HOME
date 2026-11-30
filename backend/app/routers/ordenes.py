@@ -236,7 +236,7 @@ def crear(body: NuevaOrden, user: User = Depends(require("agente", "supervisor")
     if body.lat is not None and body.lng is not None:
         o.ubicacion_fuente, o.ubicacion_confirmada = "caja", True
     else:
-        # El Genio convierte la dirección exacta en un pin del mapa; el cliente lo confirma o lo mueve después
+        # GOMO IA convierte la dirección exacta en un pin del mapa; el cliente lo confirma o lo mueve después
         from .. import geocodificar
         pin = geocodificar.ubicar(o.direccion, o.referencia)
         if pin:
@@ -421,7 +421,7 @@ class DatosOrden(BaseModel):
 @router.put("/ordenes/{orden_id}/datos")
 def completar_datos(orden_id: int, body: DatosOrden, user: User = Depends(require("agente", "supervisor", "tecnico_supervisor")),
                     db: Session = Depends(get_db)):
-    """Completar lo que la revisión del Genio marcó como faltante."""
+    """Completar lo que la revisión de GOMO IA marcó como faltante."""
     from .. import cerebro
     o = obtener(db, orden_id, user)
     if o.estado in ("completado", "cancelado"):

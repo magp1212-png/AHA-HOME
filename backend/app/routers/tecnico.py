@@ -50,7 +50,7 @@ class RegistroCampo(BaseModel):
     tienda_id: int
     conduce: bool = False  # al registrarse elige: conductor, instalador o ambas
     instala: bool = True
-    municipio: str = Field(default="", max_length=30)   # dónde vive: el Genio lo usa como ubicación base
+    municipio: str = Field(default="", max_length=30)   # dónde vive: GOMO IA lo usa como ubicación base
     parroquia: str = Field(default="", max_length=40)
 
 
@@ -360,7 +360,7 @@ class Jornada(BaseModel):
 
 @router.post("/jornada")
 def confirmar_jornada(body: Jornada, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
-    """Al empezar el día el profesional confirma su vehículo y si va con ayudante: el Genio solo le da lo que puede hacer."""
+    """Al empezar el día el profesional confirma su vehículo y si va con ayudante: GOMO IA solo le da lo que puede hacer."""
     t = mi_tecnico(user)
     if body.con_ayudante and not svc.ayudantes_disponibles(t):
         raise HTTPException(422, "No tienes ayudantes registrados y verificados: pídele a la oficina que lo agregue")

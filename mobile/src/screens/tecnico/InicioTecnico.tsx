@@ -23,7 +23,7 @@ export type Hoy = {
   jornada?: { confirmada: boolean; conduce: boolean; vehiculo: string; vehiculo_ok: boolean | null; con_ayudante: boolean | null; tiene_ayudantes: boolean } | null;
 };
 
-/** Al empezar el día: el profesional confirma su vehículo y si sale con ayudante. Así el Genio solo le da lo que puede hacer. */
+/** Al empezar el día: el profesional confirma su vehículo y si sale con ayudante. Así GOMO IA solo le da lo que puede hacer. */
 function TarjetaJornada({ j, onListo }: { j: NonNullable<Hoy["jornada"]>; onListo: () => void }) {
   const [vehiculo, setVehiculo] = useState(j.conduce);
   const [ayudante, setAyudante] = useState(j.tiene_ayudantes);

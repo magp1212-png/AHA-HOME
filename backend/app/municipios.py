@@ -1,7 +1,7 @@
 """Municipios y parroquias de la Gran Caracas (Distrito Metropolitano y alrededores), con su zona y un punto central aproximado.
 
 El profesional elige su municipio y su parroquia al registrarse. El punto central sirve de ubicación base
-para el Genio de asignación cuando todavía no hay ubicación en vivo. Las coordenadas son aproximadas.
+para GOMO IA de asignación cuando todavía no hay ubicación en vivo. Las coordenadas son aproximadas.
 """
 
 # municipio → (zona por defecto, {parroquia: (zona, lat, lng)})

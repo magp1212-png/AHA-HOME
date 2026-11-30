@@ -487,7 +487,7 @@ b.acento,.acento{color:var(--acento)}
 .pf-clave>div{flex:1;min-width:220px;display:flex;flex-direction:column;gap:2px}
 .pf-clave-num{font:800 30px/1 ui-monospace,"SF Mono",Consolas,monospace;letter-spacing:.12em;padding:10px 16px;border-radius:12px;background:var(--vidrio2)}
 
-/* Núcleo 3D del Genio AHA (sala de control: siempre oscura, a propósito) */
+/* Núcleo 3D de GOMO IA (sala de control: siempre oscura, a propósito) */
 .nuc { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; margin-bottom: 14px }
 .nuc-esc { position: relative; height: 560px; border-radius: 20px; overflow: hidden; border: 1px solid #2A2F63; background: radial-gradient(70% 70% at 50% 48%, #20245A 0%, #0B0D20 72%); color: #ECEEFA }
 .nuc-esc canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none }
@@ -515,7 +515,7 @@ b.acento,.acento{color:var(--acento)}
 .nuc-pro i { width: 10px; height: 10px; border-radius: 50% } .nuc-pro small { color: var(--suave, #777) }
 @media (max-width: 1100px) { .nuc { grid-template-columns: minmax(0, 1fr) } .nuc-esc { height: 460px } }
 
-/* Mapa de Caracas en vivo del Genio AHA */
+/* Mapa de Caracas en vivo de GOMO IA */
 .cmap { margin-bottom: 14px; border-radius: 20px; overflow: hidden; border: 1px solid #2A2F63; background: #0B0D20; color: #ECEEFA }
 .cmap-cab { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; padding: 12px 14px }
 .cmap-cab .nuc-sua { color: #A6ABCF }
@@ -544,7 +544,7 @@ b.acento,.acento{color:var(--acento)}
 @media (max-width: 700px) { .cmap-m { height: 380px } .cmap-ver { margin-left: 0 } }
 @media (prefers-reduced-motion: reduce) { .cmap-ver i.late { box-shadow: none } }
 
-/* Chat con el Genio AHA */
+/* Chat con GOMO IA */
 .cc-btn { position: fixed; right: max(18px, env(safe-area-inset-right, 0px)); bottom: max(18px, env(safe-area-inset-bottom, 0px)); z-index: 60; border: 0; border-radius: 999px; padding: 12px 18px;
   background: #21244D; color: #fff; font: 700 14px Inter, system-ui, sans-serif; box-shadow: 0 8px 24px rgba(33,36,77,.35); cursor: pointer }
 .cc-btn:focus-visible { outline: 3px solid #CFD72A; outline-offset: 2px }
@@ -567,7 +567,7 @@ b.acento,.acento{color:var(--acento)}
 .sup-d:focus-visible { outline: 3px solid #CFD72A; outline-offset: 2px }
 @media (max-width: 900px) { #sup .grid { grid-template-columns: minmax(0, 1fr) !important } }
 
-/* Chat del Genio: siempre blanco sólido y con letras oscuras, en tema claro y oscuro (que no se confunda con lo de atrás) */
+/* Chat de GOMO IA: siempre blanco sólido y con letras oscuras, en tema claro y oscuro (que no se confunda con lo de atrás) */
 .cc-win, [data-tema="oscuro"] .cc-win { background: #FFFFFF !important; color: #17192F !important; border: 1px solid #D5D8E8 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; opacity: 1 }
 .cc-win .cc-cab { background: #21244D; color: #FFFFFF; border-bottom: 0 }
 .cc-win .cc-cab .total { color: #CDD0EA } .cc-win .cc-x { color: #FFFFFF }
