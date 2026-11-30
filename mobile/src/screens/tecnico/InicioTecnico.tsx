@@ -77,7 +77,7 @@ export default function InicioTecnico() {
   const colorGuardia = !hoy ? C.gris : hoy.ausente ? C.error : hoy.de_guardia || hoy.respaldo_activo ? C.ok : C.gris;
 
   return (
-    <Pantalla titulo="AHA HOME Técnico" subtitulo={hoy?.tienda} volver={false} onRefresh={cargar}
+    <Pantalla titulo="AHA HOME" subtitulo={hoy?.tienda} volver={false} onRefresh={cargar}
       izquierda={<HamburguesaTecnico />} derecha={<Campana />} abajo={<MenuTecnico activo="inicio" />}>
       <AvisoPanel />
       {!hoy ? (error ? <Aviso texto={error} /> : <Cargando />) : (
