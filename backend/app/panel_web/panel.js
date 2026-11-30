@@ -699,12 +699,13 @@
         <div style="flex:1"><b style="font-size:17px">${c.activo ? "Genio AHA encendido" : "Genio AHA apagado"}</b>
           <div class="total">${c.activo ? "Reparte las órdenes con su puntuación y su modo de trabajo." : "La app reparte sola con las reglas clásicas: guardia de la zona, quien tenga menos trabajo y quien esté más cerca. Sin puntuación ni IA."}</div></div>
         <input id="mo" placeholder="Motivo (opcional)" style="${caja};max-width:240px"></div>
-      <div class="nuc" id="nuc"><div class="nuc-esc"><canvas id="nuc-c" aria-label="Núcleo del Genio AHA: profesionales conectados en 3D; use la lista para elegir uno"></canvas><div id="nuc-etq"></div>
+      <div class="nuc" id="nuc"><div class="nuc-izq"><div class="nuc-esc"><canvas id="nuc-c" aria-label="Núcleo del Genio AHA: profesionales conectados en 3D; use la lista para elegir uno"></canvas><div id="nuc-etq"></div>
           <div class="nuc-ne" id="nuc-ne">Genio AHA<small>con Claude</small></div>
           <div class="nuc-ley"><span><i style="background:#CFD72A;box-shadow:0 0 8px #CFD72A"></i>De guardia (brilla)</span><span><i style="background:#3A3E66"></i>Fuera de guardia (apagado)</span><span><i style="background:#3DD68C"></i>Libre</span><span><i style="background:#F5B83D"></i>En camino</span><span><i style="background:#F2666A"></i>En servicio</span></div>
-          <div class="nuc-bar"><span id="nuc-msg" aria-live="polite">Cargando a los profesionales…</span>
-            <button class="btn pri" id="nuc-asig" type="button">Asignar una orden de prueba</button>
-            <button class="btn sec" id="nuc-giro" type="button" aria-pressed="true">❚❚ Detener giro</button></div></div>
+          <div class="nuc-aviso"><span id="nuc-msg" aria-live="polite">Cargando a los profesionales…</span></div></div>
+        <div class="nuc-ctrl"><button class="btn pri" id="nuc-asig" type="button">Asignar una orden de prueba</button>
+          <button class="btn sec" id="nuc-giro" type="button" aria-pressed="true">❚❚ Detener giro</button>
+          <span class="nuc-sua">La orden de prueba no se crea ni avisa a nadie: sirve para ver si el Genio reparte equilibrado.</span></div></div>
         <div class="nuc-lado"><div class="nuc-card" id="nuc-ficha"><b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p></div>
           <div class="nuc-card"><b>Profesionales <span class="nuc-sua" id="nuc-cuenta"></span></b><div class="nuc-lista" id="nuc-lista"></div></div></div></div>
       <div class="cmap"><div class="cmap-cab"><b>Caracas en vivo</b><span class="nuc-sua">los mismos profesionales del núcleo, en su ubicación · toca uno y se ilumina en los dos</span>
