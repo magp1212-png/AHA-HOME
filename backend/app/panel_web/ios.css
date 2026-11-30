@@ -498,7 +498,11 @@ b.acento,.acento{color:var(--acento)}
 .nuc-ne small { display: block; font-weight: 600; font-size: 11px; color: #F2A65A }
 .nuc-ley { position: absolute; top: 10px; right: 10px; display: grid; gap: 3px; font-size: 11.5px; background: rgba(11,13,32,.8); padding: 8px 10px; border-radius: 12px; border: 1px solid #2A2F63 }
 .nuc-ley span { display: flex; gap: 6px; align-items: center } .nuc-ley i { width: 10px; height: 10px; border-radius: 50% }
-.nuc-msg { position: absolute; left: 10px; right: 10px; bottom: 10px; font-size: 13px; font-weight: 600; background: rgba(11,13,32,.88); border: 1px solid #2A2F63; border-radius: 12px; padding: 8px 12px }
+.nuc-bar { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; background: rgba(11,13,32,.88); border: 1px solid #2A2F63; border-radius: 12px; padding: 7px 10px }
+.nuc-bar #nuc-msg { flex: 1 1 280px; min-width: 0 }
+.nuc-bar .btn { padding: 6px 12px; font-size: 12.5px }
+.ord-prueba { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: #F2A65A; color: #0B0D20; font: 800 13px Inter, sans-serif; border: 2px solid #fff; box-shadow: 0 0 0 6px rgba(242,166,90,.35) }
+.nuc-msg-viejo { position: absolute; left: 10px; right: 10px; bottom: 10px; font-size: 13px; font-weight: 600; background: rgba(11,13,32,.88); border: 1px solid #2A2F63; border-radius: 12px; padding: 8px 12px }
 .nuc-lado { display: grid; gap: 12px; align-content: start }
 .nuc-card { background: var(--panel, #fff); border: 1px solid var(--borde, #ddd); border-radius: 16px; padding: 12px 14px; display: grid; gap: 8px }
 .nuc-sua { color: var(--suave, #777); font-size: 12.5px; font-weight: 500 }

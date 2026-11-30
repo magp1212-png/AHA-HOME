@@ -106,18 +106,23 @@ def elegir_tecnico(db: Session, orden: Orden, pesos_: dict | None = None, carga_
             return (round(cerebro.total(f, p), 3), -cargas[t.id], -t.id)
         return max(lista, key=puntos)
 
+    for _, lista in niveles(orden, todos, cargar):
+        if (t := mejor(lista)):
+            return t
+    return None
+
+
+def niveles(orden: Orden, todos: list, cargar) -> list[tuple[str, list]]:
+    """Los niveles en orden de preferencia: el primero que tenga a alguien es donde compite la puntuación."""
+    guardia = grupo_de_guardia(dt.date.fromisoformat(orden.fecha))
     # El respaldo del día y la Guardia Retén, una vez activados, trabajan como uno más de la guardia
     refuerzo = lambda t: (t.grupo == "RETEN" and t.reten_activo) or t.respaldo_activo_fecha == orden.fecha
-    misma_zona = [t for t in todos if (t.grupo == guardia or refuerzo(t)) and t.tienda.zona == orden.zona]
-    if (t := mejor(misma_zona)):
-        return t
-    vecinos = [t for t in todos if t.grupo == guardia and t.tienda.zona in VECINAS.get(orden.zona, ())
-               and cargar(t.id, orden.fecha) == 0]
-    if (t := mejor(vecinos)):
-        return t
     reten = [t for t in todos if refuerzo(t)]
-    same = [t for t in reten if t.tienda.zona == orden.zona]
-    return mejor(same) or mejor(reten)
+    return [("De guardia en la zona", [t for t in todos if (t.grupo == guardia or refuerzo(t)) and t.tienda.zona == orden.zona]),
+            ("De guardia en la zona vecina, sin órdenes", [t for t in todos if t.grupo == guardia and t.tienda.zona in VECINAS.get(orden.zona, ())
+                                                          and cargar(t.id, orden.fecha) == 0]),
+            ("Guardia Retén o respaldo de la zona", [t for t in reten if t.tienda.zona == orden.zona]),
+            ("Guardia Retén o respaldo", reten)]
 
 
 def ahora_utc() -> dt.datetime:

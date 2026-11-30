@@ -1826,6 +1826,13 @@ def test_pesos_solo_cambian_si_la_simulacion_no_empeora(client):
     red = client.get("/supervisor/cerebro/red", headers=ceo).json()
     assert len(red["profesionales"]) == 10 and all("de_guardia" in x and "puntos" in x for x in red["profesionales"])
     assert client.get("/supervisor/cerebro/red", headers=login(client, "supervisor@ahahome.test")).status_code == 403
+    antes = client.get("/ordenes", headers=login(client, "supervisor@ahahome.test")).json()
+    pr = client.post("/supervisor/cerebro/prueba", headers=ceo).json()
+    assert pr["orden"]["parroquia"] and pr["profesionales"] >= 1 and "ganador" in pr
+    eq = pr["equilibrio"]
+    assert eq["ordenes"] == 30 and sum(x["ordenes"] for x in eq["reparto"]) + eq["sin_profesional"] == 30 and "veredicto" in eq
+    assert len(client.get("/ordenes", headers=login(client, "supervisor@ahahome.test")).json()) == len(antes)  # no crea nada
+    assert client.post("/supervisor/cerebro/prueba", headers=login(client, "supervisor@ahahome.test")).status_code == 403
     mv = client.get("/supervisor/mapa-vivo", headers=login(client, "supervisor@ahahome.test")).json()
     assert len(mv["profesionales"]) == 10 and "puntos" not in mv["profesionales"][0] and "lat" in mv["profesionales"][0] and "pesos" not in mv
     sim = client.post("/supervisor/cerebro/simular", json={"tiempo": 30, "equidad": 25, "calidad": 20, "ruta": 15, "experiencia": 10}, headers=ceo).json()

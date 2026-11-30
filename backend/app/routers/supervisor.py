@@ -746,6 +746,117 @@ def tiempos_cerebro(dias: int = 90, user: User = Depends(con_llave), db: Session
     return llegada.estadistica(db, max(7, min(365, dias)))
 
 
+ORDENES_EQUILIBRIO = 30
+
+
+def _prueba_equilibrio(db: Session, tienda) -> dict:
+    """El cerebro reparte en silencio 30 órdenes de prueba por toda Caracas (sin crear nada) y revisa si queda equilibrado:
+    que ninguna orden quede sin profesional, que el trabajo quede parejo entre los de guardia y que las distancias sean razonables."""
+    import random
+    import statistics
+    hoy_ = asignacion.hoy().isoformat()
+    puntos = [(m, p, *v) for m, ps in municipios.MUNICIPIOS.items() for p, v in ps.items()]
+    rnd = random.Random()
+    cargas: dict[int, int] = {}
+    base = {}
+    reparto: dict[int, int] = {}
+    kms, sin, por_zona = [], 0, {}
+    calif = cerebro.calificaciones(db)
+    for i in range(ORDENES_EQUILIBRIO):
+        m, parroquia, zona_p, lat, lng = rnd.choice(puntos)
+        zona = {"Oeste": "Oeste", "Centro": "Central", "Este": "Este"}.get(zona_p, "Central")
+        tipo = rnd.choice(["traslado", "instalacion", "traslado_instalacion"])
+        o = Orden(id=None, codigo=f"EQ{i}", fecha=hoy_, franja="10:00-12:00", zona=zona, lat=lat, lng=lng, tipo_servicio=tipo,
+                  tienda_id=tienda.id if tienda else None, rechazados=[], requiere_dos=False)
+
+        def carga_sim(tid, f):
+            if tid not in base:
+                base[tid] = asignacion.carga(db, tid, f)
+            return base[tid] + cargas.get(tid, 0)
+        t = asignacion.elegir_tecnico(db, o, carga_fn=carga_sim, calif=calif, en_vivo=True, excluir=())
+        z = por_zona.setdefault(zona, {"ordenes": 0, "sin": 0})
+        z["ordenes"] += 1
+        if not t:
+            sin += 1; z["sin"] += 1
+            continue
+        cargas[t.id] = cargas.get(t.id, 0) + 1
+        reparto[t.id] = reparto.get(t.id, 0) + 1
+        vivo = bool(t.comparte_ubicacion and t.lat_actual is not None)
+        kms.append(asignacion.distancia_km(t.lat_actual if vivo else (t.lat or t.tienda.lat), t.lng_actual if vivo else (t.lng or t.tienda.lng), lat, lng))
+    guardia = [t for t in asignacion._candidatos(db) if asignacion.de_guardia(t) and t.ausente_fecha != hoy_]
+    filas = sorted(({"id": t.id, "nombre": t.user.nombre, "ordenes": reparto.get(t.id, 0)} for t in guardia), key=lambda x: -x["ordenes"])
+    otros = [{"id": tid, "nombre": db.get(Tecnico, tid).user.nombre, "ordenes": n} for tid, n in reparto.items() if tid not in {t.id for t in guardia}]
+    ns = [x["ordenes"] for x in filas]
+    dif = (max(ns) - min(ns)) if ns else 0
+    km = round(statistics.mean(kms), 1) if kms else None
+    problemas = []
+    if sin:
+        problemas.append(f"{sin} de {ORDENES_EQUILIBRIO} órdenes quedarían sin profesional: falta gente de guardia o de retén en " +
+                         ", ".join(z for z, v in por_zona.items() if v["sin"]))
+    if ns and dif > max(2, round(ORDENES_EQUILIBRIO / max(1, len(ns)) * 0.5)):
+        problemas.append(f"El trabajo queda disparejo: uno recibiría {max(ns)} órdenes y otro {min(ns)}")
+    if km is not None and km > 8:
+        problemas.append(f"Las distancias son largas: {km} km en promedio")
+    if not guardia:
+        problemas.append("No hay nadie de guardia hoy")
+    return {"ordenes": ORDENES_EQUILIBRIO, "sin_profesional": sin, "km_promedio": km, "diferencia": dif,
+            "reparto": filas + otros, "zonas": por_zona, "equilibrado": not problemas, "problemas": problemas,
+            "veredicto": "Equilibrado: reparte parejo, cubre toda Caracas y con distancias razonables." if not problemas else "Revisar: " + "; ".join(problemas) + "."}
+
+
+@router.post("/cerebro/prueba")
+def orden_de_prueba(user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Simulacro: el cerebro real decide una orden inventada con los profesionales reales.
+    No se crea ninguna orden, no se avisa a nadie y no cuenta en las estadísticas."""
+    import random
+    from ..models import ahora
+    m = random.choice(list(municipios.MUNICIPIOS))
+    parroquia = random.choice(list(municipios.MUNICIPIOS[m]))
+    zona_p, lat, lng = municipios.MUNICIPIOS[m][parroquia]
+    lat, lng = lat + random.uniform(-0.004, 0.004), lng + random.uniform(-0.004, 0.004)
+    tipo = random.choice(["traslado", "instalacion", "traslado_instalacion"])
+    piso = random.choice([0, 0, 2, 6]); ascensor = piso < 3
+    zona = {"Oeste": "Oeste", "Centro": "Central", "Este": "Este"}.get(zona_p, "Central")
+    tienda = db.scalars(select(Tienda).order_by(Tienda.id)).first()
+    o = Orden(id=None, codigo="PRUEBA", fecha=asignacion.hoy().isoformat(), franja="10:00-12:00", zona=zona, lat=lat, lng=lng,
+              tipo_servicio=tipo, piso=piso, ascensor=ascensor, tienda_id=tienda.id if tienda else None, rechazados=[],
+              requiere_dos=bool(piso >= 3 and not ascensor and tipo != "instalacion"))
+    try:
+        todos = [t for t in asignacion._candidatos(db) if t.ausente_fecha != o.fecha]
+        habiles = [t for t in todos if asignacion.apto(t, o)]
+        ganador = asignacion.elegir_tecnico(db, o, excluir=())
+        cargar = lambda tid, f: asignacion.carga(db, tid, f)
+        nivel, aptos = "", []
+        for nombre_nivel, lista in asignacion.niveles(o, habiles, cargar):  # donde compitió de verdad
+            if lista:
+                nivel, aptos = nombre_nivel, lista
+                break
+        calif = cerebro.calificaciones(db)
+        pesos_ = cerebro.pesos(db)
+        cargas = {t.id: asignacion.carga(db, t.id, o.fecha) for t in aptos}
+        minimo = min(cargas.values()) if cargas else 0
+        top = []
+        for t in aptos:
+            prom, hechos = calif.get(t.id, (None, 0))
+            al_dia = bool(t.comparte_ubicacion and t.ubicacion_en and (ahora() - t.ubicacion_en).total_seconds() <= 600)
+            f = cerebro.factores(t, lat, lng, cargas[t.id], minimo, prom, hechos, al_dia)
+            top.append({"id": t.id, "nombre": t.user.nombre, "puntos": round(cerebro.total(f, pesos_)),
+                        "km": round(asignacion.distancia_km(t.lat_actual if al_dia else (t.lat or t.tienda.lat), t.lng_actual if al_dia else (t.lng or t.tienda.lng), lat, lng), 1)})
+        top.sort(key=lambda x: -x["puntos"])
+        gana = {"id": ganador.id, "nombre": ganador.user.nombre} if ganador else None
+        n_todos, n_aptos = len(todos), len(aptos)
+        equilibrio = _prueba_equilibrio(db, tienda)
+    finally:
+        db.expunge_all()
+        db.rollback()
+    texto = {"traslado": "Traslado", "instalacion": "Instalación", "traslado_instalacion": "Traslado e instalación"}[tipo]
+    return {"orden": {"lat": lat, "lng": lng, "municipio": m, "parroquia": parroquia, "servicio": texto, "piso": piso, "ascensor": ascensor,
+                      "dos": o.requiere_dos},
+            "profesionales": n_todos, "aptos": [x["id"] for x in top], "descartados": n_todos - n_aptos, "nivel": nivel,
+            "ganador": gana, "top": top[:3], "equilibrio": equilibrio,
+            "activo": cerebro.activo(db)}
+
+
 class Encendido(BaseModel):
     activo: bool
     motivo: str = Field(default="", max_length=200)

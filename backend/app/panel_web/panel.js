@@ -702,7 +702,9 @@
       <div class="nuc" id="nuc"><div class="nuc-esc"><canvas id="nuc-c" aria-label="Núcleo del Cerebro AHA: profesionales conectados en 3D; use la lista para elegir uno"></canvas><div id="nuc-etq"></div>
           <div class="nuc-ne" id="nuc-ne">Cerebro AHA<small>con Claude</small></div>
           <div class="nuc-ley"><span><i style="background:#CFD72A;box-shadow:0 0 8px #CFD72A"></i>De guardia (brilla)</span><span><i style="background:#3A3E66"></i>Fuera de guardia (apagado)</span><span><i style="background:#3DD68C"></i>Libre</span><span><i style="background:#F5B83D"></i>En camino</span><span><i style="background:#F2666A"></i>En servicio</span></div>
-          <div class="nuc-msg" id="nuc-msg" aria-live="polite">Cargando a los profesionales…</div></div>
+          <div class="nuc-bar"><span id="nuc-msg" aria-live="polite">Cargando a los profesionales…</span>
+            <button class="btn pri" id="nuc-asig" type="button">Asignar una orden de prueba</button>
+            <button class="btn sec" id="nuc-giro" type="button" aria-pressed="true">❚❚ Detener giro</button></div></div>
         <div class="nuc-lado"><div class="nuc-card" id="nuc-ficha"><b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p></div>
           <div class="nuc-card"><b>Profesionales <span class="nuc-sua" id="nuc-cuenta"></span></b><div class="nuc-lista" id="nuc-lista"></div></div></div></div>
       <div class="cmap"><div class="cmap-cab"><b>Caracas en vivo</b><span class="nuc-sua">los mismos profesionales del núcleo, en su ubicación · toca uno y se ilumina en los dos</span>
@@ -834,6 +836,15 @@
       marcar(id) { sel = id; pros.forEach((x) => { x.mk.setIcon(icono(x.d)); x.mk.setZIndexOffset(sel === x.d.id ? 1000 : x.d.de_guardia ? 500 : 0); }); },
       enfocar(id) { const x = pros.get(id); if (x) m.setView(x.mk.getLatLng(), Math.max(m.getZoom(), 14), { animate: true }); },
       todo() { m.fitBounds(lim); },
+      prueba(lat, lng, id) {  // orden de prueba: marca que late y línea a quien elige el cerebro (se borra sola)
+        if (this._p) this._p.forEach((x) => m.removeLayer(x));
+        const mk = L.marker([lat, lng], { icon: L.divIcon({ className: "", iconSize: [26, 26], iconAnchor: [13, 13], html: '<span class="ord-prueba">?</span>' }), zIndexOffset: 2000 }).bindTooltip("Orden de prueba").addTo(m);
+        this._p = [mk];
+        const x = id && pros.get(id);
+        if (x) this._p.push(L.polyline([x.mk.getLatLng(), [lat, lng]], { color: "#F2A65A", weight: 4, dashArray: "8 8" }).addTo(m));
+        m.setView([lat, lng], Math.max(m.getZoom(), 13), { animate: true });
+        clearTimeout(this._t); this._t = setTimeout(() => (this._p || []).forEach((y) => m.removeLayer(y)), 30000);
+      },
     };
     new ResizeObserver(() => m.invalidateSize()).observe(caja);
     return api_;
@@ -899,8 +910,9 @@
         <div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:28px;color:#B8BF16">${d.puntos}</b><span class="nuc-sua">puntos para una orden cerca de su tienda</span></div>
         ${Object.keys(d.factores).map((k) => `<div class="nuc-fac"><span>${NOM[k]}</span><span class="nuc-bar"><i style="width:${d.factores[k]}%"></i></span><span>${d.factores[k]}</span></div>`).join("")}`;
     }
+    let fichaFija = false;  // el resultado de la prueba de equilibrio queda a la vista hasta que se elija a alguien
     function elegir(p, traer) {
-      sel = p; pros.forEach(estilo);
+      sel = p; fichaFija = false; pros.forEach(estilo);
       if (mapa) mapa.marcar(p ? p.d.id : null);
       if (!p) { $("#nuc-ficha").innerHTML = `<b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p>`; return; }
       ficha(p); for (let j = 0; j < 3; j++) setTimeout(() => pulso(p, 0xCFD72A, true), j * 250);
@@ -929,7 +941,7 @@
       red.profesionales.forEach((d) => { const p = pros.get(d.id); if (p) p.d = d; else { agregar(d, !primera); nuevos++; } });
       [...pros.keys()].forEach((id) => { if (!red.profesionales.some((d) => d.id === id)) { const p = pros.get(id); mundo.remove(p.m, p.halo, p.rama); p.etq.remove(); p.btn.remove(); pros.delete(id); if (sel === p) sel = null; } });
       if (nuevos || primera) colocar(); else pros.forEach(estilo);
-      if (sel) ficha(sel);
+      if (sel && !fichaFija) ficha(sel);
       const g = red.profesionales.filter((d) => d.de_guardia).length;
       $("#nuc-cuenta").textContent = `· ${red.profesionales.length} conectados · ${g} de guardia (Grupo ${red.guardia_hoy})`;
       if (mapa) mapa.pintar(red);
@@ -939,6 +951,43 @@
     let ultimaVez = 0;
     const mapa = await mapaCaracas((id) => { const p = pros.get(id); if (p) elegir(p, true); }).catch((x) => { $("#cmap").innerHTML = `<p class="nuc-sua" style="padding:14px">No se pudo cargar el mapa: ${esc(x.message)}</p>`; return null; });
     if (mapa) $("#cmap-todo").onclick = () => mapa.todo();
+    // Detener o reanudar el giro de la circunferencia
+    const bGiro = $("#nuc-giro");
+    const marcarGiro = () => { bGiro.textContent = giro ? "❚❚ Detener giro" : "▶ Girar"; bGiro.setAttribute("aria-pressed", String(giro)); };
+    bGiro.onclick = () => { giro = !giro; marcarGiro(); }; marcarGiro();
+    // Orden de prueba: el cerebro real decide una orden inventada (no se crea nada ni se avisa a nadie)
+    let probando = false;
+    $("#nuc-asig").onclick = async () => {
+      if (probando) return; probando = true; elegir(null, false);
+      const msg = $("#nuc-msg");
+      try {
+        const r = await api("/supervisor/cerebro/prueba", { body: {}, headers: cab() });
+        const o = r.orden;
+        msg.textContent = `Orden de prueba · ${o.servicio} en ${o.parroquia} (${o.municipio})${o.piso ? `, piso ${o.piso} ${o.ascensor ? "con" : "sin"} ascensor` : ""}. El cerebro consulta a los ${r.profesionales} profesionales…`;
+        if (mapa) mapa.prueba(o.lat, o.lng, null);
+        [...pros.values()].forEach((p, i) => setTimeout(() => pulso(p, 0xF2A65A, true), i * 40));
+        await new Promise((ok) => setTimeout(ok, 1600));
+        msg.textContent = `Descarta a ${r.descartados} (perfil, jornada, guardia, zona o ausencia). Compiten ${r.aptos.length}${r.nivel ? ` · ${r.nivel.toLowerCase()}` : ""}. Puntuando…`;
+        pros.forEach((p) => { if (!r.aptos.includes(p.d.id)) { p.rama.material.opacity = 0.04; p.mat.emissiveIntensity = 0.04; p.etq.classList.add("tenue"); } else pulso(p, 0xCFD72A, false); });
+        await new Promise((ok) => setTimeout(ok, 1800));
+        const g = r.ganador && pros.get(r.ganador.id);
+        if (g) {
+          elegir(g, true); if (mapa) mapa.prueba(o.lat, o.lng, g.d.id);
+          const t = r.top.map((x, i) => `${i + 1}. ${x.nombre} (${x.puntos} pts, ${x.km} km)`).join(" · ");
+          msg.textContent = `${r.activo ? "El cerebro" : "Reglas clásicas (cerebro en OFF)"} elige a ${g.d.nombre}. ${t}. Es una prueba: no se creó ninguna orden.`;
+        } else msg.textContent = "Nadie podría tomar esta orden ahora: se avisaría al centro de control para activar la Guardia Retén. Es una prueba.";
+        // Prueba de equilibrio: 30 órdenes repartidas en silencio por toda Caracas
+        const e = r.equilibrio, mx = Math.max(1, ...e.reparto.map((x) => x.ordenes));
+        fichaFija = true;
+        $("#nuc-ficha").innerHTML = `<b>Prueba de equilibrio</b>
+          <div style="display:flex;gap:10px;align-items:center"><span class="nuc-av" style="background:${e.equilibrado ? "#3DD68C" : "#F5B83D"}">${e.equilibrado ? "✓" : "!"}</span>
+            <div><b>${e.equilibrado ? "Equilibrado" : "Revisar"}</b><div class="nuc-sua">${e.ordenes} órdenes de prueba repartidas por toda Caracas · nada se creó</div></div></div>
+          <div class="nuc-sua">${esc(e.veredicto)}</div>
+          <div class="nuc-chips"><span>${e.ordenes - e.sin_profesional} de ${e.ordenes} con profesional</span><span>diferencia ${e.diferencia}</span>${e.km_promedio != null ? `<span>${e.km_promedio} km promedio</span>` : ""}</div>
+          ${e.reparto.map((x) => `<div class="nuc-fac"><span>${esc(x.nombre)}</span><span class="nuc-bar"><i style="width:${Math.round((x.ordenes / mx) * 100)}%"></i></span><span>${x.ordenes}</span></div>`).join("")}`;
+      } catch (x) { msg.textContent = "No se pudo hacer la prueba: " + x.message; }
+      probando = false;
+    };
     await refrescar(true);
     // El cerebro verifica todo cada 5 segundos: el núcleo y el mapa se actualizan juntos
     const reloj = setInterval(() => (document.body.contains(cv) ? refrescar(false).catch(() => {}) : clearInterval(reloj)), 5000);
