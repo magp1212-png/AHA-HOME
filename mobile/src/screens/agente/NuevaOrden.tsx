@@ -2,7 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, Switch, Text, View } from "react-native";
 
-import { api } from "../../api";
+import { api, subirFoto } from "../../api";
+import { tomarFoto } from "../../photo";
 import { useNav } from "../../nav";
 import type { Orden } from "../../types";
 import { aBs, fmtBs, type Moneda, monedaDe, MonedaToggle, MontoDual, precioDe, type ServicioArt, useMonedaCaja, usePreciosCaja, useTasa } from "../../components";
@@ -22,6 +23,21 @@ export default function NuevaOrden() {
   const [zona, setZona] = useState("Central");
   const [inmueble, setInmueble] = useState<"" | "casa" | "edificio" | "oficina">("");
   const [arts, setArts] = useState<Art[]>([nuevoArt()]);
+  // Lo que el cerebro necesita para no equivocarse: piso, ascensor, acceso del camión y foto del artículo
+  const [piso, setPiso] = useState("");
+  const [ascensor, setAscensor] = useState<null | boolean>(null);
+  const [acceso, setAcceso] = useState<"" | "si" | "no" | "limitado">("");
+  const [foto, setFoto] = useState<string | null>(null);
+  const [subiendo, setSubiendo] = useState(false);
+  const alto = inmueble === "edificio" || inmueble === "oficina";
+  async function fotoArticulo() {
+    const f = await tomarFoto();
+    if (!f) return;
+    if ("error" in f) { setError(f.error); return; }
+    setSubiendo(true);
+    try { setFoto(await subirFoto(f.base64)); } catch (e: any) { setError(e.message); }
+    setSubiendo(false);
+  }
   const [soloInst, setSoloInst] = useState(false);
   const [fecha, setFecha] = useState(dias[0].iso);
   const [franja, setFranja] = useState(FRANJAS[1]);
@@ -69,6 +85,7 @@ export default function NuevaOrden() {
           instalar: soloInst ? true : a.instalar })), solo_instalacion: soloInst,
         pago: total > 0 && metodo ? { metodo, referencia: ref } : null, numero_factura: c.numero_factura,
         fecha, franja, acepta_terminos: terminos, tipo_inmueble: inmueble, requiere_inspeccion: conInsp, retirar_residuos: residuos,
+        piso: alto && piso !== "" ? Number(piso) : null, ascensor: alto ? ascensor : null, acceso_camion: soloInst ? "" : acceso, foto_articulo: foto,
       } });
       nav.back();
       nav.push("ordenCaja", { id: o.id });
@@ -76,7 +93,8 @@ export default function NuevaOrden() {
     setCargando(false);
   }
 
-  const listo = c.nombre && c.telefono && c.direccion && inmueble && terminos && arts.every((a) => a.precio_id || (a.cat === OTRO && a.descripcion)) && (total === 0 || metodo);
+  const datosLugar = (!alto || (piso !== "" && ascensor !== null)) && (soloInst || acceso !== "");
+  const listo = c.nombre && c.telefono && c.direccion && inmueble && datosLugar && terminos && arts.every((a) => a.precio_id || (a.cat === OTRO && a.descripcion)) && (total === 0 || metodo);
 
   return (
     <Pantalla titulo="Nueva orden" subtitulo={servicio}
@@ -97,7 +115,23 @@ export default function NuevaOrden() {
             </Pressable>
           ))}
         </Fila>
+        {alto ? (
+          <>
+            <Campo etiqueta="Piso" value={piso} onChangeText={(v) => setPiso(v.replace(/\D/g, "").slice(0, 2))} keyboardType="number-pad" placeholder="Ej. 6 (planta baja = 0)" />
+            <Text style={{ fontSize: 13, fontWeight: "700", color: C.texto }}>¿Hay ascensor que sirva?</Text>
+            <Fila><Opcion texto="Sí, hay ascensor" activo={ascensor === true} onPress={() => setAscensor(true)} />
+              <Opcion texto="No hay ascensor" activo={ascensor === false} onPress={() => setAscensor(false)} /></Fila>
+          </>
+        ) : null}
+        {!soloInst ? (
+          <>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: C.texto }}>¿El camión puede llegar hasta la puerta?</Text>
+            <Fila wrap>{([["si", "Sí"], ["limitado", "Con limitaciones"], ["no", "No"]] as const).map(([k, t]) => (
+              <Opcion key={k} texto={t} activo={acceso === k} onPress={() => setAcceso(k)} />))}</Fila>
+          </>
+        ) : null}
         <Campo etiqueta="Punto de referencia" value={c.referencia} onChangeText={(v) => setC({ ...c, referencia: v })} />
+        <Aviso tono="info" texto="Con la dirección exacta el sistema marca la casa en el mapa. El cliente la confirma en su app." />
         <Fila>{["Oeste", "Central", "Este"].map((z) => <Opcion key={z} texto={z} activo={zona === z} onPress={() => setZona(z)} />)}</Fila>
         <Campo etiqueta="N.º de factura Damasco" value={c.numero_factura} onChangeText={(v) => setC({ ...c, numero_factura: v })} />
       </Tarjeta>
@@ -140,6 +174,8 @@ export default function NuevaOrden() {
           </View>
         ))}
         <Boton titulo="Agregar otro artículo" tipo="secundario" icono="add" onPress={() => setArts([...arts, nuevoArt()])} />
+        <Boton titulo={foto ? "Foto del artículo lista ✓ (tomar otra)" : "Tomar foto del artículo"} tipo="secundario" icono="camera-outline"
+          onPress={fotoArticulo} cargando={subiendo} />
       </Tarjeta>
 
       <Tarjeta>

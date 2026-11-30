@@ -210,6 +210,10 @@ class Tecnico(Base):
     comparte_ubicacion: Mapped[bool] = mapped_column(Boolean, default=False)
     municipio: Mapped[str] = mapped_column(String(30), default="")   # donde vive (lo elige al registrarse)
     parroquia: Mapped[str] = mapped_column(String(40), default="")
+    # Confirmación al empezar el día (cerebro): ¿tiene el vehículo listo y sale con ayudante?
+    jornada_fecha: Mapped[str] = mapped_column(String(10), default="")
+    jornada_vehiculo_ok: Mapped[bool] = mapped_column(Boolean, default=False)
+    jornada_con_ayudante: Mapped[bool] = mapped_column(Boolean, default=False)
     ubicacion_permiso: Mapped[str] = mapped_column(String(12), default="")  # siempre | en_uso | negado (lo informa el teléfono)
     comparte_desde: Mapped[dt.datetime | None] = mapped_column(DateTime)
     # Actividades: lo elige al registrarse en la app (conductor, instalador o ambas). Un solo perfil.
@@ -319,6 +323,19 @@ class Orden(Base):
     propina_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     propina_entregada_en: Mapped[dt.datetime | None] = mapped_column(DateTime)  # en efectivo en mano, o transferida por AHA HOME
     comentario: Mapped[str] = mapped_column(Text, default="")
+    # Datos para que el cerebro no se equivoque (los pide la caja)
+    piso: Mapped[int | None] = mapped_column(Integer)
+    ascensor: Mapped[bool | None] = mapped_column(Boolean)
+    acceso_camion: Mapped[str] = mapped_column(String(12), default="")  # si | no | limitado
+    foto_articulo: Mapped[str | None] = mapped_column(String(200))
+    ubicacion_fuente: Mapped[str] = mapped_column(String(10), default="")  # cliente | caja | google | osm | sector
+    ubicacion_confirmada: Mapped[bool] = mapped_column(Boolean, default=False)  # el cliente o la caja confirmó el pin
+    requiere_dos: Mapped[bool] = mapped_column(Boolean, default=False)  # artículo grande en piso alto sin ascensor
+    revision: Mapped[list] = mapped_column(JSON, default=list)          # avisos de la revisión automática de la orden
+    # Oferta al profesional: tiene un plazo para aceptarla; si la rechaza o no responde, pasa al siguiente
+    sugerido_id: Mapped[int | None] = mapped_column(Integer)            # modo «Sugerir»: el cerebro propone y una persona aprueba
+    oferta_vence: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    rechazados: Mapped[list] = mapped_column(JSON, default=list)        # profesionales que la rechazaron o no respondieron
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
 
     tienda: Mapped[Tienda] = relationship()
@@ -890,3 +907,18 @@ class ChatMonitoreo(Base):
     inicio: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: ahora())
     visto_en: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: ahora())  # último latido del panel
     fin: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class DecisionCerebro(Base):
+    """Cada decisión del cerebro y qué pasó con ella: sirve para medir cuánto acierta."""
+    __tablename__ = "decisiones_cerebro"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    orden_id: Mapped[int] = mapped_column(ForeignKey("ordenes.id"), index=True)
+    modo: Mapped[str] = mapped_column(String(12))                    # sugerir | revision | automatico
+    sugerido_id: Mapped[int | None] = mapped_column(Integer)         # a quién eligió el cerebro
+    final_id: Mapped[int | None] = mapped_column(Integer)            # con quién quedó la orden
+    resultado: Mapped[str] = mapped_column(String(14), default="pendiente")  # pendiente | acierto | corregida | sin_candidato
+    motivo: Mapped[str] = mapped_column(String(300), default="")
+    user_id: Mapped[int | None] = mapped_column(Integer)             # quién aprobó o corrigió
+    creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    resuelto_en: Mapped[dt.datetime | None] = mapped_column(DateTime)

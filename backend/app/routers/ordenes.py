@@ -15,7 +15,7 @@ from .tasa import cobro, info_pago
 from .. import ordenes as svc
 from ..db import get_db
 from ..deps import current_user, require
-from ..models import METODOS_PAGO, TIPOS_EQUIPO, TIPOS_INMUEBLE, ZONAS, Articulo, Orden, Tienda, User, ahora, orden_ayudantes
+from ..models import METODOS_PAGO, TIPOS_EQUIPO, TIPOS_INMUEBLE, ZONAS, Articulo, Evento, Orden, Tienda, User, ahora, orden_ayudantes
 from ..notificar import notificar
 from ..security import new_qr_token
 from .auth import limpiar_tel
@@ -112,6 +112,9 @@ def tarifas(db: Session = Depends(get_db)):
     return [{"tipo": t, "tipo_texto": TIPO_EQUIPO_TEXTO.get(t, t), "precio": svc.dinero(c)} for t, c in sorted(por_tipo.items())]
 
 
+ACCESOS = ("si", "no", "limitado")
+
+
 class NuevaOrden(BaseModel):
     cliente_nombre: str = Field(min_length=2, max_length=120)
     cliente_telefono: str = Field(min_length=7, max_length=30)
@@ -121,6 +124,10 @@ class NuevaOrden(BaseModel):
     lng: float | None = None
     zona: str
     tipo_inmueble: str = ""   # casa | edificio | oficina (la caja lo pide siempre)
+    piso: int | None = Field(default=None, ge=0, le=80)        # obligatorio en edificio u oficina
+    ascensor: bool | None = None                               # obligatorio en edificio u oficina
+    acceso_camion: str = ""                                    # si | no | limitado (obligatorio si hay traslado)
+    foto_articulo: str | None = Field(default=None, max_length=200)
     articulos: list[ArticuloIn] = Field(min_length=1, max_length=30)
     solo_instalacion: bool = False  # el cliente ya tiene los artículos en casa: no hay traslado
     retirar_residuos: bool = True     # opcional: el cliente puede quedarse con el empaque por la garantía
@@ -192,8 +199,12 @@ def crear(body: NuevaOrden, user: User = Depends(require("agente", "supervisor")
         servicio = "instalacion" if body.solo_instalacion else ("combo" if a.instalar else "traslado")
         lineas.append((a, item, servicio, precio_de(item, servicio)))
     total = sum(c for *_, c in lineas)
-    if body.tipo_inmueble not in ("",) + TIPOS_INMUEBLE:
-        raise HTTPException(422, "Indica si la instalación es en casa, edificio u oficina")
+    if body.tipo_inmueble not in TIPOS_INMUEBLE:
+        raise HTTPException(422, "Indica si el servicio es en casa, edificio u oficina")
+    if body.tipo_inmueble in ("edificio", "oficina") and (body.piso is None or body.ascensor is None):
+        raise HTTPException(422, "Indica el piso y si hay ascensor")
+    if tipo_servicio != "instalacion" and body.acceso_camion not in ACCESOS:
+        raise HTTPException(422, "Indica si el camión puede llegar a la puerta (sí, no o con limitaciones)")
     # La inspección se cobra en caja, en el momento, junto con la instalación
     from .precios import precio_inspeccion_centavos
     insp = precio_inspeccion_centavos(db) if body.requiere_inspeccion else 0
@@ -218,6 +229,20 @@ def crear(body: NuevaOrden, user: User = Depends(require("agente", "supervisor")
                             marca=a.marca.strip(), modelo=a.modelo.strip(), serial=a.serial.strip(), garantia=a.garantia.strip(),
                             instalar=a.instalar or body.solo_instalacion, precio_item_id=item.id if item else None, servicio=servicio,
                             precio_instalacion_centavos=c) for a, item, servicio, c in lineas]
+    o.piso = body.piso if body.tipo_inmueble in ("edificio", "oficina") else None
+    o.ascensor = body.ascensor if body.tipo_inmueble in ("edificio", "oficina") else None
+    o.acceso_camion = body.acceso_camion if body.acceso_camion in ACCESOS else ""
+    o.foto_articulo = body.foto_articulo
+    if body.lat is not None and body.lng is not None:
+        o.ubicacion_fuente, o.ubicacion_confirmada = "caja", True
+    else:
+        # El cerebro convierte la dirección exacta en un pin del mapa; el cliente lo confirma o lo mueve después
+        from .. import geocodificar
+        pin = geocodificar.ubicar(o.direccion, o.referencia)
+        if pin:
+            o.lat, o.lng, o.ubicacion_fuente = pin["lat"], pin["lng"], pin["fuente"]
+    from .. import cerebro
+    cerebro.revisar_orden(o)
     db.add(o)
     db.flush()
     o.tienda = tienda
@@ -334,6 +359,7 @@ def reprogramar(orden_id: int, body: Reprogramar, user: User = Depends(require("
     o.fecha, o.franja = body.fecha.isoformat(), body.franja
     svc.registrar(db, o, "solicitud_enviada", user, f"Reprogramada para {o.fecha} {o.franja}")
     svc.poner_cuadrilla(db, o, None)
+    o.rechazados, o.sugerido_id = [], None  # fecha nueva: todos vuelven a estar disponibles para esta orden
     db.flush()
     svc.asignar(db, o, user, "Reasignada por cambio de fecha")
     actuales = ([o.tecnico] if o.tecnico else []) + list(o.ayudantes)
@@ -357,5 +383,64 @@ def calificar(orden_id: int, body: Calificar, user: User = Depends(require("clie
     # se califica en la pantalla de cierre, junto al código (con la cuadrilla en casa) o después de completado
     svc.exigir_estado(o, "en_progreso", "completado")
     o.calificacion, o.comentario = body.estrellas, body.comentario.strip()
+    db.commit()
+    return svc.vista(o, user.rol)
+
+
+class Pin(BaseModel):
+    lat: float
+    lng: float
+
+
+@router.put("/ordenes/{orden_id}/ubicacion")
+def confirmar_pin(orden_id: int, body: Pin, user: User = Depends(require("cliente", "agente", "supervisor", "tecnico_supervisor")),
+                  db: Session = Depends(get_db)):
+    """El cliente (o la caja) confirma el pin o lo mueve a la puerta exacta."""
+    from .. import cerebro, geocodificar
+    o = obtener(db, orden_id, user)
+    if o.estado in ("completado", "cancelado", "en_progreso"):
+        raise HTTPException(409, "El servicio ya no permite cambiar la ubicación")
+    if not geocodificar.dentro(body.lat, body.lng):
+        raise HTTPException(422, "Ese punto está fuera de Caracas: revisa el mapa")
+    o.lat, o.lng = round(body.lat, 6), round(body.lng, 6)
+    o.ubicacion_fuente, o.ubicacion_confirmada = ("cliente" if user.rol == "cliente" else "caja"), True
+    cerebro.revisar_orden(o)
+    db.add(Evento(orden_id=o.id, estado=o.estado, nota=f"Ubicación confirmada por {user.nombre}", actor_id=user.id))
+    db.commit()
+    return svc.vista(o, user.rol)
+
+
+class DatosOrden(BaseModel):
+    tipo_inmueble: str | None = None
+    piso: int | None = Field(default=None, ge=0, le=80)
+    ascensor: bool | None = None
+    acceso_camion: str | None = None
+    foto_articulo: str | None = Field(default=None, max_length=200)
+
+
+@router.put("/ordenes/{orden_id}/datos")
+def completar_datos(orden_id: int, body: DatosOrden, user: User = Depends(require("agente", "supervisor", "tecnico_supervisor")),
+                    db: Session = Depends(get_db)):
+    """Completar lo que la revisión del cerebro marcó como faltante."""
+    from .. import cerebro
+    o = obtener(db, orden_id, user)
+    if o.estado in ("completado", "cancelado"):
+        raise HTTPException(409, "La orden ya está cerrada")
+    if body.tipo_inmueble is not None:
+        if body.tipo_inmueble not in TIPOS_INMUEBLE:
+            raise HTTPException(422, "Indica si el servicio es en casa, edificio u oficina")
+        o.tipo_inmueble = body.tipo_inmueble
+    for campo in ("piso", "ascensor", "foto_articulo"):
+        if getattr(body, campo) is not None:
+            setattr(o, campo, getattr(body, campo))
+    if body.acceso_camion is not None:
+        if body.acceso_camion not in ACCESOS:
+            raise HTTPException(422, "Acceso del camión: sí, no o con limitaciones")
+        o.acceso_camion = body.acceso_camion
+    antes_dos = o.requiere_dos
+    cerebro.revisar_orden(o)
+    db.add(Evento(orden_id=o.id, estado=o.estado, nota=f"Datos de la orden completados por {user.nombre}", actor_id=user.id))
+    if o.requiere_dos and not antes_dos and o.tecnico:
+        svc.avisar_seguimiento(db, o, f"{o.codigo}: ahora van 2 personas", "La orden necesita ayudante: revisa que la cuadrilla salga con uno.")
     db.commit()
     return svc.vista(o, user.rol)

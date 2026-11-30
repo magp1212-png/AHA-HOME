@@ -322,6 +322,7 @@ def hoy(user: User = Depends(campo), db: Session = Depends(get_db)):
         "pendientes": [svc.vista(o, user.rol) for o in abiertas if not activa or o.id != activa.id],
         "completadas": sum(1 for o in ords if o.estado == "completado"),
         "ubicacion": asignacion.estado_ubicacion(t),
+        "jornada": jornada_de(t) if not t.es_ayudante else None,
     }
 
 
@@ -330,10 +331,52 @@ def confirmar_cita(orden_id: int, user: User = Depends(solo_tecnico), db: Sessio
     verificado(user)
     o = obtener(db, orden_id, user)
     svc.exigir_estado(o, "tecnico_asignado")
+    o.oferta_vence = None  # aceptó a tiempo
     svc.registrar(db, o, "cita_confirmada", user, f"Cita confirmada para {o.fecha} {o.franja}")
     notificar(db, o.cliente_id, "Cita confirmada", f"{o.codigo}: te visitamos el {o.fecha} entre {o.franja}.", o.id)
     db.commit()
     return svc.vista(o, "tecnico")
+
+
+class Rechazo(BaseModel):
+    motivo: str = Field(min_length=3, max_length=200)
+
+
+@router.post("/ordenes/{orden_id}/rechazar")
+def rechazar_orden(orden_id: int, body: Rechazo, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
+    """El profesional no puede tomar la orden: pasa en el acto al siguiente de la lista."""
+    o = obtener(db, orden_id, user)
+    svc.exigir_estado(o, "tecnico_asignado")
+    t = mi_tecnico(user)
+    svc.soltar_oferta(db, o, t, body.motivo.strip())
+    db.commit()
+    return {"ok": True}
+
+
+class Jornada(BaseModel):
+    vehiculo_ok: bool = False     # tiene el vehículo listo (solo cuenta si conduce)
+    con_ayudante: bool = False    # sale hoy con ayudante
+
+
+@router.post("/jornada")
+def confirmar_jornada(body: Jornada, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
+    """Al empezar el día el profesional confirma su vehículo y si va con ayudante: el cerebro solo le da lo que puede hacer."""
+    t = mi_tecnico(user)
+    if body.con_ayudante and not svc.ayudantes_disponibles(t):
+        raise HTTPException(422, "No tienes ayudantes registrados y verificados: pídele a la oficina que lo agregue")
+    t.jornada_fecha = asignacion.hoy().isoformat()
+    t.jornada_vehiculo_ok = bool(body.vehiculo_ok and t.conduce)
+    t.jornada_con_ayudante = body.con_ayudante
+    db.commit()
+    return jornada_de(t)
+
+
+def jornada_de(t) -> dict:
+    hoy_ = asignacion.hoy().isoformat()
+    lista = t.jornada_fecha == hoy_
+    return {"confirmada": lista, "conduce": t.conduce, "vehiculo": t.vehiculo_tipo or "",
+            "vehiculo_ok": t.jornada_vehiculo_ok if lista else None, "con_ayudante": t.jornada_con_ayudante if lista else None,
+            "tiene_ayudantes": bool(svc.ayudantes_disponibles(t))}
 
 
 class CambiarAyudantes(BaseModel):

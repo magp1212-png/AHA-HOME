@@ -6,10 +6,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import asignacion
+from .. import asignacion, cerebro
 from .. import ordenes as svc
 from ..db import get_db
-from ..deps import require, exigir_permiso
+from ..deps import current_user, require, exigir_permiso
 from ..models import (DOCUMENTOS_OBLIGATORIOS, GRUPOS, ROLES, TIPOS_DOCUMENTO, Documento, Incidencia, Orden, PerfilCambio, Tecnico, Tienda, documentos_pendientes,
                       User, ahora)
 from ..notificar import notificar
@@ -116,6 +116,7 @@ def tecnico_controlado(db: Session, user: User, tec_id: int) -> Tecnico:
 class Reasignar(BaseModel):
     tecnico_id: int | None = None       # vacío = el sistema elige
     ayudantes: list[int] | None = None  # vacío = los ayudantes del técnico
+    motivo: str = Field(default="", max_length=300)  # por qué se cambió lo que eligió el cerebro (le enseña)
 
 
 @router.post("/ordenes/{orden_id}/reasignar")
@@ -133,13 +134,18 @@ def reasignar(orden_id: int, body: Reasignar, user: User = Depends(control), db:
             if any(not a.es_ayudante or not a.verificado for a in ayud):
                 raise HTTPException(422, "Los ayudantes deben estar registrados como ayudantes y verificados")
         svc.poner_cuadrilla(db, o, t, ayud)
-        svc.registrar(db, o, "tecnico_asignado", user, f"Asignada por {user.nombre} a {svc.nombres_cuadrilla(o)}")
+        o.sugerido_id, o.oferta_vence = None, cerebro.plazo_oferta(o)
+        svc.registrar(db, o, "tecnico_asignado", user, f"Asignada por {user.nombre} a {svc.nombres_cuadrilla(o)}"
+                      + (f" · motivo: {body.motivo.strip()}" if body.motivo.strip() else ""))
         svc.avisar_cuadrilla(db, o)
+        cerebro.resolver(db, o, t.id, user.id, body.motivo)
     else:
         svc.poner_cuadrilla(db, o, None)
+        o.sugerido_id = None
         db.flush()
-        if not svc.asignar(db, o, user, f"Reasignación automática pedida por {user.nombre}"):
+        if not svc.asignar(db, o, user, f"Reasignación automática pedida por {user.nombre}", automatico=False):
             svc.registrar(db, o, "solicitud_enviada", user, "Sin técnico disponible")
+        cerebro.resolver(db, o, o.tecnico_id, user.id, body.motivo or "Pidió que el sistema eligiera de nuevo")
     actuales = ([o.tecnico] if o.tecnico else []) + list(o.ayudantes)
     for t in anteriores:
         if t not in actuales:
@@ -177,7 +183,7 @@ def activar_reten(tec_id: int, body: Activo, user: User = Depends(control), db: 
             notificar(db, a.user_id, "Guardia Retén activada", f"Sales con {t.user.nombre} si llega una orden.")
         db.flush()
         for o in db.scalars(select(Orden).where(Orden.tecnico_id.is_(None), Orden.estado == "solicitud_enviada")):
-            if svc.asignar(db, o, user, "Asignada a Guardia Retén"):
+            if svc.asignar(db, o, user, "Asignada a Guardia Retén", automatico=False):
                 svc.avisar_seguimiento(db, o, f"{o.codigo} asignada", svc.nombres_cuadrilla(o))
     db.commit()
     return tecnico_dict(db, t, asignacion.hoy().isoformat())
@@ -480,7 +486,7 @@ def activar_respaldo(tec_id: int, body: Activo, user: User = Depends(control), d
                 anteriores = ([o.tecnico] if o.tecnico else []) + list(o.ayudantes)
                 svc.poner_cuadrilla(db, o, None)
                 db.flush()
-                if svc.asignar(db, o, user, "Reasignada al respaldo del día"):
+                if svc.asignar(db, o, user, "Reasignada al respaldo del día", automatico=False):
                     reasignadas.append(o.codigo)
                     for x in anteriores:
                         notificar(db, x.user_id, f"{o.codigo} reasignada", "Esta orden pasó al respaldo del día.", o.id)
@@ -489,3 +495,101 @@ def activar_respaldo(tec_id: int, body: Activo, user: User = Depends(control), d
                     svc.registrar(db, o, "solicitud_enviada", user, "Sin técnico disponible")
     db.commit()
     return {"activo": body.activo, "reasignadas": reasignadas}
+
+
+# ---------- Cerebro de asignación: aprobar sugerencias, medir aciertos, modo y pesos ----------
+@router.post("/ordenes/{orden_id}/aprobar")
+def aprobar(orden_id: int, user: User = Depends(control), db: Session = Depends(get_db)):
+    """Modo «Sugerir»: la persona aprueba al profesional que propuso el cerebro."""
+    o = orden_controlada(db, user, orden_id)
+    svc.exigir_estado(o, "solicitud_enviada")
+    svc.aprobar_sugerencia(db, o, user)
+    db.commit()
+    return svc.vista(o, user.rol)
+
+
+@router.post("/ordenes/{orden_id}/visto-bueno")
+def visto_bueno(orden_id: int, user: User = Depends(control), db: Session = Depends(get_db)):
+    """Modo «Automático con revisión»: la persona revisó la asignación y está bien."""
+    o = orden_controlada(db, user, orden_id)
+    d = cerebro.ultima_decision(db, o.id)
+    if not d or d.resultado != "pendiente":
+        raise HTTPException(409, "Esta orden no tiene una asignación del cerebro por revisar")
+    cerebro.resolver(db, o, d.sugerido_id, user.id)
+    db.commit()
+    return {"ok": True}
+
+
+def _pendientes(db: Session, user: User) -> list[dict]:
+    from ..models import DecisionCerebro
+    q = select(DecisionCerebro).where(DecisionCerebro.resultado == "pendiente").order_by(DecisionCerebro.id.desc()).limit(60)
+    filas = []
+    for d in db.scalars(q):
+        o = db.get(Orden, d.orden_id)
+        if not o or o.estado in ("cancelado", "completado") or (user.rol == "tecnico_supervisor" and o.tienda_id != user.tienda_id):
+            continue
+        sug = db.get(Tecnico, d.sugerido_id) if d.sugerido_id else None
+        filas.append({"orden_id": o.id, "codigo": o.codigo, "modo": d.modo, "fecha": o.fecha, "franja": o.franja,
+                      "servicio": svc.descripcion(o), "direccion": o.direccion, "zona": o.zona,
+                      "sugerido": svc.ficha(sug), "asignado": svc.ficha(o.tecnico), "revision": o.revision or [],
+                      "requiere_dos": o.requiere_dos, "creado": d.creado.isoformat() + "Z"})
+    return filas
+
+
+@router.get("/cerebro")
+def ver_cerebro(user: User = Depends(control), db: Session = Depends(get_db)):
+    return {"modo": cerebro.modo(db), "modos": cerebro.MODOS, "pesos": cerebro.pesos(db), "pesos_texto": cerebro.PESO_TEXTO,
+            "estadisticas": cerebro.estadisticas(db), "pendientes": _pendientes(db, user),
+            "puede_cambiar": user.rol == "superadmin" and bool(user.es_ceo)}
+
+
+def solo_ceo(user: User = Depends(current_user)) -> User:
+    if user.rol != "superadmin" or not user.es_ceo:
+        raise HTTPException(403, "Solo el CEO cambia el modo y los pesos del cerebro")
+    return user
+
+
+class Modo(BaseModel):
+    modo: str
+
+
+@router.put("/cerebro/modo")
+def cambiar_modo(body: Modo, user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+    if body.modo not in cerebro.MODOS:
+        raise HTTPException(422, "Modo inválido")
+    antes = cerebro.modo(db)
+    cerebro.poner_modo(db, body.modo)
+    db.commit()
+    return ver_cerebro(user, db)
+
+
+class Pesos(BaseModel):
+    tiempo: int = Field(ge=0, le=100)
+    equidad: int = Field(ge=0, le=100)
+    calidad: int = Field(ge=0, le=100)
+    ruta: int = Field(ge=0, le=100)
+    experiencia: int = Field(ge=0, le=100)
+    dias: int = Field(default=7, ge=1, le=60)
+
+
+@router.post("/cerebro/simular")
+def simular_pesos(body: Pesos, user: User = Depends(control), db: Session = Depends(get_db)):
+    """Prueba los pesos nuevos con las órdenes de los últimos días, sin cambiar nada."""
+    if not sum(body.model_dump(exclude={"dias"}).values()):
+        raise HTTPException(422, "Al menos un peso debe ser mayor que cero")
+    return cerebro.simular(db, body.model_dump(exclude={"dias"}), body.dias)
+
+
+@router.put("/cerebro/pesos")
+def cambiar_pesos(body: Pesos, user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+    """Solo se aplican si la simulación muestra que no empeoran el resultado."""
+    nuevos = body.model_dump(exclude={"dias"})
+    if not sum(nuevos.values()):
+        raise HTTPException(422, "Al menos un peso debe ser mayor que cero")
+    sim = cerebro.simular(db, nuevos, body.dias)
+    if not sim["mejora"]:
+        raise HTTPException(409, {"mensaje": sim["veredicto"], "simulacion": sim})
+    antes = cerebro.pesos(db)
+    cerebro.poner_pesos(db, nuevos)
+    db.commit()
+    return {"pesos": cerebro.pesos(db), "simulacion": sim}

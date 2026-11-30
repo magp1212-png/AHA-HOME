@@ -42,6 +42,7 @@
     { g: "Técnicos instaladores", i: "🔧", hijos: [["tecnicos", "Técnicos y ayudantes"], ["verificaciones_tecnicos", "Verificaciones", "verifTec"]] },
     { sec: "OPERACIÓN" },
     { k: "ordenes", t: "Órdenes", i: "🛒" },
+    { k: "cerebro", t: "Cerebro de asignación", i: "🧠" },
     { g: "Centro de soporte", i: "◎", hijos: [["mensajeria", "Mensajería"], ["reportes", "Reportes", "rep"], ["resenas", "Reseñas"]] },
     { k: "anuncios", t: "Banners y aliados", i: "▤" },
     { sec: "VENTAS Y FINANZAS" },
@@ -61,7 +62,7 @@
     { k: "historial", t: "Historial de actividad", i: "📒", ceo: true },
   ];
   const TITULOS = { inicio: ["Tableros", "Panel principal"], tecnicos: ["Técnicos instaladores", "Técnicos y ayudantes"], empresas: ["Registros", "Empresas aliadas"], clientes: ["Registros", "Clientes"],
-    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], transacciones: ["Finanzas", "Transacciones"],
+    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], cerebro: ["Operación", "Cerebro de asignación"], transacciones: ["Finanzas", "Transacciones"],
     mensajeria: ["Centro de soporte", "Mensajería"], liquidaciones: ["Finanzas", "Liquidaciones"], verificaciones: ["Técnicos", "Verificaciones"], verificaciones_tecnicos: ["Técnicos instaladores", "Verificaciones"], transportistas: ["Conductores", "Conductores y ayudantes"],
     verificaciones_transportistas: ["Conductores", "Verificaciones"], reportes: ["Centro de soporte", "Reportes"],
     resenas: ["Centro de soporte", "Reseñas"], auditoria: ["Administración", "Auditoría del equipo"], usuarios: ["Administración", "Usuarios y permisos"], correos: ["Administración", "Correos corporativos"], historial: ["Administración", "Historial de actividad"], sistemas: ["Administración", "Departamento de sistemas"],
@@ -69,7 +70,7 @@
 
   // Permiso que necesita cada pantalla (el CEO lo asigna a cada usuario)
   const PERM_RUTA = { inicio: "ver_tablero", clientes: "ver_clientes", empresas: "ver_empresas", tecnicos: "ver_tecnicos", verificaciones: "ver_tecnicos", transportistas: "ver_tecnicos", verificaciones_tecnicos: "ver_tecnicos", verificaciones_transportistas: "ver_tecnicos",
-    ordenes: "ver_ordenes", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
+    ordenes: "ver_ordenes", cerebro: "ver_ordenes", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
     anuncios: "banners", finanzas: "ver_finanzas", diseno: "diseno", ventas: "ver_ventas", tasa: "ver_tablero", precios: "ver_tablero", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
   const puede = (k) => S.yo?.es_ceo || !PERM_RUTA[k] || (S.yo?.permisos || []).includes(PERM_RUTA[k]);
   const puedeHacer = (p) => S.yo?.es_ceo || (S.yo?.permisos || []).includes(p);
@@ -622,6 +623,58 @@
   // ---------- Negocio: tasa, tarifas y QR ----------
   const esSA = () => S.yo?.rol === "superadmin";
   const editaPrecios = () => esSA() && puedeHacer("precios"), editaTasa = () => esSA() && puedeHacer("tasa");
+  // ---------- Cerebro de asignación: sugerencias por aprobar, aciertos, modo y pesos ----------
+  async function pagCerebro(main) {
+    const c = await api("/supervisor/cerebro");
+    const e = c.estadisticas, chip = (n, t) => `<span class="est ${n}">${esc(t)}</span>`;
+    const caja = "width:100%;height:36px;border-radius:8px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 10px";
+    const ficha = (f) => (f ? `${esc(f.nombre)} <span class="total">· ${esc(f.tipo_perfil || "")} · ${esc(f.tienda)}</span>` : "—");
+    const pend = c.pendientes.map((x) => `<tr><td class="nombre">${esc(x.codigo)}<div class="total">${esc(x.fecha)} ${esc(x.franja)} · ${esc(x.zona)}</div></td>
+      <td>${esc(x.servicio)}<div class="total">${esc(x.direccion)}</div>${x.revision.map((a) => `<div style="font-size:12.5px;display:flex;gap:6px;align-items:baseline"><span style="width:8px;height:8px;border-radius:50%;flex:none;background:${a.nivel === "falta" ? "#D64545" : "#E0A100"}"></span>${esc(a.texto)}</div>`).join("")}</td>
+      <td>${ficha(x.modo === "sugerir" ? x.sugerido : x.asignado)}${x.requiere_dos ? `<div>${chip("info", "Van 2 personas")}</div>` : ""}</td>
+      <td style="white-space:nowrap">${x.modo === "sugerir" ? `<button class="btn pri" data-ap="${x.orden_id}">Aprobar</button>` : `<button class="btn pri" data-vb="${x.orden_id}">Está bien</button>`}
+        <button class="btn sec" data-co="${x.orden_id}">Elegir a otro</button></td></tr>`).join("");
+    const pct = e.porcentaje == null ? "—" : e.porcentaje + " %";
+    main.innerHTML += `<p class="total" style="margin-top:-6px">El cerebro reparte las órdenes. Aquí se aprueban sus sugerencias, se mide cuánto acierta y, solo el CEO, se cambia su modo y sus pesos.</p>
+      <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px">
+        <div class="card"><div class="tit">Modo</div><div class="grande" style="font-size:20px">${esc(c.modos[c.modo])}</div></div>
+        <div class="card"><div class="tit">Aciertos · ${e.dias} días</div><div class="grande">${pct}</div><div class="total">meta ${e.meta} % · ${e.revisadas} revisadas</div></div>
+        <div class="card"><div class="tit">Corregidas</div><div class="grande">${e.corregidas}</div><div class="total">${e.pendientes} por revisar</div></div>
+        <div class="card"><div class="tit">Sin profesional</div><div class="grande">${e.sin_candidato}</div><div class="total">órdenes sin candidato</div></div></div>
+      <div class="card" style="margin-bottom:14px;min-height:0"><b>${e.listo_para_subir ? "✓ " : ""}${esc(e.recomendacion)}</b>
+        ${e.motivos_correccion.length ? `<div class="total" style="margin-top:8px">Por qué se corrige: ${e.motivos_correccion.map((m) => `${esc(m.motivo)} (${m.veces})`).join(" · ")}</div>` : ""}</div>
+      <div class="tabla" style="margin-bottom:14px"><div class="barra"><b style="flex:1">Por aprobar o revisar</b><span class="total">${c.pendientes.length}</span></div>
+        <table><thead><tr><th>Orden</th><th>Servicio y revisión</th><th>${c.modo === "sugerir" ? "Sugerido" : "Asignado"}</th><th></th></tr></thead><tbody>${pend || `<tr><td colspan="4" class="total">No hay nada pendiente.</td></tr>`}</tbody></table></div>
+      <p class="error" id="ec"></p>
+      <div class="grid" style="grid-template-columns:1fr 1.3fr;gap:12px">
+        <div class="card"><div class="tit">Modo de trabajo</div>
+          ${Object.entries(c.modos).map(([k, t]) => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="modo" value="${k}" ${k === c.modo ? "checked" : ""} ${c.puede_cambiar ? "" : "disabled"}> ${esc(t)}</label>`).join("")}
+          ${c.puede_cambiar ? `<button class="btn pri" id="gm" style="margin-top:8px">Cambiar modo</button>` : `<p class="total">Solo el CEO cambia el modo.</p>`}</div>
+        <div class="card"><div class="tit">Pesos de la decisión</div>
+          ${Object.entries(c.pesos).map(([k, v]) => `<div style="display:grid;grid-template-columns:190px 1fr 44px;gap:10px;align-items:center;padding:4px 0"><span>${esc(c.pesos_texto[k])}</span>
+            <input type="range" min="0" max="60" value="${v}" data-pk="${k}"><b data-pv="${k}">${v}</b></div>`).join("")}
+          <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sec" id="sp">Probar con las órdenes de la semana</button>${c.puede_cambiar ? `<button class="btn pri" id="ap">Aplicar si mejora</button>` : ""}</div>
+          <div id="rs" class="total" style="margin-top:10px">Antes de cambiar los pesos, se prueban con las órdenes de los últimos 7 días. Solo se aplican si el resultado no empeora.</div></div></div>`;
+    const err = (x) => ($("#ec").textContent = x.message);
+    main.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.ap}/aprobar`, { body: {} }).then(() => pintar()).catch(err)));
+    main.querySelectorAll("[data-vb]").forEach((b) => (b.onclick = () => api(`/supervisor/ordenes/${b.dataset.vb}/visto-bueno`, { body: {} }).then(() => pintar()).catch(err)));
+    main.querySelectorAll("[data-co]").forEach((b) => (b.onclick = () => {
+      const fila = b.closest("td");
+      fila.innerHTML = `<input id="mt" placeholder="¿Por qué? (le enseña al cerebro)" style="${caja};margin-bottom:6px"><button class="btn pri" id="ok">Que el sistema elija otro</button>`;
+      $("#ok").onclick = () => api(`/supervisor/ordenes/${b.dataset.co}/reasignar`, { body: { motivo: $("#mt").value } }).then(() => pintar()).catch(err);
+    }));
+    const pesos = () => Object.fromEntries([...main.querySelectorAll("[data-pk]")].map((r) => [r.dataset.pk, Number(r.value)]));
+    main.querySelectorAll("[data-pk]").forEach((r) => (r.oninput = () => (main.querySelector(`[data-pv="${r.dataset.pk}"]`).textContent = r.value)));
+    const mostrar = (sim) => {
+      const f = (x) => `${x.km_promedio} km de distancia promedio · desigualdad ${x.desigualdad} · ${x.sin_profesional} sin profesional`;
+      $("#rs").innerHTML = `<div>${chip(sim.mejora ? "ok" : "mal", sim.veredicto)}</div><div style="margin-top:6px">Ahora: ${f(sim.actual)}</div><div>Con los pesos nuevos: ${f(sim.nuevo)}</div><div>${sim.ordenes} órdenes probadas · cambian ${sim.cambian}</div>`;
+    };
+    $("#sp").onclick = () => api("/supervisor/cerebro/simular", { body: pesos() }).then(mostrar).catch(err);
+    const ap = $("#ap"); if (ap) ap.onclick = () => api("/supervisor/cerebro/pesos", { method: "PUT", body: pesos() }).then((r) => { mostrar(r.simulacion); setTimeout(pintar, 1500); })
+      .catch((x) => { err(x); });
+    const gm = $("#gm"); if (gm) gm.onclick = () => api("/supervisor/cerebro/modo", { method: "PUT", body: { modo: main.querySelector("[name=modo]:checked").value } }).then(() => pintar()).catch(err);
+  }
+
   async function pagTasa(main) {
     const [t, h] = await Promise.all([api("/tasa"), editaTasa() ? api("/admin/tasas") : Promise.resolve([])]);
     main.innerHTML += `<div class="grid" style="grid-template-columns:1fr 1.4fr"><div class="card"><div class="tit">Tasa vigente</div>
@@ -1576,6 +1629,7 @@
       else if (S.ruta === "anuncios") await anuncios(main);
       else if (S.ruta === "auditoria") await auditoria(main);
       else if (S.ruta === "tasa") await pagTasa(main);
+      else if (S.ruta === "cerebro") await pagCerebro(main);
       else if (S.ruta === "tarifas") await pagTarifas(main);
       else if (S.ruta === "precios") await pagPrecios(main);
       else if (S.ruta === "qrs") await pagQrs(main);

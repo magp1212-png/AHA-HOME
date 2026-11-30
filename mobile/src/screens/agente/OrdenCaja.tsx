@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 
 import { api } from "../../api";
+import ConfirmarPin from "../../ConfirmarPin";
 import type { Orden } from "../../types";
 import { PagoServicio } from "../../components";
 import { Aviso, Boton, Cargando, Etiqueta, Pantalla, QR, Seccion, Tarjeta, Texto, tonoEstado } from "../../ui";
@@ -10,7 +11,8 @@ import { Aviso, Boton, Cargando, Etiqueta, Pantalla, QR, Seccion, Tarjeta, Texto
 export default function OrdenCaja({ id }: { id: number }) {
   const [o, setO] = useState<Orden | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { api<Orden>(`/ordenes/${id}`).then(setO).catch((e) => setError(e.message)); }, [id]);
+  const cargar = () => api<Orden>(`/ordenes/${id}`).then(setO).catch((e) => setError(e.message));
+  useEffect(() => { cargar(); }, [id]);
 
   async function cancelar() {
     try { setO(await api<Orden>(`/ordenes/${id}/cancelar`, { body: { motivo: "Cancelada en caja" } })); } catch (e: any) { setError(e.message); }
@@ -20,6 +22,13 @@ export default function OrdenCaja({ id }: { id: number }) {
   return (
     <Pantalla titulo={o.codigo} subtitulo={o.tipo_servicio_texto}>
       <Etiqueta texto={o.estado_texto} tono={tonoEstado(o.estado)} />
+      {o.cerebro?.revision.length ? (
+        <Tarjeta style={{ gap: 6 }}>
+          <Seccion>REVISIÓN DEL CEREBRO</Seccion>
+          {o.cerebro.revision.map((a) => <Aviso key={a.clave} tono={a.nivel === "falta" ? undefined : "info"} texto={a.texto} />)}
+        </Tarjeta>
+      ) : null}
+      <ConfirmarPin o={o} onListo={cargar} quien="caja" />
       {o.qr ? (
         <Tarjeta style={{ alignItems: "center" }}>
           <Seccion>QR DE RETIRO EN ALMACÉN</Seccion>
@@ -34,7 +43,8 @@ export default function OrdenCaja({ id }: { id: number }) {
             <Texto negrita>{o.tecnico.nombre} · Grupo {o.tecnico.grupo}</Texto>
             {o.ayudantes.map((a) => <Texto key={a.nombre} gris>Ayudante: {a.nombre}</Texto>)}
           </View>
-        ) : <Aviso texto="Sin técnico de guardia disponible: el supervisor ya fue avisado." />}
+        ) : o.cerebro?.sugerido ? <Aviso tono="info" texto={`El cerebro sugiere a ${o.cerebro.sugerido.nombre}: el centro de control lo está aprobando.`} />
+          : <Aviso texto="Sin técnico de guardia disponible: el supervisor ya fue avisado." />}
       </Tarjeta>
       <Tarjeta>
         <Seccion>CLIENTE Y ARTÍCULOS</Seccion>

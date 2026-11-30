@@ -8,6 +8,7 @@ import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 
 import { api, fileUrl } from "../../api";
 import { Calendario, Camion, Campana, Equipos } from "../../ilustraciones";
+import ConfirmarPin from "../../ConfirmarPin";
 import MapaReal, { type PuntoMapa, type RutaMapa } from "../../MapaReal";
 import { MenuFlotanteCliente } from "../../menus";
 import { useNav } from "../../nav";
@@ -335,6 +336,7 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
 
         {o ? (
           <>
+            <ConfirmarPin o={o} onListo={onRefrescar} />
             <Mapa o={o} />
             <TuServicio o={o} />
             <Seguimiento o={o} chatNuevos={chatNuevos} />

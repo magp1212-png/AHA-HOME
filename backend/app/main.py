@@ -154,6 +154,23 @@ def crear_tablas() -> None:
     if os.environ.get("AHAHOME_PURGA", "1") == "1":
         threading.Thread(target=_purga_periodica, daemon=True).start()
     sistemas.arrancar()  # revisa el estado cada 5 minutos y anota cuánto tardó en arrancar
+    if os.environ.get("AHAHOME_OFERTAS", "1") == "1":
+        threading.Thread(target=_ofertas_periodicas, daemon=True).start()
+
+
+def _ofertas_periodicas() -> None:
+    """Cada minuto: las órdenes que el profesional no aceptó a tiempo pasan al siguiente de la lista."""
+    from .cerebro import revisar_ofertas
+    from .db import SessionLocal
+    while True:
+        try:
+            with SessionLocal() as db:
+                n = revisar_ofertas(db)
+                if n:
+                    log.info("órdenes no aceptadas a tiempo, pasadas al siguiente: %s", n)
+        except Exception:
+            log.exception("falló la revisión de ofertas vencidas")
+        time.sleep(60)
 
 
 def _purga_periodica() -> None:

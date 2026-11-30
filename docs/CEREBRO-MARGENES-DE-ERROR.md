@@ -92,7 +92,24 @@ Es la más importante. Se mide de tres maneras:
 
 ---
 
-## 4. Cómo ayudará Claude (cuando esté conectado)
+## 4. Mejoras para acercar el error a cero
+
+Cero errores no existe: el tráfico, la lluvia o un teléfono sin señal no los controla nadie. La meta es doble: que el cerebro **casi nunca elija mal**, y que **cuando algo falle se note en minutos y se corrija solo**.
+
+| # | Mejora | Estado |
+|---|---|---|
+| 1 | **Orden completa antes de repartirla.** La caja pide sí o sí el tipo de lugar, el piso, si hay ascensor y si el camión llega a la puerta, y puede tomar la foto del artículo. La **dirección exacta se convierte sola en un pin del mapa** (Google Maps si el servidor tiene su clave; si no, OpenStreetMap; si tampoco, el centro del sector). El cliente confirma el pin en su app o lo arrastra hasta su puerta, y la caja también puede hacerlo. El cerebro revisa cada orden y marca lo que falta y lo que el profesional debe saber, por ejemplo «nevera en piso 6 sin ascensor: van 2 personas». | Hecho (versión de prueba) |
+| 2 | **El profesional confirma antes de ir.** Al empezar el día confirma su vehículo y si sale con ayudante; el cerebro no le da lo que no puede hacer. Cada orden tiene un plazo para aceptarla: 3 minutos si es del mismo día, y hasta las 6 de la tarde del día anterior si es de otro día. Si la rechaza, o no responde, pasa sola al siguiente de la lista y ya no le vuelve a llegar. | Hecho (versión de prueba) |
+| 3 | **Tiempos de llegada con el tráfico real** (Google Maps) y velocidades aprendidas por zona y hora con los viajes propios. | Siguiente |
+| 4 | **Vigilancia en camino**: alarma si el profesional no avanza o se desvía, plan B listo para reasignar en un toque y aviso automático al cliente si cambia la hora de llegada. | Siguiente |
+| 5 | **Arrancar con supervisión.** Modo «Sugerir» de inicio: el cerebro propone y el centro de control aprueba o elige a otro (diciendo por qué). El panel muestra el porcentaje de aciertos de los últimos 30 días, y recomienda subir de modo cuando acierta el 95 % o más en al menos 50 órdenes. Solo el CEO cambia el modo. | Hecho (versión de prueba) |
+| 6 | **Nunca cambiar las reglas a ciegas.** Los pesos se prueban con las órdenes de los últimos 7 días; el sistema compara la distancia promedio, el reparto del trabajo y las órdenes sin profesional. Solo se aplican si no empeoran. Solo el CEO los cambia. | Hecho (versión de prueba) |
+
+**Dónde se ve:** en el panel, menú Operación → **Cerebro de asignación**.
+
+---
+
+## 5. Cómo ayudará Claude (cuando esté conectado)
 
 - **Cada noche:** Claude lee las órdenes del día y sus errores, y escribe un resumen en palabras sencillas: qué falló, en qué zona, a qué hora, y una propuesta de ajuste.
 - **Solo propone:** Claude **no** cambia nada por su cuenta. Cada propuesta queda en la pestaña AHA IA, y solo el CEO la aprueba o la rechaza.
@@ -101,7 +118,7 @@ Es la más importante. Se mide de tres maneras:
 
 ---
 
-## 5. Anexo: crear la cuenta de Claude para Onyxa LLC
+## 6. Anexo: crear la cuenta de Claude para Onyxa LLC
 
 Lo hace el CEO. La clave **nunca** se envía por chat ni por correo.
 

@@ -16,6 +16,7 @@ MARTES = (dt.date.fromisoformat(LUNES) + dt.timedelta(days=1)).isoformat()
 ORDEN = {
     "cliente_nombre": "María González", "cliente_telefono": "0414-123-4567",
     "direccion": "Av. San Martín, Res. Los Pinos, piso 4", "lat": 10.497, "lng": -66.928, "zona": "Central",
+    "tipo_inmueble": "edificio", "piso": 4, "ascensor": True, "acceso_camion": "si",
     "articulos": [
         {"tipo": "nevera", "marca": "Samsung", "modelo": "RT38K5932SL", "instalar": True},
         {"tipo": "otro", "descripcion": "Juego de comedor 6 puestos", "marca": "Muebles Caracas"},
@@ -1703,3 +1704,115 @@ def test_ubicacion_en_vivo_obligatoria_si_esta_de_guardia(client):
 
 def tecnico_ids_sin_ubicacion(client, control):
     return len(client.get("/supervisor/equipo-hoy", headers=control).json()["sin_ubicacion"])
+
+
+# ---------- Cerebro: orden completa, aceptar o rechazar, modos y simulación de pesos ----------
+def _modo(m):
+    from app import cerebro
+    with SessionLocal() as db:
+        cerebro.poner_modo(db, m)
+        db.commit()
+
+
+def _ceo():
+    from app.models import User
+    with SessionLocal() as db:
+        u = db.scalar(select(User).where(User.email == "superadmin@ahahome.test"))
+        u.es_ceo = True
+        db.commit()
+
+
+def test_caja_pide_los_datos_y_el_cerebro_revisa_la_orden(client):
+    agente = login(client, "agente@ahahome.test")
+    sin_piso = {k: v for k, v in ORDEN.items() if k not in ("piso", "ascensor")}
+    r = client.post("/ordenes", json=sin_piso, headers=agente)
+    assert r.status_code == 422 and "piso" in r.json()["detail"]
+    r = client.post("/ordenes", json=ORDEN | {"acceso_camion": ""}, headers=agente)
+    assert r.status_code == 422 and "camión" in r.json()["detail"]
+    assert client.post("/ordenes", json=ORDEN | {"tipo_inmueble": ""}, headers=agente).status_code == 422
+    # Nevera en piso 6 sin ascensor: la revisión pide 2 personas; sin pin, intenta ubicar la dirección por el sector
+    o = nueva(client, agente, piso=6, ascensor=False, lat=None, lng=None, direccion="Calle 3, Los Palos Grandes, edificio Ávila")
+    claves = {a["clave"] for a in o["cerebro"]["revision"]}
+    assert o["requiere_dos"] and "dos" in claves and "foto" in claves
+    assert o["cliente"]["ubicacion_fuente"] == "sector" and "pin" in claves and o["cliente"]["lat"] == 10.5
+    # El cliente (o la caja) confirma el pin y la caja completa la foto: la revisión queda solo con lo que el profesional debe saber
+    o = client.put(f"/ordenes/{o['id']}/ubicacion", json={"lat": 10.5012, "lng": -66.8461}, headers=agente).json()
+    assert o["cliente"]["ubicacion_confirmada"] and "pin" not in {a["clave"] for a in o["cerebro"]["revision"]}
+    assert client.put(f"/ordenes/{o['id']}/ubicacion", json={"lat": 8.0, "lng": -66.8}, headers=agente).status_code == 422
+    o = client.put(f"/ordenes/{o['id']}/datos", json={"foto_articulo": "foto.jpg"}, headers=agente).json()
+    assert {a["clave"] for a in o["cerebro"]["revision"]} == {"dos"}
+
+
+def test_el_profesional_confirma_jornada_y_puede_rechazar(client):
+    agente = login(client, "agente@ahahome.test")
+    o = nueva(client, agente)
+    primero = o["tecnico"]["id"]
+    assert o["cerebro"]["oferta_vence"]
+    tec = login_pin(client, tel_de(primero))
+    j = client.post("/tecnico/jornada", json={"vehiculo_ok": True, "con_ayudante": True}, headers=tec).json()
+    assert j["confirmada"] and j["con_ayudante"]
+    assert client.get("/tecnico/hoy", headers=tec).json()["jornada"]["confirmada"]
+    # Rechaza: pasa en el acto a otro profesional y no le vuelve a llegar
+    assert client.post(f"/tecnico/ordenes/{o['id']}/rechazar", json={"motivo": "Tengo el camión en el taller"}, headers=tec).status_code == 200
+    o2 = client.get(f"/ordenes/{o['id']}", headers=agente).json()
+    assert o2["tecnico"] is None or o2["tecnico"]["id"] != primero
+    assert o2["cerebro"]["rechazados"] == 1
+
+
+def test_oferta_vencida_pasa_al_siguiente(client):
+    from app import cerebro
+    agente = login(client, "agente@ahahome.test")
+    o = nueva(client, agente)
+    primero = o["tecnico"]["id"]
+    with SessionLocal() as db:
+        x = db.get(Orden, o["id"])
+        x.oferta_vence = dt.datetime(2020, 1, 1)
+        db.commit()
+        assert cerebro.revisar_ofertas(db) == 1
+    o2 = client.get(f"/ordenes/{o['id']}", headers=agente).json()
+    assert (o2["tecnico"] or {}).get("id") != primero
+    assert o2["cerebro"]["rechazados"] == 1
+
+
+def test_modo_sugerir_mide_aciertos_y_correcciones(client):
+    _modo("sugerir")
+    agente, sup = login(client, "agente@ahahome.test"), login(client, "supervisor@ahahome.test")
+    o = nueva(client, agente)
+    assert o["estado"] == "solicitud_enviada" and o["tecnico"] is None and o["cerebro"]["sugerido"]
+    c = client.get("/supervisor/cerebro", headers=sup).json()
+    assert c["modo"] == "sugerir" and c["pendientes"][0]["codigo"] == o["codigo"]
+    # Aprobar: acierto
+    a = client.post(f"/supervisor/ordenes/{o['id']}/aprobar", headers=sup).json()
+    assert a["estado"] == "tecnico_asignado" and a["tecnico"]["id"] == o["cerebro"]["sugerido"]["id"]
+    # Otra orden: el centro de control elige a otro: corrección con motivo
+    o2 = nueva(client, agente)
+    with SessionLocal() as db:
+        otro = db.scalar(select(Tecnico.id).where(Tecnico.es_ayudante.is_(False), Tecnico.verificado.is_(True),
+                                                  Tecnico.id != o2["cerebro"]["sugerido"]["id"]))
+    assert client.post(f"/supervisor/ordenes/{o2['id']}/reasignar", json={"tecnico_id": otro, "motivo": "Conoce al cliente"}, headers=sup).status_code == 200
+    e = client.get("/supervisor/cerebro", headers=sup).json()["estadisticas"]
+    assert e["aciertos"] == 1 and e["corregidas"] == 1 and e["porcentaje"] == 50.0
+    assert e["motivos_correccion"][0]["motivo"] == "Conoce al cliente" and not e["listo_para_subir"]
+    # Solo el CEO cambia el modo
+    assert client.put("/supervisor/cerebro/modo", json={"modo": "automatico"}, headers=sup).status_code == 403
+    _ceo()
+    assert client.put("/supervisor/cerebro/modo", json={"modo": "revision"}, headers=login(client, "superadmin@ahahome.test")).json()["modo"] == "revision"
+
+
+def test_pesos_solo_cambian_si_la_simulacion_no_empeora(client):
+    agente = login(client, "agente@ahahome.test")
+    hoy = dt.date.today()
+    for i in range(3):
+        nueva(client, agente, fecha=hoy.isoformat(), lat=10.49 + i * 0.01, lng=-66.93 + i * 0.03)
+    sup = login(client, "supervisor@ahahome.test")
+    sim = client.post("/supervisor/cerebro/simular", json={"tiempo": 30, "equidad": 25, "calidad": 20, "ruta": 15, "experiencia": 10}, headers=sup).json()
+    assert sim["ordenes"] >= 3 and sim["cambian"] == 0 and sim["mejora"]
+    _ceo()
+    ceo = login(client, "superadmin@ahahome.test")
+    assert client.put("/supervisor/cerebro/pesos", json={"tiempo": 0, "equidad": 0, "calidad": 0, "ruta": 0, "experiencia": 0}, headers=ceo).status_code == 422
+    r = client.put("/supervisor/cerebro/pesos", json={"tiempo": 35, "equidad": 25, "calidad": 20, "ruta": 10, "experiencia": 10}, headers=ceo)
+    assert r.status_code in (200, 409)
+    if r.status_code == 409:
+        assert "No conviene" in r.json()["detail"]["mensaje"]
+    else:
+        assert r.json()["pesos"]["tiempo"] == 35

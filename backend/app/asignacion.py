@@ -49,19 +49,55 @@ def _candidatos(db: Session):
                              User.activo.is_(True))).all()
 
 
-def elegir_tecnico(db: Session, orden: Orden) -> Tecnico | None:
+def apto(t: Tecnico, orden: Orden, simulacion: bool = False) -> bool:
+    """Filtros duros: perfil que corresponde al servicio y, para las órdenes de hoy, lo que confirmó al empezar el día."""
+    traslado = orden.tipo_servicio != "instalacion"
+    instala = orden.tipo_servicio != "traslado"
+    if traslado and not t.conduce:
+        return False
+    if instala and not t.instala:
+        return False
+    if simulacion or orden.fecha != hoy().isoformat() or t.jornada_fecha != orden.fecha:
+        return True
+    if traslado and not t.jornada_vehiculo_ok:
+        return False
+    if orden.requiere_dos and not t.jornada_con_ayudante:
+        return False
+    return True
+
+
+def elegir_tecnico(db: Session, orden: Orden, pesos_: dict | None = None, carga_fn=None, calif: dict | None = None,
+                   en_vivo: bool = True, excluir=None, simulacion: bool = False) -> Tecnico | None:
+    """Los niveles (guardia de la zona, zona vecina, retén) siguen siendo filtros; dentro de cada nivel decide la puntuación."""
+    from . import cerebro
+    from .ordenes import ayudantes_disponibles
     fecha = dt.date.fromisoformat(orden.fecha)
     guardia = grupo_de_guardia(fecha)
     lat = orden.lat if orden.lat is not None else orden.tienda.lat
     lng = orden.lng if orden.lng is not None else orden.tienda.lng
-    todos = [t for t in _candidatos(db) if t.id != orden.tecnico_id and t.ausente_fecha != orden.fecha]
+    p = pesos_ or cerebro.pesos(db)
+    calif = calif if calif is not None else cerebro.calificaciones(db)
+    cargar = carga_fn or (lambda tid, f: carga(db, tid, f))
+    fuera = set(orden.rechazados or []) if excluir is None else set(excluir)
+    if excluir is None and orden.tecnico_id:
+        fuera.add(orden.tecnico_id)
+    todos = [t for t in _candidatos(db) if t.id not in fuera and (simulacion or t.ausente_fecha != orden.fecha) and apto(t, orden, simulacion)]
+    if orden.requiere_dos and not simulacion:
+        con_ayudante = [t for t in todos if ayudantes_disponibles(t)]
+        todos = con_ayudante or todos  # si nadie tiene ayudante, igual se asigna y el centro de control lo ve en la revisión
 
     def mejor(lista):
         if not lista:
             return None
-        return min(lista, key=lambda t: (carga(db, t.id, orden.fecha),
-                                         distancia_km(t.lat if t.lat is not None else t.tienda.lat,
-                                                      t.lng if t.lng is not None else t.tienda.lng, lat, lng)))
+        cargas = {t.id: cargar(t.id, orden.fecha) for t in lista}
+        minimo = min(cargas.values())
+
+        def puntos(t):
+            vivo = en_vivo and bool(t.comparte_ubicacion and t.ubicacion_en and (ahora_utc() - t.ubicacion_en).total_seconds() <= MINUTOS_UBICACION_AL_DIA * 60)
+            prom, hechos = calif.get(t.id, (None, 0))
+            f = cerebro.factores(t, lat, lng, cargas[t.id], minimo, prom, hechos, vivo)
+            return (round(cerebro.total(f, p), 3), -cargas[t.id], -t.id)
+        return max(lista, key=puntos)
 
     # El respaldo del día y la Guardia Retén, una vez activados, trabajan como uno más de la guardia
     refuerzo = lambda t: (t.grupo == "RETEN" and t.reten_activo) or t.respaldo_activo_fecha == orden.fecha
@@ -69,13 +105,17 @@ def elegir_tecnico(db: Session, orden: Orden) -> Tecnico | None:
     if (t := mejor(misma_zona)):
         return t
     vecinos = [t for t in todos if t.grupo == guardia and t.tienda.zona in VECINAS.get(orden.zona, ())
-               and carga(db, t.id, orden.fecha) == 0]
+               and cargar(t.id, orden.fecha) == 0]
     if (t := mejor(vecinos)):
         return t
-    reten = [t for t in todos if (t.grupo == "RETEN" and t.reten_activo) or t.respaldo_activo_fecha == orden.fecha]
-    reten.sort(key=lambda t: t.tienda.zona != orden.zona)
+    reten = [t for t in todos if refuerzo(t)]
     same = [t for t in reten if t.tienda.zona == orden.zona]
     return mejor(same) or mejor(reten)
+
+
+def ahora_utc() -> dt.datetime:
+    from .models import ahora
+    return ahora()
 
 
 MINUTOS_UBICACION_AL_DIA = 10  # una ubicación más vieja se muestra como «sin actualizar»
