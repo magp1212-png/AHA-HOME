@@ -883,6 +883,16 @@ def orden_de_prueba(user: User = Depends(con_llave), db: Session = Depends(get_d
             "activo": cerebro.activo(db)}
 
 
+@router.get("/cerebro/dotacion")
+def dotacion(ordenes_normal: float | None = None, ordenes_pico: float | None = None, margen: int = 20,
+             user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """¿Cuánta gente necesito? Con los datos reales de la tienda (o con las órdenes por día que escriba el CEO)."""
+    from .. import dotacion as dot
+    if (ordenes_normal is not None and not 0 <= ordenes_normal <= 500) or (ordenes_pico is not None and not 0 <= ordenes_pico <= 500):
+        raise HTTPException(422, "Escribe un número de órdenes por día entre 0 y 500")
+    return dot.calcular(db, None, ordenes_normal, ordenes_pico, max(0, min(100, margen)) / 100)
+
+
 class Encendido(BaseModel):
     activo: bool
     motivo: str = Field(default="", max_length=200)

@@ -731,6 +731,7 @@
             <input type="range" min="0" max="60" value="${v}" data-pk="${k}" aria-label="${esc(c.pesos_texto[k])}"><b data-pv="${k}">${v}</b></div>`).join("")}
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sec" id="sp">Probar con las órdenes de la semana</button><button class="btn pri" id="ap">Aplicar si mejora</button></div>
           <div id="rs" class="total" style="margin-top:10px">Antes de cambiar los pesos se prueban con las órdenes de los últimos 7 días. Solo se aplican si el resultado no empeora.</div></div></div>
+      <div id="dot" style="margin-top:14px"><p class="total">Calculando cuánta gente hace falta…</p></div>
       <div id="apr" style="margin-top:14px"><p class="total">Cargando lo que el cerebro va aprendiendo…</p></div>`;
     const err = (x) => { if (/clave/i.test(x.message)) { S.llaveCerebro = null; pintar(); } else $("#ec").textContent = x.message; };
     $("#cc").onclick = () => api("/supervisor/cerebro/cerrar", { body: {}, headers: cab() }).finally(() => { S.llaveCerebro = null; pintar(); });
@@ -746,6 +747,40 @@
     $("#gm").onclick = () => api("/supervisor/cerebro/modo", { method: "PUT", body: { modo: main.querySelector("[name=modo]:checked").value }, headers: cab() }).then(() => pintar()).catch(err);
     nucleo3d(cab, c.activo).catch((x) => ($("#nuc-msg").textContent = "No se pudo dibujar el núcleo 3D: " + x.message));
     aprendido(cab).catch((x) => ($("#apr").innerHTML = `<p class="error">${esc(x.message)}</p>`));
+    dotacionCerebro(cab).catch((x) => ($("#dot").innerHTML = `<p class="error">${esc(x.message)}</p>`));
+  }
+
+  // ---------- ¿Cuánta gente necesito? (dotación calculada con la base de datos del cerebro) ----------
+  async function dotacionCerebro(cab, valores) {
+    const q = valores ? `?ordenes_normal=${valores.n}&ordenes_pico=${valores.p}&margen=${valores.m}` : "";
+    const r = await api("/supervisor/cerebro/dotacion" + q, { headers: cab() });
+    const E = r.entradas, F = { datos: "de sus datos", escrito: "escrito por ti", falta: "sin datos todavía", aprendido: "aprendido", arranque: "valor de arranque" };
+    const caja = "width:90px;height:36px;border-radius:8px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 10px";
+    const col = (t, d) => `<div class="card" style="min-height:0"><div class="tit">${t}</div><div class="grande">${d.equipo_total}</div>
+        <div class="total">personas en total · <b>${d.de_guardia}</b> de guardia cada día (grupos A, B y C) + <b>${d.reten}</b> de retén</div>
+        <div class="nuc-chips" style="margin-top:8px"><span>${d.mixtos} mixtos</span><span>${d.conductores} conductores</span><span>${d.instaladores} instaladores</span><span>${d.ayudantes} ayudantes por día</span></div></div>`;
+    const TX = { traslado: "Traslado", instalacion: "Instalación", traslado_instalacion: "Traslado e instalación" };
+    const act = r.actual, fal = r.faltan_para_pico;
+    $("#dot").innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>¿Cuánta gente necesito? · ${esc(r.tienda)} y sus alrededores</b>
+        <div class="total" style="margin-top:4px">El cerebro lo calcula con su base de datos. Si todavía no hay datos, escribe las órdenes por día que esperas.</div>
+        <form id="dotf" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:10px">
+          <label class="total">Órdenes en un día normal<br><input id="dn" type="number" min="0" max="500" step="1" value="${E.ordenes_normal.valor}" style="${caja}"></label>
+          <label class="total">En un día pico<br><input id="dp" type="number" min="0" max="500" step="1" value="${E.ordenes_pico.valor}" style="${caja}"></label>
+          <label class="total">Margen %<br><input id="dm" type="number" min="0" max="100" step="5" value="${E.margen}" style="${caja}"></label>
+          <button class="btn pri" type="submit">Calcular</button><button class="btn sec" type="button" id="dr">Usar sus datos</button></form>
+        <div class="total" style="margin-top:8px">Normal: ${esc(F[E.ordenes_normal.fuente])} · pico: ${esc(F[E.ordenes_pico.fuente])} (${E.dias_con_ordenes} días con órdenes) ·
+          cada orden ocupa <b>${r.minutos_por_orden} min</b> (servicio + ${E.viaje.min} min de viaje, ${esc(F[E.viaje.fuente])} + ${E.retiro_tienda} min de retiro en la tienda) ·
+          cada profesional rinde <b>${r.rinde_por_dia} órdenes</b> en ${E.jornada / 60} h (máximo ${E.tope_diario})</div>
+        <div class="total">Mezcla: ${Object.entries(E.mezcla).map(([k, v]) => `${TX[k]} ${v} %`).join(" · ")} (${esc(F[E.mezcla_fuente] || E.mezcla_fuente)}) · 2 personas: ${E.dos_personas} % ·
+          duraciones: ${Object.entries(E.duracion).map(([k, v]) => `${TX[k]} ${v.min} min (${esc(F[v.fuente])})`).join(" · ")}</div></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr 1.2fr;gap:12px">${col(`Día normal · ${E.ordenes_normal.valor} órdenes`, r.normal)}${col(`Día pico · ${E.ordenes_pico.valor} órdenes`, r.pico)}
+        <div class="tabla"><div class="barra"><b style="flex:1">Equipo actual por grupo</b><span class="total">hoy alcanza para ~${r.hoy_alcanza_para} órdenes/día</span></div>
+          <table><thead><tr><th>Grupo</th><th>Tiene</th><th>Le falta para un día pico</th></tr></thead><tbody>
+          ${["A", "B", "C"].map((g) => `<tr><td class="nombre">Grupo ${g}</td><td>${act[g].total} <span class="total">(${act[g].mixtos} mixtos, ${act[g].conductores} cond., ${act[g].instaladores} inst., ${act[g].ayudantes} ayud.)</span></td>
+            <td>${fal[g].profesionales || fal[g].ayudantes ? `<b>${fal[g].profesionales} profesional(es)</b>${fal[g].ayudantes ? ` y ${fal[g].ayudantes} ayudante(s)` : ""}` : `<span class="est ok">Completo</span>`}</td></tr>`).join("")}
+          <tr><td class="nombre">Retén</td><td>${act.RETEN.total}</td><td>${act.RETEN.total >= r.pico.reten ? `<span class="est ok">Completo</span>` : `<b>${r.pico.reten - act.RETEN.total}</b>`}</td></tr></tbody></table></div></div>`;
+    $("#dotf").onsubmit = (ev) => { ev.preventDefault(); dotacionCerebro(cab, { n: Number($("#dn").value) || 0, p: Number($("#dp").value) || 0, m: Number($("#dm").value) || 0 }).catch((x) => ($("#dot").insertAdjacentHTML("beforeend", `<p class="error">${esc(x.message)}</p>`))); };
+    $("#dr").onclick = () => dotacionCerebro(cab);
   }
 
   // ---------- Lo que el cerebro aprende en el camino: llegadas, cierres y tiempos ----------

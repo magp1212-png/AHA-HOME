@@ -2055,3 +2055,24 @@ def test_portada_dice_compra_en_tu_tienda():
     assert limpiar({})["portada"]["subtitulo"] == nuevo
     assert limpiar({"portada": {"subtitulo": SUBTITULO_ANTERIOR}})["portada"]["subtitulo"] == nuevo  # diseño ya publicado
     assert limpiar({"portada": {"subtitulo": "Otro texto propio"}})["portada"]["subtitulo"] == "Otro texto propio"
+
+
+def test_cuanta_gente_necesito(client):
+    from app import dotacion
+    _ceo()
+    ceo = login(client, "superadmin@ahahome.test")
+    ceo = ceo | {"X-Cerebro": client.post("/supervisor/cerebro/clave", json={"clave": "cerebro2026"}, headers=ceo).json()["llave"]}
+    agente = login(client, "agente@ahahome.test")
+    for _ in range(3):
+        nueva(client, agente)
+    r = client.get("/supervisor/cerebro/dotacion", headers=ceo).json()
+    assert r["tienda"] == "Damasco San Martín" and r["entradas"]["ordenes_normal"]["fuente"] == "datos"
+    assert r["entradas"]["duracion"]["instalacion"]["fuente"] == "arranque" and 1 <= r["rinde_por_dia"] <= 6
+    # Con 15 órdenes por día: unos 6 de guardia y un equipo de ~20 (3 grupos + retén)
+    r = client.get("/supervisor/cerebro/dotacion?ordenes_normal=15&ordenes_pico=20", headers=ceo).json()
+    n = r["normal"]
+    assert n["de_guardia"] >= 4 and n["equipo_total"] == n["de_guardia"] * 3 + n["reten"]
+    assert n["mixtos"] >= 1 and n["mixtos"] + n["conductores"] + n["instaladores"] == n["de_guardia"]
+    assert r["pico"]["de_guardia"] >= n["de_guardia"] and set(r["faltan_para_pico"]) == {"A", "B", "C"}
+    assert client.get("/supervisor/cerebro/dotacion?ordenes_normal=-3", headers=ceo).status_code == 422
+    assert client.get("/supervisor/cerebro/dotacion", headers=login(client, "supervisor@ahahome.test")).status_code == 403
