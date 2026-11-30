@@ -34,10 +34,16 @@ MINIMO_VIAJES = 5           # viajes por zona y hora para usar la velocidad apre
 MINUTOS_SIN_SENAL = 10
 MINUTOS_SIN_AVANZAR = 10
 MINUTOS_RETRASO = 10
-# Google Maps con tráfico cuesta: se usa al salir y luego cada 10 minutos; entre consultas, la velocidad aprendida.
-# Además hay un tope de consultas al mes para quedar dentro del cupo gratis de Google (5.000 al mes).
-GOOGLE_CADA_MIN = int(os.environ.get("AHAHOME_GOOGLE_CADA_MIN", "10"))
+# Google Maps con tráfico cuesta: solo 2 consultas por viaje, a los 10 y a los 20 minutos de salir.
+# Al salir y entre consultas, la velocidad aprendida. Tope mensual para quedar dentro del cupo gratis (5.000 al mes).
+GOOGLE_MINUTOS = (10, 20)
+GOOGLE_CADA_MIN = GOOGLE_MINUTOS[0]
 GOOGLE_TOPE_MES = int(os.environ.get("AHAHOME_GOOGLE_TOPE_MES", "4500"))
+# Llegada automática: si el profesional está a 100 m o menos del pin confirmado del cliente, ya llegó
+METROS_LLEGADA = 100
+# Duración normal del servicio en la casa del cliente (minutos); 30 minutos más y se avisa al centro de control
+DURACION = {"traslado": 60, "instalacion": 120, "traslado_instalacion": 150}
+MARGEN_SERVICIO = 30
 _cache: dict[tuple, tuple[float, float]] = {}  # (origen, destino redondeados) → (minutos, cuándo)
 
 
@@ -70,7 +76,7 @@ def _cupo(db: Session) -> tuple[str, int]:
 
 def consultas_google(db: Session) -> dict:
     _, n = _cupo(db)
-    return {"usadas": n, "tope": GOOGLE_TOPE_MES, "activa": bool(os.environ.get("AHAHOME_GOOGLE_MAPS_KEY")), "cada_min": GOOGLE_CADA_MIN}
+    return {"usadas": n, "tope": GOOGLE_TOPE_MES, "activa": bool(os.environ.get("AHAHOME_GOOGLE_MAPS_KEY")), "minutos": list(GOOGLE_MINUTOS)}
 
 
 def _google(db: Session, o: tuple[float, float], d: tuple[float, float]) -> float | None:
@@ -139,14 +145,29 @@ def iniciar_viaje(db: Session, o: Orden) -> None:
     from .notificar import notificar
     origen = _punto_tecnico(o) or (o.tienda.lat, o.tienda.lng)
     destino = _punto_cliente(o)
-    minutos, fuente = eta_minutos(db, origen, destino, o.zona)
+    minutos, fuente = eta_minutos(db, origen, destino, o.zona, usar_google=False)  # Google, a los 10 y 20 minutos
     o.salida_en = ahora()
     o.eta_llegada = o.eta_prometida = o.salida_en + dt.timedelta(minutes=minutos)
     o.eta_fuente = fuente
     o.distancia_salida = round(distancia_km(origen[0], origen[1], destino[0], destino[1]), 2)
-    o.vigilancia = {"nivel": "ok", "texto": "En camino", "avisos": [], "puntos": [],
-                    "google_en": ahora().isoformat() if fuente == "google" else None}
+    o.vigilancia = {"nivel": "ok", "texto": "En camino", "avisos": [], "puntos": [], "google": 0}
     notificar(db, o.cliente_id, "Hora estimada de llegada", f"{o.codigo}: llega aproximadamente a las {hhmm(o.eta_llegada)}.", o.id)
+
+
+def en_la_puerta(o: Orden, lat: float, lng: float) -> bool:
+    """¿Está en la casa del cliente? Solo con el pin confirmado por el cliente o la caja (un pin aproximado no sirve)."""
+    return bool(o.ubicacion_confirmada and o.lat is not None and distancia_km(lat, lng, o.lat, o.lng) * 1000 <= METROS_LLEGADA)
+
+
+def llegada_automatica(db: Session, t, lat: float, lng: float) -> list[Orden]:
+    """Cada vez que llega la ubicación del profesional: si está en la puerta del cliente, la llegada se marca sola."""
+    from . import ordenes as svc
+    hechas = []
+    for o in db.scalars(select(Orden).where(Orden.tecnico_id == t.id, Orden.estado == "en_ruta")).all():
+        if en_la_puerta(o, lat, lng):
+            svc.marcar_llegada(db, o, None, "Llegada confirmada por ubicación (está en la casa del cliente)")
+            hechas.append(o)
+    return hechas
 
 
 def cerrar_viaje(db: Session, o: Orden) -> None:
@@ -158,7 +179,15 @@ def cerrar_viaje(db: Session, o: Orden) -> None:
     db.add(Viaje(orden_id=o.id, tecnico_id=o.tecnico_id, zona=o.zona, hora=local(o.salida_en).hour, km=o.distancia_salida or 0.0,
                  minutos_real=round(real, 1), minutos_estimados=round(est, 1), fuente=o.eta_fuente))
     v = dict(o.vigilancia or {})
-    v.update({"nivel": "ok", "texto": "Llegó", "llego_en": ahora().isoformat() + "Z"})
+    v.update({"nivel": "ok", "texto": "En el servicio", "llego_en": ahora().isoformat()})
+    o.vigilancia = v
+
+
+def terminar_servicio(o: Orden) -> None:
+    v = dict(o.vigilancia or {})
+    if v.get("llego_en"):
+        v["minutos_servicio"] = round((ahora() - dt.datetime.fromisoformat(v["llego_en"].rstrip("Z"))).total_seconds() / 60)
+    v.update({"nivel": "ok", "texto": "Servicio culminado"})
     o.vigilancia = v
 
 
@@ -210,7 +239,16 @@ def vigilar(db: Session) -> int:
     n = 0
     ahora_ = ahora()
     hoy_ = hoy().isoformat()
-    for o in db.scalars(select(Orden).where(Orden.fecha == hoy_, Orden.estado.in_(("tecnico_asignado", "cita_confirmada", "en_ruta")))).all():
+    for o in db.scalars(select(Orden).where(Orden.fecha == hoy_, Orden.estado.in_(("tecnico_asignado", "cita_confirmada", "en_ruta", "en_progreso")))).all():
+        if o.estado == "en_progreso":
+            # Ya está en la casa: solo se supervisa la instalación y que culmine
+            llego = (o.vigilancia or {}).get("llego_en")
+            if llego:
+                dentro = (ahora_ - dt.datetime.fromisoformat(llego.rstrip("Z"))).total_seconds() / 60
+                normal = DURACION.get(o.tipo_servicio, 120)
+                if dentro >= normal + MARGEN_SERVICIO:
+                    _alarma(db, o, "servicio_largo", "atencion", f"El servicio lleva {round(dentro)} min (lo normal son {normal})"); n += 1
+            continue
         if o.estado != "en_ruta":
             # ¿Ya debería haber salido? Cita menos lo que tarda en llegar, menos 15 minutos de margen
             ini = _inicio_cita(o)
@@ -238,11 +276,11 @@ def vigilar(db: Session) -> int:
         elif minutos_en_camino >= MINUTOS_SIN_AVANZAR and o.distancia_salida is not None and km > o.distancia_salida - 0.3 and km > 0.4:
             _alarma(db, o, "no_avanza", "alerta", "Lleva 10 minutos sin acercarse al cliente"); n += 1
         # Hora de llegada recalculada: si se atrasa 10 minutos o más, el cliente recibe la hora nueva
-        ultima = (o.vigilancia or {}).get("google_en")
-        toca_google = not ultima or (ahora_ - dt.datetime.fromisoformat(ultima)).total_seconds() >= GOOGLE_CADA_MIN * 60
+        hechas = int((o.vigilancia or {}).get("google") or 0)
+        toca_google = hechas < len(GOOGLE_MINUTOS) and minutos_en_camino >= GOOGLE_MINUTOS[hechas]
         minutos, fuente = eta_minutos(db, pos, destino, o.zona, usar_google=toca_google)
-        if fuente == "google":
-            v = dict(o.vigilancia or {}); v["google_en"] = ahora_.isoformat(); o.vigilancia = v
+        if toca_google:  # cuenta el turno aunque Google no responda: nunca más de 2 por viaje
+            v = dict(o.vigilancia or {}); v["google"] = hechas + 1; o.vigilancia = v
         nueva = ahora_ + dt.timedelta(minutes=minutos)
         o.eta_llegada, o.eta_fuente = nueva, fuente
         if o.eta_prometida and nueva - o.eta_prometida >= dt.timedelta(minutes=MINUTOS_RETRASO):
@@ -261,4 +299,6 @@ def vista(o: Orden) -> dict | None:
     return {"salida_en": o.salida_en.isoformat() + "Z" if o.salida_en else None,
             "eta": o.eta_llegada.isoformat() + "Z" if o.eta_llegada else None, "eta_texto": hhmm(o.eta_llegada),
             "prometida": o.eta_prometida.isoformat() + "Z" if o.eta_prometida else None, "fuente": o.eta_fuente,
-            "nivel": v.get("nivel", "ok"), "texto": v.get("texto", ""), "plan_b": v.get("plan_b")}
+            "nivel": v.get("nivel", "ok"), "texto": v.get("texto", ""), "plan_b": v.get("plan_b"),
+            "llego_en": (v["llego_en"].rstrip("Z") + "Z") if v.get("llego_en") else None, "minutos_servicio": v.get("minutos_servicio"),
+            "consultas_google": v.get("google", 0)}

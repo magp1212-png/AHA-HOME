@@ -639,12 +639,12 @@
       <div class="tabla"><div class="barra"><b style="flex:1">Por aprobar o revisar</b><span class="total">${c.pendientes.length}</span></div>
         <table><thead><tr><th>Orden</th><th>Servicio y revisión</th><th>Profesional</th><th></th></tr></thead><tbody>${filas || `<tr><td colspan="4" class="total">No hay nada pendiente.</td></tr>`}</tbody></table></div>
       <p class="error" id="ec"></p>
-      <div class="tabla" style="margin-top:14px"><div class="barra"><b style="flex:1">Servicios de hoy: por salir y en camino</b>
+      <div class="tabla" style="margin-top:14px"><div class="barra"><b style="flex:1">Servicios de hoy: por salir, en camino y en la casa del cliente</b>
         <span class="total">${ruta.precision.porcentaje == null ? "Todavía sin viajes medidos" : `Llegan a tiempo: ${ruta.precision.porcentaje} % (meta ${ruta.precision.meta} %)`}</span></div>
         <table><thead><tr><th>Orden</th><th>Profesional</th><th>Llegada estimada</th><th>Vigilancia</th><th></th></tr></thead><tbody>
         ${ruta.ordenes.map((x) => { const l = x.llegada || {}, alerta = l.nivel === "alerta" || l.nivel === "atencion";
           return `<tr><td class="nombre">${esc(x.codigo)}<div class="total">${esc(x.franja)} · ${esc(x.zona)}</div></td><td>${x.tecnico ? esc(x.tecnico.nombre) : "—"}</td>
-          <td>${l.eta_texto ? `<b>${esc(l.eta_texto)}</b><div class="total">${{ google: "con tráfico real (Google Maps)", aprendida: "aprendida de los viajes", base: "velocidad base de Caracas" }[l.fuente] || ""}</div>` : `<span class="total">${x.estado === "en_ruta" ? "calculando" : "por salir"}</span>`}</td>
+          <td>${l.eta_texto ? `<b>${esc(l.eta_texto)}</b><div class="total">${{ google: "con tráfico real (Google Maps)", aprendida: "aprendida de los viajes", base: "velocidad base de Caracas" }[l.fuente] || ""}</div>` : `<span class="total">${x.estado === "en_ruta" ? "calculando" : x.estado === "en_progreso" ? "ya llegó" : "por salir"}</span>`}</td>
           <td>${alerta ? `<span style="display:inline-flex;gap:6px;align-items:baseline"><span style="width:8px;height:8px;border-radius:50%;background:${l.nivel === "alerta" ? "#D64545" : "#E0A100"}"></span><b>${esc(l.texto)}</b></span>` : `<span class="total">${esc(l.texto || "Sin novedad")}</span>`}
             ${l.plan_b ? `<div class="total">Plan B: ${esc(l.plan_b.nombre)} · ${esc(l.plan_b.tienda)}</div>` : ""}</td>
           <td>${l.plan_b ? `<button class="btn sec" data-pb="${x.orden_id}">Usar plan B</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="5" class="total">No hay servicios de hoy por salir ni en camino.</td></tr>`}</tbody></table></div>`;
@@ -703,7 +703,7 @@
         <div class="card"><div class="tit">Corregidas</div><div class="grande">${e.corregidas}</div><div class="total">${e.pendientes} por revisar</div></div>
         <div class="card"><div class="tit">Sin profesional</div><div class="grande">${e.sin_candidato}</div><div class="total">órdenes sin candidato</div></div>
         <div class="card"><div class="tit">Llegan a tiempo</div><div class="grande">${c.llegadas.porcentaje == null ? "—" : c.llegadas.porcentaje + " %"}</div><div class="total">meta ${c.llegadas.meta} % · ${c.llegadas.viajes} viajes${c.llegadas.error_promedio != null ? ` · error ±${c.llegadas.error_promedio} min` : ""}</div>
-          <div class="total">${c.llegadas.google.activa ? `Google Maps: ${c.llegadas.google.usadas} de ${c.llegadas.google.tope} consultas este mes (cada ${c.llegadas.google.cada_min} min en camino)` : "Google Maps sin clave: usa lo aprendido"}</div></div></div>
+          <div class="total">${c.llegadas.google.activa ? `Google Maps: ${c.llegadas.google.usadas} de ${c.llegadas.google.tope} consultas este mes (2 por viaje: a los ${c.llegadas.google.minutos.join(" y ")} min)` : "Google Maps sin clave: usa lo aprendido"}</div></div></div>
       <div class="card" style="margin-bottom:14px;min-height:0"><b>${e.listo_para_subir ? "✓ " : ""}${esc(e.recomendacion)}</b>
         ${e.motivos_correccion.length ? `<div class="total" style="margin-top:8px">Por qué lo corrigen: ${e.motivos_correccion.map((m) => `${esc(m.motivo)} (${m.veces})`).join(" · ")}</div>` : ""}</div>
       <p class="error" id="ec"></p>

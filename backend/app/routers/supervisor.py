@@ -527,7 +527,7 @@ def en_camino(user: User = Depends(asigna), db: Session = Depends(get_db)):
     from .. import llegada
     filas = []
     for o in db.scalars(select(Orden).where(Orden.fecha == asignacion.hoy().isoformat(),
-                                            Orden.estado.in_(("tecnico_asignado", "cita_confirmada", "en_ruta"))).order_by(Orden.franja, Orden.id)):
+                                            Orden.estado.in_(("tecnico_asignado", "cita_confirmada", "en_ruta", "en_progreso"))).order_by(Orden.franja, Orden.id)):
         if user.rol == "tecnico_supervisor" and o.tienda_id != user.tienda_id:
             continue
         filas.append({"orden_id": o.id, "codigo": o.codigo, "estado": o.estado, "franja": o.franja, "direccion": o.direccion,

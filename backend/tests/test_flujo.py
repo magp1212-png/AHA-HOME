@@ -1953,3 +1953,64 @@ def test_google_solo_cada_10_minutos_y_con_tope(client, monkeypatch):
         monkeypatch.setattr(llegada, "GOOGLE_TOPE_MES", 1)
         assert llegada.eta_minutos(db, (10.52, -66.95), (10.49, -66.85), "Central")[1] != "google"
         assert len(llamadas) == 1
+
+
+def test_dos_consultas_google_por_viaje_y_llegada_automatica(client, monkeypatch):
+    from app import llegada
+    llamadas = []
+
+    class Resp:
+        def read(self): return b'{"rows":[{"elements":[{"duration":{"value":900},"duration_in_traffic":{"value":1200}}]}]}'
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    monkeypatch.setenv("AHAHOME_GOOGLE_MAPS_KEY", "clave-de-prueba")
+    monkeypatch.setattr(llegada.urllib.request, "urlopen", lambda url, timeout=4: llamadas.append(url) or Resp())
+    llegada._cache.clear()
+    agente, sup = login(client, "agente@ahahome.test"), login(client, "supervisor@ahahome.test")
+    hoy = llegada.hoy().isoformat()
+    o = nueva(client, agente, **SOLO_INSTALACION, fecha=hoy, franja="08:00 - 10:00", pago={"metodo": "zelle", "referencia": "Z7"})
+    tec = login_pin(client, tel_de(o["tecnico"]["id"]))
+    client.post("/tecnico/ubicacion", json={"lat": 10.52, "lng": -66.98}, headers=tec)
+    client.post(f"/tecnico/ordenes/{o['id']}/salir", headers=tec)
+    assert len(llamadas) == 0  # al salir no se consulta a Google
+
+    def correr(minutos, lat, lng):
+        client.post("/tecnico/ubicacion", json={"lat": lat, "lng": lng}, headers=tec)
+        with SessionLocal() as db:
+            x = db.get(Orden, o["id"])
+            x.salida_en = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - dt.timedelta(minutes=minutos)
+            db.commit()
+            llegada.vigilar(db)
+    correr(5, 10.515, -66.97)
+    assert len(llamadas) == 0
+    correr(11, 10.51, -66.96)
+    assert len(llamadas) == 1          # primera consulta a los 10 minutos
+    correr(15, 10.505, -66.95)
+    assert len(llamadas) == 1
+    correr(21, 10.50, -66.94)
+    assert len(llamadas) == 2          # segunda a los 20 minutos
+    correr(35, 10.499, -66.935)
+    assert len(llamadas) == 2          # nunca más de 2 por viaje
+    # Llega a la puerta (el pin de la caja está confirmado): la llegada se marca sola
+    r = client.post("/tecnico/ubicacion", json={"lat": 10.4972, "lng": -66.9281}, headers=tec).json()
+    assert r["llegada_confirmada"] == [o["id"]]
+    v = client.get(f"/ordenes/{o['id']}", headers=sup).json()
+    assert v["estado"] == "en_progreso" and v["llegada"]["texto"] == "En el servicio"
+    # Solo supervisa el servicio: si se alarga más de lo normal, avisa
+    with SessionLocal() as db:
+        x = db.get(Orden, o["id"])
+        vg = dict(x.vigilancia); vg["llego_en"] = (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - dt.timedelta(minutes=200)).isoformat(); x.vigilancia = vg
+        db.commit()
+        assert llegada.vigilar(db) == 1
+    assert "lleva" in client.get(f"/ordenes/{o['id']}", headers=sup).json()["llegada"]["texto"]
+
+
+def test_pin_aproximado_no_confirma_llegada_sola(client):
+    agente = login(client, "agente@ahahome.test")
+    hoy = dt.date.today().isoformat()
+    o = nueva(client, agente, **SOLO_INSTALACION, fecha=hoy, lat=None, lng=None, direccion="Calle 3, Los Palos Grandes",
+              pago={"metodo": "zelle", "referencia": "Z8"})
+    tec = login_pin(client, tel_de(o["tecnico"]["id"]))
+    client.post(f"/tecnico/ordenes/{o['id']}/salir", headers=tec)
+    r = client.post("/tecnico/ubicacion", json={"lat": o["cliente"]["lat"], "lng": o["cliente"]["lng"]}, headers=tec).json()
+    assert r["llegada_confirmada"] == []  # pin del sector sin confirmar: lo marca el profesional

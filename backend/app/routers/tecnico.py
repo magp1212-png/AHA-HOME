@@ -455,11 +455,7 @@ def salir_a_instalar(orden_id: int, user: User = Depends(solo_tecnico), db: Sess
 def llegada(orden_id: int, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
     o = obtener(db, orden_id, user)
     svc.exigir_estado(o, "en_ruta")
-    from .. import llegada as viaje
-    viaje.cerrar_viaje(db, o)  # el cerebro aprende cuánto tardó de verdad
-    svc.registrar(db, o, "en_progreso", user, "Cuadrilla en el domicilio")
-    notificar(db, o.cliente_id, "Llegamos", f"{o.codigo}: comenzó el servicio.", o.id)
-    svc.avisar_seguimiento(db, o, f"{o.codigo} en progreso", "La cuadrilla llegó al domicilio")
+    svc.marcar_llegada(db, o, user, "La cuadrilla llegó al domicilio")
     db.commit()
     return svc.vista(o, "tecnico")
 
@@ -618,8 +614,10 @@ def ubicacion(body: Ubicacion, user: User = Depends(campo), db: Session = Depend
     if t.es_ayudante and t.jefe:  # el ayudante va con su técnico: se actualiza la cuadrilla
         t = t.jefe
     t.lat_actual, t.lng_actual, t.ubicacion_en = body.lat, body.lng, ahora()
+    from .. import llegada as viaje
+    llegaron = viaje.llegada_automatica(db, t, body.lat, body.lng)  # en la puerta del cliente: llegada confirmada sola
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "llegada_confirmada": [o.id for o in llegaron]}
 
 
 class NuevaIncidencia(BaseModel):
