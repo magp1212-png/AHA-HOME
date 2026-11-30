@@ -981,7 +981,7 @@
         fichaFija = true;
         $("#nuc-ficha").innerHTML = `<b>Prueba de equilibrio</b>
           <div style="display:flex;gap:10px;align-items:center"><span class="nuc-av" style="background:${e.equilibrado ? "#3DD68C" : "#F5B83D"}">${e.equilibrado ? "✓" : "!"}</span>
-            <div><b>${e.equilibrado ? "Equilibrado" : "Revisar"}</b><div class="nuc-sua">${e.ordenes} órdenes de prueba repartidas por toda Caracas · nada se creó</div></div></div>
+            <div><b>${e.equilibrado ? "Equilibrado" : "Revisar"}</b><div class="nuc-sua">${e.ordenes} órdenes de prueba de clientes de ${esc(e.tienda || "la tienda")} (más cerca, más órdenes) · nada se creó</div></div></div>
           <div class="nuc-sua">${esc(e.veredicto)}</div>
           <div class="nuc-chips"><span>${e.ordenes - e.sin_profesional} de ${e.ordenes} con profesional</span><span>diferencia ${e.diferencia}</span>${e.km_promedio != null ? `<span>${e.km_promedio} km promedio</span>` : ""}</div>
           ${e.reparto.map((x) => `<div class="nuc-fac"><span>${esc(x.nombre)}</span><span class="nuc-bar"><i style="width:${Math.round((x.ordenes / mx) * 100)}%"></i></span><span>${x.ordenes}</span></div>`).join("")}`;

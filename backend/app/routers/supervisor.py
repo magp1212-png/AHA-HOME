@@ -756,6 +756,12 @@ def _prueba_equilibrio(db: Session, tienda) -> dict:
     import statistics
     hoy_ = asignacion.hoy().isoformat()
     puntos = [(m, p, *v) for m, ps in municipios.MUNICIPIOS.items() for p, v in ps.items()]
+    # Piloto: los clientes compran en la tienda (Damasco San Martín). Las órdenes salen más de las parroquias cercanas
+    # a la tienda y menos de las lejanas, como en la realidad.
+    if tienda and tienda.lat is not None:
+        pesos_lugar = [1 / (1 + asignacion.distancia_km(tienda.lat, tienda.lng, x[3], x[4]) / 3) ** 2 for x in puntos]
+    else:
+        pesos_lugar = [1] * len(puntos)
     rnd = random.Random()
     cargas: dict[int, int] = {}
     base = {}
@@ -763,7 +769,7 @@ def _prueba_equilibrio(db: Session, tienda) -> dict:
     kms, sin, por_zona = [], 0, {}
     calif = cerebro.calificaciones(db)
     for i in range(ORDENES_EQUILIBRIO):
-        m, parroquia, zona_p, lat, lng = rnd.choice(puntos)
+        m, parroquia, zona_p, lat, lng = rnd.choices(puntos, weights=pesos_lugar)[0]
         zona = {"Oeste": "Oeste", "Centro": "Central", "Este": "Este"}.get(zona_p, "Central")
         tipo = rnd.choice(["traslado", "instalacion", "traslado_instalacion"])
         o = Orden(id=None, codigo=f"EQ{i}", fecha=hoy_, franja="10:00-12:00", zona=zona, lat=lat, lng=lng, tipo_servicio=tipo,
@@ -799,7 +805,7 @@ def _prueba_equilibrio(db: Session, tienda) -> dict:
         problemas.append(f"Las distancias son largas: {km} km en promedio")
     if not guardia:
         problemas.append("No hay nadie de guardia hoy")
-    return {"ordenes": ORDENES_EQUILIBRIO, "sin_profesional": sin, "km_promedio": km, "diferencia": dif,
+    return {"ordenes": ORDENES_EQUILIBRIO, "tienda": tienda.nombre if tienda else "", "sin_profesional": sin, "km_promedio": km, "diferencia": dif,
             "reparto": filas + otros, "zonas": por_zona, "equilibrado": not problemas, "problemas": problemas,
             "veredicto": "Equilibrado: reparte parejo, cubre toda Caracas y con distancias razonables." if not problemas else "Revisar: " + "; ".join(problemas) + "."}
 
@@ -810,14 +816,15 @@ def orden_de_prueba(user: User = Depends(con_llave), db: Session = Depends(get_d
     No se crea ninguna orden, no se avisa a nadie y no cuenta en las estadísticas."""
     import random
     from ..models import ahora
-    m = random.choice(list(municipios.MUNICIPIOS))
-    parroquia = random.choice(list(municipios.MUNICIPIOS[m]))
-    zona_p, lat, lng = municipios.MUNICIPIOS[m][parroquia]
+    tienda = db.scalars(select(Tienda).order_by(Tienda.id)).first()  # piloto: Damasco San Martín
+    lugares = [(m_, p_, *v) for m_, ps in municipios.MUNICIPIOS.items() for p_, v in ps.items()]
+    pesos_l = ([1 / (1 + asignacion.distancia_km(tienda.lat, tienda.lng, x[3], x[4]) / 3) ** 2 for x in lugares]
+               if tienda and tienda.lat is not None else None)
+    m, parroquia, zona_p, lat, lng = random.choices(lugares, weights=pesos_l)[0]
     lat, lng = lat + random.uniform(-0.004, 0.004), lng + random.uniform(-0.004, 0.004)
     tipo = random.choice(["traslado", "instalacion", "traslado_instalacion"])
     piso = random.choice([0, 0, 2, 6]); ascensor = piso < 3
     zona = {"Oeste": "Oeste", "Centro": "Central", "Este": "Este"}.get(zona_p, "Central")
-    tienda = db.scalars(select(Tienda).order_by(Tienda.id)).first()
     o = Orden(id=None, codigo="PRUEBA", fecha=asignacion.hoy().isoformat(), franja="10:00-12:00", zona=zona, lat=lat, lng=lng,
               tipo_servicio=tipo, piso=piso, ascensor=ascensor, tienda_id=tienda.id if tienda else None, rechazados=[],
               requiere_dos=bool(piso >= 3 and not ascensor and tipo != "instalacion"))
