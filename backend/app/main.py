@@ -159,7 +159,7 @@ def crear_tablas() -> None:
 
 
 def _ofertas_periodicas() -> None:
-    """Cada minuto: las órdenes no aceptadas a tiempo pasan al siguiente, y se vigila a quien va en camino."""
+    """Cada 5 segundos: las órdenes no aceptadas a tiempo pasan al siguiente, y se vigila a quien va en camino."""
     from .cerebro import revisar_ofertas
     from .db import SessionLocal
     while True:
@@ -174,7 +174,8 @@ def _ofertas_periodicas() -> None:
                     log.info("alarmas de vigilancia en camino: %s", n)
         except Exception:
             log.exception("falló la revisión de ofertas vencidas")
-        time.sleep(60)
+        from .cerebro import CADA_SEGUNDOS
+        time.sleep(CADA_SEGUNDOS)
 
 
 def _purga_periodica() -> None:

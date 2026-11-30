@@ -342,9 +342,12 @@ def vigilar(db: Session) -> int:
         destino = _punto_cliente(o)
         km = distancia_km(pos[0], pos[1], destino[0], destino[1])
         v = dict(o.vigilancia or {})
-        puntos = (list(v.get("puntos") or []) + [round(km, 2)])[-6:]
-        v["puntos"] = puntos
-        o.vigilancia = v
+        puntos = list(v.get("puntos") or [])
+        ult = v.get("punto_en")
+        if not ult or (ahora_ - dt.datetime.fromisoformat(ult)).total_seconds() >= 60:  # un punto por minuto
+            puntos = (puntos + [round(km, 2)])[-6:]
+            v["puntos"], v["punto_en"] = puntos, ahora_.isoformat()
+            o.vigilancia = v
         if o.distancia_salida is not None and km > o.distancia_salida + 0.5 and len(puntos) >= 3 and puntos[-1] > puntos[-3]:
             _alarma(db, o, "se_aleja", "alerta", "Se está alejando del cliente"); n += 1
         elif minutos_en_camino >= MINUTOS_SIN_AVANZAR and o.distancia_salida is not None and km > o.distancia_salida - 0.3 and km > 0.4:

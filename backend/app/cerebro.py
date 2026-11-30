@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from . import config
 from .models import ConfigSistema, DecisionCerebro, Orden, Tecnico, ahora
 
+CADA_SEGUNDOS = int(os.environ.get("AHAHOME_CEREBRO_SEGUNDOS", "5"))  # el cerebro verifica todo cada 5 segundos
 MODOS = {"sugerir": "Sugerir (una persona aprueba cada orden)",
          "revision": "Automático con revisión (el centro de control revisa después)",
          "automatico": "Automático"}

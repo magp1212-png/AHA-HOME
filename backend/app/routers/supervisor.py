@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import asignacion, cerebro, codigos
+from .. import asignacion, cerebro, codigos, municipios
 from .. import ordenes as svc
 from ..db import get_db
 from ..deps import current_user, require, exigir_permiso
@@ -692,14 +692,36 @@ def red_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
         estado = "servicio" if en.get(t.id) == "en_progreso" else "camino" if en.get(t.id) == "en_ruta" else ("libre" if ub["al_dia"] else "apagada")
         prom, hechos = calif.get(t.id, (None, 0))
         f = cerebro.factores(t, t.tienda.lat, t.tienda.lng, cargas[t.id], minimo, prom, hechos, ub["al_dia"])
+        # Dónde está: en vivo si comparte y está al día; si no, su punto base (residencia, su parroquia o su tienda)
+        if ub["al_dia"] and t.lat_actual is not None:
+            lat, lng, donde = t.lat_actual, t.lng_actual, "vivo"
+        else:
+            pp = municipios.punto(t.municipio, t.parroquia) if t.municipio else None
+            lat, lng = (t.lat, t.lng) if t.lat is not None else (pp or (t.tienda.lat, t.tienda.lng))
+            donde = "base"
         filas.append({"id": t.id, "nombre": t.user.nombre, "tipo": "M" if t.conduce and t.instala else "C" if t.conduce else "I",
                       "perfil": codigos.actividad_texto(t), "codigo": codigos.profesional(t), "grupo": t.grupo or "", "tienda": t.tienda.nombre,
                       "municipio": t.municipio, "parroquia": t.parroquia, "vehiculo": t.vehiculo_tipo, "calificacion": round(prom, 1) if prom else None,
                       "servicios_hoy": cargas[t.id], "verificado": t.verificado, "de_guardia": guardia, "estado": estado,
                       "ubicacion": ub["texto"], "jornada": t.jornada_fecha == hoy_,
                       "nuevo": bool(t.user.creado and (ahora() - t.user.creado).days < 7),
-                      "factores": {k: round(v) for k, v in f.items()}, "puntos": round(cerebro.total(f, pesos_))})
-    return {"activo": cerebro.activo(db), "guardia_hoy": asignacion.grupo_de_guardia(hoy_d), "pesos": pesos_, "profesionales": filas}
+                      "factores": {k: round(v) for k, v in f.items()}, "puntos": round(cerebro.total(f, pesos_)),
+                      "lat": lat, "lng": lng, "donde": donde,
+                      "ultima_en": ub["ultima_en"]})
+    # Órdenes de hoy en el mapa, con su profesional y cómo va
+    from .. import llegada
+    ords = []
+    for o in db.scalars(select(Orden).where(Orden.fecha == hoy_, Orden.estado.not_in(("cancelado",))).order_by(Orden.id)):
+        if o.lat is None:
+            continue
+        lv = llegada.vista(o) or {}
+        ords.append({"id": o.id, "codigo": o.codigo, "estado": o.estado, "estado_texto": svc.ESTADO_TEXTO.get(o.estado, o.estado),
+                     "lat": o.lat, "lng": o.lng, "zona": o.zona, "franja": o.franja, "tecnico_id": o.tecnico_id or o.sugerido_id,
+                     "sugerida": bool(o.sugerido_id and not o.tecnico_id), "eta": lv.get("eta_texto"), "nivel": lv.get("nivel", "ok"),
+                     "alerta": lv.get("texto") if lv.get("nivel") in ("alerta", "atencion") else None})
+    tiendas = [{"nombre": x.nombre, "lat": x.lat, "lng": x.lng} for x in db.scalars(select(Tienda)) if x.lat is not None]
+    return {"activo": cerebro.activo(db), "guardia_hoy": asignacion.grupo_de_guardia(hoy_d), "pesos": pesos_, "profesionales": filas,
+            "ordenes": ords, "tiendas": tiendas, "verificado_en": ahora().isoformat() + "Z", "cada_segundos": cerebro.CADA_SEGUNDOS}
 
 
 @router.get("/cerebro/tiempos")

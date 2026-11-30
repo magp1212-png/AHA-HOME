@@ -511,3 +511,32 @@ b.acento,.acento{color:var(--acento)}
 .nuc-pro:hover { background: rgba(127,127,160,.12) } .nuc-pro[aria-pressed="true"] { border-color: #CFD72A }
 .nuc-pro i { width: 10px; height: 10px; border-radius: 50% } .nuc-pro small { color: var(--suave, #777) }
 @media (max-width: 1100px) { .nuc { grid-template-columns: minmax(0, 1fr) } .nuc-esc { height: 460px } }
+
+/* Mapa de Caracas en vivo del Cerebro AHA */
+.cmap { margin-bottom: 14px; border-radius: 20px; overflow: hidden; border: 1px solid #2A2F63; background: #0B0D20; color: #ECEEFA }
+.cmap-cab { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; padding: 12px 14px }
+.cmap-cab .nuc-sua { color: #A6ABCF }
+.cmap-ver { margin-left: auto; font: 600 12px Inter, system-ui, sans-serif; color: #A6ABCF; display: inline-flex; gap: 8px; align-items: center }
+.cmap-ver i { width: 9px; height: 9px; border-radius: 50%; background: #3DD68C; display: inline-block; opacity: .45 }
+.cmap-ver i.late { opacity: 1; box-shadow: 0 0 0 5px rgba(61,214,140,.25) }
+.cmap-m { height: 460px; background: #0B0D20 }
+.cmap-m .leaflet-tile-pane { filter: invert(1) hue-rotate(185deg) brightness(.85) contrast(.9) saturate(.55) }
+.cmap-m .leaflet-control-attribution { background: rgba(11,13,32,.75); color: #A6ABCF } .cmap-m .leaflet-control-attribution a { color: #CFD72A }
+.cmap-ley { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px 14px; font-size: 12px; color: #A6ABCF; align-items: center }
+.cmap-ley span { display: inline-flex; gap: 6px; align-items: center }
+.mk { display: block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #0B0D20; margin: 4px; box-sizing: content-box }
+.cmap-ley .mk { margin: 0; width: 10px; height: 10px }
+.mk.o { background: #8A8FB8; opacity: .55 }
+.mk.g { background: #CFD72A; box-shadow: 0 0 0 4px rgba(207,215,42,.28), 0 0 14px rgba(207,215,42,.8) }
+.mk.g.libre { background: #3DD68C; box-shadow: 0 0 0 4px rgba(61,214,140,.25), 0 0 14px rgba(61,214,140,.8) }
+.mk.g.camino { background: #F5B83D; box-shadow: 0 0 0 4px rgba(245,184,61,.28), 0 0 14px rgba(245,184,61,.8) }
+.mk.g.servicio { background: #F2666A; box-shadow: 0 0 0 4px rgba(242,102,106,.28), 0 0 14px rgba(242,102,106,.8) }
+.mk.base { background: transparent !important; border: 2px dashed #CFD72A; box-shadow: none !important }
+.mk.o.base { border-color: #5B6088 }
+.mk.sel { transform: scale(1.45); opacity: 1; border-color: #fff; box-shadow: 0 0 0 6px rgba(207,215,42,.45), 0 0 22px #CFD72A !important }
+.ord { display: block; width: 10px; height: 10px; border-radius: 3px; background: #ECEEFA; border: 2px solid #0B0D20; margin: 1px }
+.ord.alerta { background: #F2666A; box-shadow: 0 0 0 4px rgba(242,102,106,.35) } .ord.atencion { background: #F5B83D }
+.cmap-ley .ord { margin: 0 }
+.mk-tienda { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #21244D; color: #CFD72A; font-size: 14px; border: 2px solid #CFD72A }
+@media (max-width: 700px) { .cmap-m { height: 380px } .cmap-ver { margin-left: 0 } }
+@media (prefers-reduced-motion: reduce) { .cmap-ver i.late { box-shadow: none } }

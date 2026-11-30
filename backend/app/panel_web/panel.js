@@ -698,6 +698,11 @@
           <div class="nuc-msg" id="nuc-msg" aria-live="polite">Cargando a los profesionales…</div></div>
         <div class="nuc-lado"><div class="nuc-card" id="nuc-ficha"><b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p></div>
           <div class="nuc-card"><b>Profesionales <span class="nuc-sua" id="nuc-cuenta"></span></b><div class="nuc-lista" id="nuc-lista"></div></div></div></div>
+      <div class="cmap"><div class="cmap-cab"><b>Caracas en vivo</b><span class="nuc-sua">los mismos profesionales del núcleo, en su ubicación · toca uno y se ilumina en los dos</span>
+          <span class="cmap-ver" id="cmap-ver" aria-live="off"><i></i>El cerebro verifica todo cada 5 s</span></div>
+        <div class="cmap-m" id="cmap" role="region" aria-label="Mapa de Caracas con los profesionales y las órdenes de hoy"></div>
+        <div class="cmap-ley"><span><i class="mk g libre"></i>De guardia</span><span><i class="mk o"></i>Fuera de guardia</span><span><i class="mk g libre base"></i>Sin ubicación en vivo (punto de su parroquia)</span>
+          <span><i class="ord ok"></i>Orden de hoy</span><span><i class="ord alerta"></i>Orden con alarma</span><span>★ Tienda</span><span><b style="color:#B8BF16">━━</b> En camino</span></div></div>
       <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px">
         <div class="card"><div class="tit">Aciertos · ${e.dias} días</div><div class="grande">${pct}</div><div class="total">meta ${e.meta} % · ${e.revisadas} revisadas</div></div>
         <div class="card"><div class="tit">Corregidas</div><div class="grande">${e.corregidas}</div><div class="total">${e.pendientes} por revisar</div></div>
@@ -758,6 +763,54 @@
 
   // ---------- Núcleo 3D: Cerebro AHA con Claude al centro; los profesionales en la circunferencia ----------
   // Cada alta nueva se agrega sola (se consulta cada 30 s). Brillan los de guardia activa; los demás quedan apagados.
+  // ---------- Mapa de Caracas en vivo (Leaflet), sincronizado con el núcleo 3D ----------
+  function cargarLeaflet() {
+    if (window.L) return Promise.resolve();
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = window.AHA_LEAFLET_CSS || "/panel/leaflet.css"; document.head.appendChild(css);
+    return new Promise((ok, mal) => { const sc = document.createElement("script"); sc.src = window.AHA_LEAFLET_JS || "/panel/leaflet.js"; sc.onload = ok; sc.onerror = () => mal(new Error("falta la librería del mapa")); document.head.appendChild(sc); });
+  }
+  async function mapaCaracas(alElegir) {
+    await cargarLeaflet();
+    const L = window.L, caja = $("#cmap"), lim = [[10.40, -67.09], [10.54, -66.715]];
+    const m = L.map(caja, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, minZoom: 11, maxZoom: 18 }).fitBounds(lim);
+    if (window.AHA_MAPA_BASE) L.imageOverlay(window.AHA_MAPA_BASE, lim, { attribution: "Mapa © colaboradores de OpenStreetMap" }).addTo(m);  // enlace de prueba
+    else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© colaboradores de OpenStreetMap" }).addTo(m);
+    const capaOrd = L.layerGroup().addTo(m), pros = new Map();
+    let tiendas = false, sel = null;
+    const icono = (d) => L.divIcon({ className: "", iconSize: [22, 22], iconAnchor: [11, 11],
+      html: `<span class="mk ${d.de_guardia ? "g" : "o"} ${d.estado} ${d.donde}${sel === d.id ? " sel" : ""}"></span>` });
+    const api_ = {
+      pintar(red) {
+        if (!tiendas) { red.tiendas.forEach((t) => L.marker([t.lat, t.lng], { icon: L.divIcon({ className: "", iconSize: [24, 24], iconAnchor: [12, 12], html: '<span class="mk-tienda">★</span>' }) }).bindTooltip(esc(t.nombre)).addTo(m)); tiendas = true; }
+        const vistos = new Set();
+        red.profesionales.forEach((d) => {
+          if (d.lat == null) return; vistos.add(d.id);
+          let x = pros.get(d.id);
+          if (!x) { x = { mk: L.marker([d.lat, d.lng], { icon: icono(d), zIndexOffset: d.de_guardia ? 500 : 0 }).addTo(m) }; x.mk.on("click", () => alElegir(d.id)); pros.set(d.id, x); }
+          x.d = d; x.mk.setLatLng([d.lat, d.lng]); x.mk.setIcon(icono(d)); x.mk.setZIndexOffset(sel === d.id ? 1000 : d.de_guardia ? 500 : 0);
+          x.mk.bindTooltip(`<b>${esc(d.nombre)}</b><br>${d.de_guardia ? "De guardia" : "Fuera de guardia"} · ${d.donde === "vivo" ? "ubicación en vivo" : "punto de su parroquia"}`, { direction: "top", offset: [0, -10] });
+        });
+        [...pros.keys()].forEach((id) => { if (!vistos.has(id)) { m.removeLayer(pros.get(id).mk); pros.delete(id); } });
+        capaOrd.clearLayers();
+        red.ordenes.forEach((o) => {
+          const nivel = o.nivel === "alerta" ? "alerta" : o.nivel === "atencion" ? "atencion" : "ok";
+          L.marker([o.lat, o.lng], { icon: L.divIcon({ className: "", iconSize: [16, 16], iconAnchor: [8, 8], html: `<span class="ord ${nivel}"></span>` }) })
+            .bindTooltip(`<b>${esc(o.codigo)}</b> · ${esc(o.estado_texto)}<br>${esc(o.franja)}${o.eta ? ` · llega ${esc(o.eta)}` : ""}${o.alerta ? `<br>⚠ ${esc(o.alerta)}` : ""}${o.sugerida ? "<br>Sugerida, por aprobar" : ""}`).addTo(capaOrd);
+          const p = o.tecnico_id && pros.get(o.tecnico_id);
+          if (p && ["tecnico_asignado", "cita_confirmada", "en_ruta", "solicitud_enviada"].includes(o.estado)) {
+            const enRuta = o.estado === "en_ruta";
+            L.polyline([p.mk.getLatLng(), [o.lat, o.lng]], { color: enRuta ? "#CFD72A" : "#8A8FB8", weight: enRuta ? 3.5 : 2, dashArray: enRuta ? null : "4 6",
+              opacity: sel && sel !== o.tecnico_id ? 0.15 : 0.9 }).addTo(capaOrd);
+          }
+        });
+      },
+      marcar(id) { sel = id; pros.forEach((x) => { x.mk.setIcon(icono(x.d)); x.mk.setZIndexOffset(sel === x.d.id ? 1000 : x.d.de_guardia ? 500 : 0); }); },
+      enfocar(id) { const x = pros.get(id); if (x) m.panTo(x.mk.getLatLng(), { animate: true }); },
+    };
+    new ResizeObserver(() => m.invalidateSize()).observe(caja);
+    return api_;
+  }
+
   function cargarThree() {
     if (window.THREE) return Promise.resolve();
     return new Promise((ok, mal) => { const sc = document.createElement("script"); sc.src = "/panel/three.min.js"; sc.onload = ok; sc.onerror = () => mal(new Error("falta la librería 3D")); document.head.appendChild(sc); });
@@ -820,10 +873,12 @@
     }
     function elegir(p, traer) {
       sel = p; pros.forEach(estilo);
+      if (mapa) mapa.marcar(p ? p.d.id : null);
       if (!p) { $("#nuc-ficha").innerHTML = `<b>Ficha</b><p class="nuc-sua">Toca un profesional para ver su ficha y su puntaje.</p>`; return; }
       ficha(p); for (let j = 0; j < 3; j++) setTimeout(() => pulso(p, 0xCFD72A, true), j * 250);
       $("#nuc-msg").textContent = `${p.d.nombre}: ${p.d.de_guardia ? "de guardia" : "fuera de guardia"}, ${EST[p.d.estado].toLowerCase()}, ${p.d.puntos} puntos.`;
       if (traer) objetivo = Math.atan2(p.dest.z, p.dest.x) - Math.PI / 2 + ang;
+      if (mapa) mapa.enfocar(p.d.id);
     }
     function pulso(p, color, fuera) { if (!p.curva) return; const m = new T.Mesh(geoP, new T.MeshBasicMaterial({ color })); mundo.add(m); pulsos.push({ m, p, t: 0, fuera }); }
     function agregar(d, animar) {
@@ -849,10 +904,20 @@
       if (sel) ficha(sel);
       const g = red.profesionales.filter((d) => d.de_guardia).length;
       $("#nuc-cuenta").textContent = `· ${red.profesionales.length} conectados · ${g} de guardia (Grupo ${red.guardia_hoy})`;
+      if (mapa) mapa.pintar(red);
+      ultimaVez = Date.now();
       if (primera) $("#nuc-msg").textContent = red.profesionales.length ? `${g} de ${red.profesionales.length} profesionales de guardia hoy: brillan. Los demás quedan apagados.` : "Todavía no hay profesionales registrados: aparecerán aquí con cada alta.";
     }
+    let ultimaVez = 0;
+    const mapa = await mapaCaracas((id) => { const p = pros.get(id); if (p) elegir(p, true); }).catch((x) => { $("#cmap").innerHTML = `<p class="nuc-sua" style="padding:14px">No se pudo cargar el mapa: ${esc(x.message)}</p>`; return null; });
     await refrescar(true);
-    const reloj = setInterval(() => (document.body.contains(cv) ? refrescar(false).catch(() => {}) : clearInterval(reloj)), 30000);
+    // El cerebro verifica todo cada 5 segundos: el núcleo y el mapa se actualizan juntos
+    const reloj = setInterval(() => (document.body.contains(cv) ? refrescar(false).catch(() => {}) : clearInterval(reloj)), 5000);
+    const tic = setInterval(() => {
+      const v = $("#cmap-ver"); if (!v) return clearInterval(tic);
+      const s = Math.max(0, Math.round((Date.now() - ultimaVez) / 1000));
+      v.innerHTML = `<i class="${s < 2 ? "late" : ""}"></i>El cerebro verifica todo cada 5 s · última hace ${s} s`;
+    }, 1000);
 
     // Giro, selección y tamaño
     const ray = new T.Raycaster(), ms = new T.Vector2();
