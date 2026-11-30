@@ -231,14 +231,14 @@ tr:hover td{background:rgba(255,255,255,.05)}
 /* Bandeja de notificaciones casi opaca: lo que está detrás ya no se mezcla con los avisos */
 .cam-menu{background:rgba(22,25,50,.97)}
 [data-tema="claro"] .cam-menu{background:rgba(255,255,255,.97);box-shadow:0 24px 54px rgba(33,36,77,.22),inset 0 1px 0 var(--brillo)}
-/* Bandeja lateral: entra deslizándose de izquierda a derecha, a toda la altura, con un velo detrás */
-body > .cam-menu{position:fixed;top:12px;bottom:12px;left:12px;right:auto;width:410px;max-width:calc(100vw - 24px);max-height:none;z-index:1001;
+/* Bandeja lateral: entra deslizándose de derecha a izquierda (del lado de la campanita), a toda la altura, con un velo detrás */
+body > .cam-menu{position:fixed;top:12px;bottom:12px;right:12px;left:auto;width:410px;max-width:calc(100vw - 24px);max-height:none;z-index:1001;
   animation:cam-entra .34s cubic-bezier(.2,.8,.2,1)}
 body > .cam-menu .cm-lista{flex:1}
 .cam-velo{display:none;position:fixed;inset:0;z-index:1000;background:rgba(8,10,26,.34);animation:cam-velo .25s ease}
 [data-tema="claro"] .cam-velo{background:rgba(33,36,77,.18)}
 body > .cam-menu:not([hidden]) + .cam-velo{display:block}
-@keyframes cam-entra{from{transform:translateX(calc(-100% - 24px))}to{transform:none}}
+@keyframes cam-entra{from{transform:translateX(calc(100% + 24px))}to{transform:none}}
 @keyframes cam-velo{from{opacity:0}to{opacity:1}}
 .cm-acc{display:flex;align-items:center;gap:10px}
 .cm-cerrar{width:30px;height:30px;border-radius:50%;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);cursor:pointer;font-size:13px;line-height:1}
