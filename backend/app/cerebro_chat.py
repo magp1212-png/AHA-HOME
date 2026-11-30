@@ -183,3 +183,32 @@ def _responder(db: Session, t: str) -> str:
     return ("Todavía no sé responder eso. Pregúntame por las guardias, las órdenes de hoy, alarmas, lo que está por aprobar, "
             "dónde está un profesional, quién está libre cerca de un lugar, cuánta gente hace falta en una zona, tiempos o equilibrio. "
             "Cuando conectemos a Claude podré responder cualquier pregunta.")
+
+
+# ---------- Chat del CEO (dentro de Cerebro AHA): además supervisa los departamentos ----------
+DEP_PALABRAS = [("finanzas", r"finanz|dinero|plata|ingres|gasto|cobr|pago|caja chica|banco|concili|reclamo de dinero|margen|ganancia|perdida"),
+                ("caja", r"\bcaja\b|cajer|tienda"),
+                ("ventas", r"venta|operacion|orden|servicio|cliente|calificacion|cancel"),
+                ("profesionales", r"profesional|tecnico|conductor|instalador|personal|document|licencia|verificac"),
+                ("control", r"control|soporte|incidencia|alarma|supervis"),
+                ("sistemas", r"sistema|error|servidor|caido")]
+
+
+def responder_ceo(db: Session, user: User, texto: str) -> dict:
+    from . import supervision
+    t = _n(texto).strip()
+    general = re.search(r"como (vamos|va todo|van los departamentos|esta todo)|todos los departamentos|resumen general|informe general|como va la empresa", t)
+    pide_analisis = re.search(r"como (va|van|esta|estan|anda|andan)|analisis|informe|revisa|lo (han|hicieron|estan) haciendo|bien o mal|que tal", t)
+    if general:
+        r = supervision.informe_texto(supervision.revisar(db, None, t))
+    elif pide_analisis:
+        cual = next((k for k, pat in DEP_PALABRAS if re.search(pat, t)), None)
+        r = supervision.informe_texto(supervision.revisar(db, cual, t)) if cual else None
+        if not r:
+            r = supervision.informe_texto(supervision.revisar(db, None, t))
+    else:
+        r = _responder(db, t)
+    db.add(ConsultaCerebro(user_id=user.id, pregunta=texto[:500], respuesta=r[:2000], entendida=not r.startswith("Todavía no")))
+    db.commit()
+    return {"respuesta": r, "sugerencias": ["¿Cómo va finanzas hasta hoy?", "¿Cómo vamos en todos los departamentos?", "¿Cómo va ventas esta semana?",
+                                            "¿Cómo van los profesionales?", "¿Cómo va la caja?", "¿Cómo va sistemas?"]}

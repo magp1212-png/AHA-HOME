@@ -919,6 +919,20 @@ def preguntar_al_cerebro(body: Pregunta, user: User = Depends(asigna), db: Sessi
     return cerebro_chat.responder(db, user, body.texto)
 
 
+@router.post("/cerebro/consultar")
+def consultar_cerebro_ceo(body: Pregunta, user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Chat del CEO en Cerebro AHA: además de lo de ventas, analiza cada departamento («¿cómo va finanzas hasta hoy?»)."""
+    from .. import cerebro_chat
+    return cerebro_chat.responder_ceo(db, user, body.texto)
+
+
+@router.get("/cerebro/supervision")
+def supervision_departamentos(periodo: str = "", user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Semáforo de todos los departamentos: qué va bien, qué requiere atención y qué va mal."""
+    from .. import supervision
+    return supervision.revisar(db, None, periodo)
+
+
 @router.get("/cerebro/consultas")
 def consultas_al_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
     """El CEO ve qué le preguntan al cerebro y qué no supo responder (para enseñarle)."""

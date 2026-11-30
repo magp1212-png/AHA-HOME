@@ -90,7 +90,7 @@ ACCIONES = [
     ("POST", r"^/sistemas/probar$", "Pidió revisar el estado del sistema"),
     ("POST", r"^/sistemas/resumen$", "Envió el resumen de sistemas por correo"),
 ]
-SIN_AUDITAR = (r"^/supervisor/cerebro/preguntar$", r"^/supervisor/cerebro/prueba$", r"^/panel-api/actividad$", r"^/notificaciones", r"^/auth/", r"^/archivos", r"^/sistemas/errores/panel$")
+SIN_AUDITAR = (r"^/supervisor/cerebro/preguntar$", r"^/supervisor/cerebro/consultar$", r"^/supervisor/cerebro/prueba$", r"^/panel-api/actividad$", r"^/notificaciones", r"^/auth/", r"^/archivos", r"^/sistemas/errores/panel$")
 SECCIONES = {"finanzas": "finanzas", "admin": "la administración", "supervisor": "la operación", "ceo": "el centro de mando", "ordenes": "las órdenes",
              "caja": "la caja", "tecnico": "los técnicos"}
 

@@ -731,6 +731,7 @@
             <input type="range" min="0" max="60" value="${v}" data-pk="${k}" aria-label="${esc(c.pesos_texto[k])}"><b data-pv="${k}">${v}</b></div>`).join("")}
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sec" id="sp">Probar con las órdenes de la semana</button><button class="btn pri" id="ap">Aplicar si mejora</button></div>
           <div id="rs" class="total" style="margin-top:10px">Antes de cambiar los pesos se prueban con las órdenes de los últimos 7 días. Solo se aplican si el resultado no empeora.</div></div></div>
+      <div id="sup" style="margin-top:14px"><p class="total">El cerebro está revisando los departamentos…</p></div>
       <div id="dot" style="margin-top:14px"><p class="total">Calculando cuánta gente hace falta…</p></div>
       <div id="apr" style="margin-top:14px"><p class="total">Cargando lo que el cerebro va aprendiendo…</p></div>`;
     const err = (x) => { if (/clave/i.test(x.message)) { S.llaveCerebro = null; pintar(); } else $("#ec").textContent = x.message; };
@@ -748,40 +749,68 @@
     nucleo3d(cab, c.activo).catch((x) => ($("#nuc-msg").textContent = "No se pudo dibujar el núcleo 3D: " + x.message));
     aprendido(cab).catch((x) => ($("#apr").innerHTML = `<p class="error">${esc(x.message)}</p>`));
     dotacionCerebro(cab).catch((x) => ($("#dot").innerHTML = `<p class="error">${esc(x.message)}</p>`));
+    supervisionDeptos(cab).catch((x) => ($("#sup").innerHTML = `<p class="error">${esc(x.message)}</p>`));
+    chatCerebro();
   }
 
-  // ---------- Chat con el cerebro (ventas y centro de control) ----------
+  // ---------- Supervisión de los departamentos (Cerebro AHA, solo el CEO) ----------
+  async function supervisionDeptos(cab) {
+    const r = await api("/supervisor/cerebro/supervision", { headers: cab() });
+    const SEM = { bien: ["#1E8A4C", "Bien"], atencion: ["#B88A00", "Atención"], mal: ["#C23B3B", "Mal"] };
+    $("#sup").innerHTML = `<div class="card" style="min-height:0;margin-bottom:12px"><b>El cerebro supervisa los departamentos · ${esc(r.periodo)}</b>
+        <div class="total">Toca un departamento para ver el análisis completo, o pregúntale en el chat: «¿cómo va finanzas hasta hoy?».</div></div>
+      <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:12px">${r.departamentos.map((d) => `<button type="button" class="card sup-d" data-dep="${d.clave}" style="text-align:left;cursor:pointer;border:2px solid ${SEM[d.nivel][0]};min-height:0">
+        <div style="display:flex;gap:8px;align-items:center"><span style="width:12px;height:12px;border-radius:50%;background:${SEM[d.nivel][0]}"></span><b>${esc(d.nombre)}</b><span class="total" style="margin-left:auto">${SEM[d.nivel][1]}</span></div>
+        <div class="total" style="margin-top:6px">${esc((d.mal[0] || d.atencion[0] || d.bien[0] || ""))}</div></button>`).join("")}</div>`;
+    main_q("#sup").querySelectorAll("[data-dep]").forEach((b) => (b.onclick = () => abrirChat(`¿Cómo va ${{ finanzas: "finanzas", ventas: "ventas", profesionales: "los profesionales", control: "el centro de control", caja: "la caja", sistemas: "sistemas" }[b.dataset.dep]} hasta hoy?`)));
+  }
+  const main_q = (sel) => document.querySelector(sel);
+
+  // ---------- Chat con el cerebro (ventas y centro de control; en Cerebro AHA, el chat del CEO que supervisa todo) ----------
+  let abrirChat = () => {};
   function chatCerebro() {
+    const ceo = S.ruta === "cerebro" && !!S.llaveCerebro;
     const rutas = ["ventas", "asignaciones", "dotacion"], ya = $("#cc-btn");
-    if (!rutas.includes(S.ruta) || !puede("asignaciones")) { if (ya) ya.remove(); $("#cc-win")?.remove(); return; }
-    if (ya) return;
-    S.ccHist = S.ccHist || [{ de: "cerebro", t: "Hola, soy el Cerebro AHA. Pregúntame por guardias, órdenes, alarmas, zonas, personal o tiempos." }];
-    const b = document.createElement("button"); b.id = "cc-btn"; b.type = "button"; b.className = "cc-btn"; b.innerHTML = "🧠 Preguntar al cerebro";
+    if (ya && ya.dataset.modo !== (ceo ? "ceo" : "ventas")) { ya.remove(); $("#cc-win")?.remove(); }
+    if (!ceo && (!rutas.includes(S.ruta) || !puede("asignaciones"))) { $("#cc-btn")?.remove(); $("#cc-win")?.remove(); return; }
+    if ($("#cc-btn")) return;
+    const clave = ceo ? "ccHistCeo" : "ccHist";
+    S[clave] = S[clave] || [{ de: "cerebro", t: ceo ? "Hola, soy el Cerebro AHA. Supervisaré todos los departamentos por ti. Pregúntame, por ejemplo: «¿cómo va finanzas hasta hoy?» o «¿cómo vamos en todos los departamentos?»."
+      : "Hola, soy el Cerebro AHA. Pregúntame por guardias, órdenes, alarmas, zonas, personal o tiempos." }];
+    const b = document.createElement("button"); b.id = "cc-btn"; b.type = "button"; b.className = "cc-btn"; b.dataset.modo = ceo ? "ceo" : "ventas";
+    b.innerHTML = ceo ? "🧠 Hablar con el cerebro" : "🧠 Preguntar al cerebro";
     document.body.appendChild(b);
-    const sug = ["¿Quién está de guardia hoy?", "¿Hay alarmas?", "¿Cuánta gente necesito en Chacao?", "¿Quién está libre cerca de Catia?", "¿Está equilibrado el reparto?"];
+    const ruta = ceo ? "/supervisor/cerebro/consultar" : "/supervisor/cerebro/preguntar";
+    const cab = () => (ceo && S.llaveCerebro ? { "X-Cerebro": S.llaveCerebro } : {});
+    const sug = ceo ? ["¿Cómo va finanzas hasta hoy?", "¿Cómo vamos en todos los departamentos?", "¿Cómo va ventas esta semana?", "¿Cómo van los profesionales?", "¿Cómo va la caja?"]
+      : ["¿Quién está de guardia hoy?", "¿Hay alarmas?", "¿Cuánta gente necesito en Chacao?", "¿Quién está libre cerca de Catia?", "¿Está equilibrado el reparto?"];
     const pintarChat = () => {
       const w = $("#cc-win"); if (!w) return;
-      w.querySelector(".cc-msgs").innerHTML = S.ccHist.map((m) => `<div class="cc-m ${m.de}">${esc(m.t)}</div>`).join("");
+      w.querySelector(".cc-msgs").innerHTML = S[clave].map((m) => `<div class="cc-m ${m.de}">${esc(m.t)}</div>`).join("");
       w.querySelector(".cc-msgs").scrollTop = 1e6;
     };
-    b.onclick = () => {
-      if ($("#cc-win")) { $("#cc-win").remove(); return; }
+    const abrir = () => {
+      if ($("#cc-win")) return;
       const w = document.createElement("div"); w.id = "cc-win"; w.className = "cc-win"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "Chat con el Cerebro AHA");
-      w.innerHTML = `<div class="cc-cab"><b>🧠 Cerebro AHA</b><span class="total">responde con los datos del sistema</span><button type="button" class="cc-x" aria-label="Cerrar">✕</button></div>
+      w.innerHTML = `<div class="cc-cab"><b>🧠 Cerebro AHA</b><span class="total">${ceo ? "supervisa todos los departamentos · solo tú" : "responde con los datos del sistema"}</span><button type="button" class="cc-x" aria-label="Cerrar">✕</button></div>
         <div class="cc-msgs" aria-live="polite"></div><div class="cc-sug">${sug.map((x) => `<button type="button">${esc(x)}</button>`).join("")}</div>
         <form class="cc-f"><input id="cc-in" placeholder="Escribe tu pregunta…" autocomplete="off" maxlength="500"><button class="btn pri" type="submit">Enviar</button></form>`;
       document.body.appendChild(w); pintarChat(); $("#cc-in").focus();
       w.querySelector(".cc-x").onclick = () => w.remove();
       const enviar = async (texto) => {
         if (!texto.trim()) return;
-        S.ccHist.push({ de: "yo", t: texto }); S.ccHist.push({ de: "cerebro pensando", t: "Revisando…" }); pintarChat();
-        try { const r = await api("/supervisor/cerebro/preguntar", { body: { texto } }); S.ccHist.pop(); S.ccHist.push({ de: "cerebro", t: r.respuesta }); }
-        catch (x) { S.ccHist.pop(); S.ccHist.push({ de: "cerebro", t: "No pude responder: " + x.message }); }
+        const H = S[clave];
+        H.push({ de: "yo", t: texto }); H.push({ de: "cerebro pensando", t: "Revisando…" }); pintarChat();
+        try { const r = await api(ruta, { body: { texto }, headers: cab() }); H.pop(); H.push({ de: "cerebro", t: r.respuesta }); }
+        catch (x) { H.pop(); H.push({ de: "cerebro", t: "No pude responder: " + x.message }); }
         pintarChat();
       };
+      w._enviar = enviar;
       w.querySelector(".cc-f").onsubmit = (ev) => { ev.preventDefault(); const i = $("#cc-in"); const t = i.value; i.value = ""; enviar(t); };
       w.querySelectorAll(".cc-sug button").forEach((x) => (x.onclick = () => enviar(x.textContent)));
     };
+    b.onclick = () => ($("#cc-win") ? $("#cc-win").remove() : abrir());
+    abrirChat = (pregunta) => { abrir(); const w = $("#cc-win"); if (w && pregunta) w._enviar(pregunta); };
   }
 
   // ---------- Ventas: métricas por zona de Caracas y la calculadora de personal ----------

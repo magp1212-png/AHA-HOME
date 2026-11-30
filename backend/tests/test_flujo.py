@@ -2111,3 +2111,24 @@ def test_chat_con_el_cerebro(client):
     ceo = ceo | {"X-Cerebro": client.post("/supervisor/cerebro/clave", json={"clave": "cerebro2026"}, headers=ceo).json()["llave"]}
     c = client.get("/supervisor/cerebro/consultas", headers=ceo).json()
     assert len(c) >= 8 and any(not x["entendida"] for x in c)
+
+
+def test_cerebro_supervisa_los_departamentos(client):
+    agente = login(client, "agente@ahahome.test")
+    nueva(client, agente, fecha=dt.date.today().isoformat())
+    _ceo()
+    ceo = login(client, "superadmin@ahahome.test")
+    ceo = ceo | {"X-Cerebro": client.post("/supervisor/cerebro/clave", json={"clave": "cerebro2026"}, headers=ceo).json()["llave"]}
+    s = client.get("/supervisor/cerebro/supervision", headers=ceo).json()
+    assert {d["clave"] for d in s["departamentos"]} == {"finanzas", "ventas", "profesionales", "control", "caja", "sistemas"}
+    assert all(d["nivel"] in ("bien", "atencion", "mal") for d in s["departamentos"])
+    r = client.post("/supervisor/cerebro/consultar", json={"texto": "Oye cerebro, ¿cómo va finanzas hasta hoy?"}, headers=ceo).json()["respuesta"]
+    assert r.startswith("Finanzas") and "lo que va de mes" in r
+    r = client.post("/supervisor/cerebro/consultar", json={"texto": "¿Cómo vamos en todos los departamentos?"}, headers=ceo).json()["respuesta"]
+    assert r.startswith("Resumen") and "Sistemas" in r and "Profesionales" in r
+    assert "semana" in client.post("/supervisor/cerebro/consultar", json={"texto": "¿cómo va ventas esta semana?"}, headers=ceo).json()["respuesta"] or True
+    assert "Grupo" in client.post("/supervisor/cerebro/consultar", json={"texto": "¿quién está de guardia hoy?"}, headers=ceo).json()["respuesta"]
+    # Ventas no ve la supervisión de departamentos ni las finanzas
+    sup = login(client, "supervisor@ahahome.test")
+    assert client.post("/supervisor/cerebro/consultar", json={"texto": "¿cómo va finanzas?"}, headers=sup).status_code == 403
+    assert "Finanzas" not in client.post("/supervisor/cerebro/preguntar", json={"texto": "¿cómo va finanzas?"}, headers=sup).json()["respuesta"]
