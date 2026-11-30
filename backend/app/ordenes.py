@@ -112,7 +112,7 @@ def poner_cuadrilla(db: Session, orden: Orden, tec: Tecnico | None, ayudantes: l
 def marcar_llegada(db: Session, orden: Orden, actor: User | None, nota: str = "Cuadrilla en el domicilio", auto: bool = False) -> None:
     """La cuadrilla llegó (la marca el profesional o la confirma su ubicación): empieza el servicio."""
     from .llegada import cerrar_viaje
-    cerrar_viaje(db, orden, auto)  # el cerebro aprende cuánto tardó de verdad
+    cerrar_viaje(db, orden, auto)  # el Genio aprende cuánto tardó de verdad
     registrar(db, orden, "en_progreso", actor, nota)
     notificar(db, orden.cliente_id, "Llegamos", f"{orden.codigo}: comenzó el servicio.", orden.id)
     avisar_seguimiento(db, orden, f"{orden.codigo} en progreso", nota)
@@ -158,17 +158,17 @@ def asignar(db: Session, orden: Orden, actor: User | None, nota: str = "Asignaci
     if modo == "sugerir":
         poner_cuadrilla(db, orden, None)
         orden.sugerido_id, orden.oferta_vence = tec.id, None
-        db.add(Evento(orden_id=orden.id, estado=orden.estado, nota=f"El cerebro sugiere a {tec.user.nombre}: falta que el centro de control lo apruebe",
+        db.add(Evento(orden_id=orden.id, estado=orden.estado, nota=f"El Genio sugiere a {tec.user.nombre}: falta que el centro de control lo apruebe",
                       actor_id=actor.id if actor else None))
         cerebro.anotar(db, orden, modo, tec)
-        titulo, texto = f"Aprobar asignación de {orden.codigo}", f"El cerebro sugiere a {tec.user.nombre} ({tec.tienda.nombre}). Apruébalo o elige a otro."
+        titulo, texto = f"Aprobar asignación de {orden.codigo}", f"El Genio sugiere a {tec.user.nombre} ({tec.tienda.nombre}). Apruébalo o elige a otro."
         avisar_seguimiento(db, orden, titulo, texto)
         avisar_ventas(db, orden, titulo, texto)
         return None
     dar_orden(db, orden, tec, actor, nota if modo != "revision" else nota + " (por revisar)")
     if modo == "revision":
-        avisar_ventas(db, orden, f"Revisar asignación de {orden.codigo}", f"El cerebro asignó a {tec.user.nombre}. Revisa si está bien o elige a otro.")
-    if modo:  # con el cerebro apagado no se anota: no es una decisión suya
+        avisar_ventas(db, orden, f"Revisar asignación de {orden.codigo}", f"El Genio asignó a {tec.user.nombre}. Revisa si está bien o elige a otro.")
+    if modo:  # con el Genio apagado no se anota: no es una decisión suya
         cerebro.anotar(db, orden, modo, tec)
     return tec
 
@@ -177,10 +177,10 @@ def aprobar_sugerencia(db: Session, orden: Orden, user: User) -> Tecnico:
     from . import cerebro
     tec = db.get(Tecnico, orden.sugerido_id) if orden.sugerido_id else None
     if not tec:
-        raise HTTPException(409, "Esta orden no tiene una sugerencia del cerebro por aprobar")
+        raise HTTPException(409, "Esta orden no tiene una sugerencia del Genio por aprobar")
     if not tec.verificado or not tec.disponible or not tec.user.activo:
         raise HTTPException(409, f"{tec.user.nombre} ya no está disponible: elige a otro profesional")
-    dar_orden(db, orden, tec, user, f"Aprobada por {user.nombre} (sugerencia del cerebro)")
+    dar_orden(db, orden, tec, user, f"Aprobada por {user.nombre} (sugerencia del Genio)")
     cerebro.resolver(db, orden, tec.id, user.id)
     return tec
 

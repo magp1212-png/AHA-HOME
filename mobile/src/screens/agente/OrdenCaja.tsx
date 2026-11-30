@@ -43,7 +43,7 @@ export default function OrdenCaja({ id }: { id: number }) {
             <Texto negrita>{o.tecnico.nombre} · Grupo {o.tecnico.grupo}</Texto>
             {o.ayudantes.map((a) => <Texto key={a.nombre} gris>Ayudante: {a.nombre}</Texto>)}
           </View>
-        ) : o.cerebro?.sugerido ? <Aviso tono="info" texto={`El cerebro sugiere a ${o.cerebro.sugerido.nombre}: el centro de control lo está aprobando.`} />
+        ) : o.cerebro?.sugerido ? <Aviso tono="info" texto={`El Genio sugiere a ${o.cerebro.sugerido.nombre}: el centro de control lo está aprobando.`} />
           : <Aviso texto="Sin técnico de guardia disponible: el supervisor ya fue avisado." />}
       </Tarjeta>
       <Tarjeta>

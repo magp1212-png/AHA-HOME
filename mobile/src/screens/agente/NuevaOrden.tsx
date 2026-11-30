@@ -23,7 +23,7 @@ export default function NuevaOrden() {
   const [zona, setZona] = useState("Central");
   const [inmueble, setInmueble] = useState<"" | "casa" | "edificio" | "oficina">("");
   const [arts, setArts] = useState<Art[]>([nuevoArt()]);
-  // Lo que el cerebro necesita para no equivocarse: piso, ascensor, acceso del camión y foto del artículo
+  // Lo que el Genio necesita para no equivocarse: piso, ascensor, acceso del camión y foto del artículo
   const [piso, setPiso] = useState("");
   const [ascensor, setAscensor] = useState<null | boolean>(null);
   const [acceso, setAcceso] = useState<"" | "si" | "no" | "limitado">("");

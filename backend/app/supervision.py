@@ -1,4 +1,4 @@
-"""El Cerebro AHA supervisa todos los departamentos del superadministrador y le rinde cuentas al CEO.
+"""El Genio AHA supervisa todos los departamentos del superadministrador y le rinde cuentas al CEO.
 
 Para cada departamento revisa sus datos de un período (por defecto, del 1 del mes hasta hoy) y dice qué se ha hecho
 bien y qué se ha hecho mal, con números. Muy importante: Finanzas.
@@ -122,7 +122,7 @@ def ventas(db: Session, desde: str, hasta: str) -> dict:
         (bien if p["porcentaje"] >= 80 else atencion if p["porcentaje"] >= 60 else mal).append(f"Llegan a tiempo el {p['porcentaje']:g} % de los viajes (meta 80 %).")
     e = cerebro.estadisticas(db)
     if e["porcentaje"] is not None:
-        (bien if e["porcentaje"] >= 90 else atencion).append(f"El cerebro acierta el {e['porcentaje']:g} % de las asignaciones revisadas.")
+        (bien if e["porcentaje"] >= 90 else atencion).append(f"El Genio acierta el {e['porcentaje']:g} % de las asignaciones revisadas.")
     sin = sum(1 for o in ords if o.estado == "solicitud_enviada" and not o.sugerido_id and o.fecha <= asignacion.hoy().isoformat())
     if sin:
         mal.append(f"{sin} orden(es) de hoy o anteriores siguen sin profesional.")
@@ -177,9 +177,9 @@ def control(db: Session, desde: str, hasta: str) -> dict:
         bien.append("No hay incidencias abiertas.")
     e = cerebro.estadisticas(db)
     if e["pendientes"]:
-        atencion.append(f"{e['pendientes']} asignación(es) del cerebro esperando aprobación.")
+        atencion.append(f"{e['pendientes']} asignación(es) del Genio esperando aprobación.")
     if e["revisadas"]:
-        bien.append(f"Revisaron {e['revisadas']} asignaciones del cerebro y corrigieron {e['corregidas']}.")
+        bien.append(f"Revisaron {e['revisadas']} asignaciones del Genio y corrigieron {e['corregidas']}.")
     hoy = asignacion.hoy().isoformat()
     alarmas = [o for o in db.scalars(select(Orden).where(Orden.fecha == hoy, Orden.estado.in_(("tecnico_asignado", "cita_confirmada", "en_ruta", "en_progreso"))))
                if (llegada.vista(o) or {}).get("nivel") == "alerta"]
@@ -229,7 +229,7 @@ def sistemas(db: Session, desde: str, hasta: str) -> dict:
         mal.append("Revisiones automáticas en rojo: " + ", ".join(getattr(c, "nombre", None) or getattr(c, "clave", "") for c in malos[:5]) + ".")
     else:
         bien.append("Las revisiones automáticas del sistema están en verde.")
-    bien.append(f"El cerebro está {'encendido' if cerebro.activo(db) else 'APAGADO (reglas clásicas)'} y verifica todo cada {cerebro.CADA_SEGUNDOS} segundos.")
+    bien.append(f"El Genio está {'encendido' if cerebro.activo(db) else 'APAGADO (reglas clásicas)'} y verifica todo cada {cerebro.CADA_SEGUNDOS} segundos.")
     return {"clave": "sistemas", "nombre": NOMBRES["sistemas"], "nivel": _nivel(mal, atencion), "bien": bien, "atencion": atencion, "mal": mal,
             "numeros": {"errores": len(errs)}}
 

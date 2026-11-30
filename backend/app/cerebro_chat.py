@@ -1,4 +1,4 @@
-"""Chat con el cerebro: ventas (y el centro de control) le pregunta en palabras sencillas y él responde con sus datos.
+"""Chat con el Genio: ventas (y el centro de control) le pregunta en palabras sencillas y él responde con sus datos.
 
 Mientras no esté conectada la cuenta de Claude, entiende las preguntas por palabras clave y responde con la base de datos:
 guardias de hoy, órdenes de hoy, alarmas, asignaciones por aprobar, dónde está un profesional, cómo va una orden,
@@ -63,7 +63,7 @@ def responder(db: Session, user: User, texto: str) -> dict:
 def _responder(db: Session, t: str) -> str:
     hoy_ = asignacion.hoy().isoformat()
     if not t or re.search(r"\b(hola|ayuda|que (puedes|sabes)|como funcionas)\b", t):
-        return ("Hola, soy el Cerebro AHA. Te respondo con los datos del sistema: quién está de guardia, las órdenes de hoy y sus alarmas, "
+        return ("Hola, soy el Genio AHA. Te respondo con los datos del sistema: quién está de guardia, las órdenes de hoy y sus alarmas, "
                 "lo que está por aprobar, dónde está cada profesional, quién está libre cerca de un lugar, cuánta gente hace falta por zona, "
                 "cuánto tardan los servicios y si el reparto está equilibrado.")
     # Una orden por su código
@@ -179,13 +179,13 @@ def _responder(db: Session, t: str) -> str:
         db.rollback()
         return f"Probé un día normal de {e['ordenes']} órdenes sin crear nada. {e['veredicto']}"
     if "cerebro" in t and re.search(r"apagado|encendido|on|off|modo", t):
-        return f"El Cerebro AHA está {'encendido' if cerebro.activo(db) else 'apagado (reparte con las reglas clásicas)'} y en modo «{cerebro.MODOS[cerebro.modo(db)]}»."
+        return f"El Genio AHA está {'encendido' if cerebro.activo(db) else 'apagado (reparte con las reglas clásicas)'} y en modo «{cerebro.MODOS[cerebro.modo(db)]}»."
     return ("Todavía no sé responder eso. Pregúntame por las guardias, las órdenes de hoy, alarmas, lo que está por aprobar, "
             "dónde está un profesional, quién está libre cerca de un lugar, cuánta gente hace falta en una zona, tiempos o equilibrio. "
             "Cuando conectemos a Claude podré responder cualquier pregunta.")
 
 
-# ---------- Chat del CEO (dentro de Cerebro AHA): además supervisa los departamentos ----------
+# ---------- Chat del CEO (dentro de Genio AHA): además supervisa los departamentos ----------
 DEP_PALABRAS = [("finanzas", r"finanz|dinero|plata|ingres|gasto|cobr|pago|caja chica|banco|concili|reclamo de dinero|margen|ganancia|perdida"),
                 ("caja", r"\bcaja\b|cajer|tienda"),
                 ("ventas", r"venta|operacion|orden|servicio|cliente|calificacion|cancel"),

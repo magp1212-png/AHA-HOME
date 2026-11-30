@@ -323,7 +323,7 @@ class Orden(Base):
     propina_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     propina_entregada_en: Mapped[dt.datetime | None] = mapped_column(DateTime)  # en efectivo en mano, o transferida por AHA HOME
     comentario: Mapped[str] = mapped_column(Text, default="")
-    # Datos para que el cerebro no se equivoque (los pide la caja)
+    # Datos para que el Genio no se equivoque (los pide la caja)
     piso: Mapped[int | None] = mapped_column(Integer)
     ascensor: Mapped[bool | None] = mapped_column(Boolean)
     acceso_camion: Mapped[str] = mapped_column(String(12), default="")  # si | no | limitado
@@ -333,7 +333,7 @@ class Orden(Base):
     requiere_dos: Mapped[bool] = mapped_column(Boolean, default=False)  # artículo grande en piso alto sin ascensor
     revision: Mapped[list] = mapped_column(JSON, default=list)          # avisos de la revisión automática de la orden
     # Oferta al profesional: tiene un plazo para aceptarla; si la rechaza o no responde, pasa al siguiente
-    sugerido_id: Mapped[int | None] = mapped_column(Integer)            # modo «Sugerir»: el cerebro propone y una persona aprueba
+    sugerido_id: Mapped[int | None] = mapped_column(Integer)            # modo «Sugerir»: el Genio propone y una persona aprueba
     oferta_vence: Mapped[dt.datetime | None] = mapped_column(DateTime)
     rechazados: Mapped[list] = mapped_column(JSON, default=list)        # profesionales que la rechazaron o no respondieron
     # Viaje hacia el cliente: hora estimada de llegada y vigilancia mientras va en camino
@@ -917,12 +917,12 @@ class ChatMonitoreo(Base):
 
 
 class DecisionCerebro(Base):
-    """Cada decisión del cerebro y qué pasó con ella: sirve para medir cuánto acierta."""
+    """Cada decisión del Genio y qué pasó con ella: sirve para medir cuánto acierta."""
     __tablename__ = "decisiones_cerebro"
     id: Mapped[int] = mapped_column(primary_key=True)
     orden_id: Mapped[int] = mapped_column(ForeignKey("ordenes.id"), index=True)
     modo: Mapped[str] = mapped_column(String(12))                    # sugerir | revision | automatico
-    sugerido_id: Mapped[int | None] = mapped_column(Integer)         # a quién eligió el cerebro
+    sugerido_id: Mapped[int | None] = mapped_column(Integer)         # a quién eligió el Genio
     final_id: Mapped[int | None] = mapped_column(Integer)            # con quién quedó la orden
     resultado: Mapped[str] = mapped_column(String(14), default="pendiente")  # pendiente | acierto | corregida | sin_candidato | anulada
     motivo: Mapped[str] = mapped_column(String(300), default="")
@@ -932,7 +932,7 @@ class DecisionCerebro(Base):
 
 
 class Viaje(Base):
-    """Cada viaje real hacia un cliente: con esto el cerebro aprende la velocidad por zona y por hora."""
+    """Cada viaje real hacia un cliente: con esto el Genio aprende la velocidad por zona y por hora."""
     __tablename__ = "viajes"
     id: Mapped[int] = mapped_column(primary_key=True)
     orden_id: Mapped[int] = mapped_column(ForeignKey("ordenes.id"), index=True)
@@ -948,7 +948,7 @@ class Viaje(Base):
 
 
 class TiempoServicio(Base):
-    """Cuánto duró cada servicio en la casa del cliente (de la llegada al cierre): el cerebro aprende los tiempos."""
+    """Cuánto duró cada servicio en la casa del cliente (de la llegada al cierre): el Genio aprende los tiempos."""
     __tablename__ = "tiempos_servicio"
     id: Mapped[int] = mapped_column(primary_key=True)
     orden_id: Mapped[int] = mapped_column(ForeignKey("ordenes.id"), index=True)
@@ -965,7 +965,7 @@ class TiempoServicio(Base):
 
 
 class ConsultaCerebro(Base):
-    """Lo que el equipo le pregunta al cerebro en el chat, y lo que respondió (el CEO ve qué falta enseñarle)."""
+    """Lo que el equipo le pregunta al Genio en el chat, y lo que respondió (el CEO ve qué falta enseñarle)."""
     __tablename__ = "consultas_cerebro"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(Integer, index=True)

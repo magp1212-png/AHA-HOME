@@ -1,4 +1,4 @@
-"""¿Cuánta gente necesito? El cerebro calcula la dotación con su propia base de datos.
+"""¿Cuánta gente necesito? El Genio calcula la dotación con su propia base de datos.
 
 Usa, de los últimos 30 días: cuántas órdenes saca la tienda por día (normal y pico), la mezcla de servicios
 (traslado, instalación, traslado e instalación), cuántas necesitan 2 personas, la duración aprendida de cada servicio

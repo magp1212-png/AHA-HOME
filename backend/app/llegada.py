@@ -1,4 +1,4 @@
-"""Tiempos de llegada y vigilancia del profesional en camino (puntos 3 y 4 del cerebro).
+"""Tiempos de llegada y vigilancia del profesional en camino (puntos 3 y 4 del Genio).
 
 Tiempo de llegada, en este orden:
 1. Google Maps con el tráfico del momento, si el servidor tiene la clave AHAHOME_GOOGLE_MAPS_KEY.
@@ -42,7 +42,7 @@ GOOGLE_TOPE_MES = int(os.environ.get("AHAHOME_GOOGLE_TOPE_MES", "4500"))
 # Llegada automática: si el profesional está a 100 m o menos del pin confirmado del cliente, ya llegó
 METROS_LLEGADA = 100
 # Duración del servicio en la casa del cliente (minutos). Son los valores de arranque: con 5 servicios o más
-# de un tipo, el cerebro usa lo que aprendió (la mediana real). 30 minutos más de lo normal y avisa.
+# de un tipo, el Genio usa lo que aprendió (la mediana real). 30 minutos más de lo normal y avisa.
 DURACION = {"traslado": 60, "instalacion": 120, "traslado_instalacion": 150}
 MARGEN_SERVICIO = 30
 MINIMO_SERVICIOS = 5
@@ -174,7 +174,7 @@ def llegada_automatica(db: Session, t, lat: float, lng: float) -> list[Orden]:
 
 
 def cerrar_viaje(db: Session, o: Orden, auto: bool = False) -> None:
-    """Al llegar (detectado por la ubicación o marcado a mano): el viaje real queda guardado y el cerebro aprende de él."""
+    """Al llegar (detectado por la ubicación o marcado a mano): el viaje real queda guardado y el Genio aprende de él."""
     v = dict(o.vigilancia or {})
     v.update({"nivel": "ok", "texto": "En el servicio", "llego_en": ahora().isoformat(), "llegada_auto": auto})
     o.vigilancia = v
@@ -223,7 +223,7 @@ def _resumen(ms: list[float]) -> dict:
 
 
 def estadistica(db: Session, dias: int = 90) -> dict:
-    """Lo que el cerebro va aprendiendo en el camino: viajes por zona y hora, y duración de los servicios."""
+    """Lo que el Genio va aprendiendo en el camino: viajes por zona y hora, y duración de los servicios."""
     from .models import Tecnico
     desde = ahora() - dt.timedelta(days=dias)
     vs = db.scalars(select(Viaje).where(Viaje.creado >= desde)).all()
