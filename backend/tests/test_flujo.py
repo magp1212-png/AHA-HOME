@@ -1926,3 +1926,30 @@ def test_plan_b_antes_de_salir(client, monkeypatch):
     assert fila["llegada"]["texto"].startswith("No ha salido") and fila["llegada"]["plan_b"]
     r = client.post(f"/supervisor/ordenes/{o['id']}/plan-b", headers=sup).json()
     assert r["tecnico"]["id"] == fila["llegada"]["plan_b"]["id"] and r["estado"] == "tecnico_asignado"
+
+
+def test_google_solo_cada_10_minutos_y_con_tope(client, monkeypatch):
+    from app import llegada
+    llamadas = []
+
+    class Resp:
+        def __init__(self): self.b = b'{"rows":[{"elements":[{"duration":{"value":1200},"duration_in_traffic":{"value":1500}}]}]}'
+        def read(self): return self.b
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    monkeypatch.setenv("AHAHOME_GOOGLE_MAPS_KEY", "clave-de-prueba")
+    monkeypatch.setattr(llegada.urllib.request, "urlopen", lambda url, timeout=4: llamadas.append(url) or Resp())
+    llegada._cache.clear()
+    with SessionLocal() as db:
+        m, f = llegada.eta_minutos(db, (10.50, -66.95), (10.49, -66.85), "Central")
+        assert f == "google" and m == 25 and len(llamadas) == 1
+        # Mismo recorrido en menos de 5 minutos: sale de la memoria, sin pagar otra consulta
+        llegada.eta_minutos(db, (10.50, -66.95), (10.49, -66.85), "Central")
+        assert len(llamadas) == 1
+        # Sin pedir Google (entre las consultas de cada 10 minutos): usa lo aprendido o la base
+        assert llegada.eta_minutos(db, (10.51, -66.95), (10.49, -66.85), "Central", usar_google=False)[1] != "google"
+        assert llegada.consultas_google(db)["usadas"] == 1
+        # Al llegar al tope del mes deja de consultar a Google
+        monkeypatch.setattr(llegada, "GOOGLE_TOPE_MES", 1)
+        assert llegada.eta_minutos(db, (10.52, -66.95), (10.49, -66.85), "Central")[1] != "google"
+        assert len(llamadas) == 1

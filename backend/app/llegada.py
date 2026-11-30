@@ -34,6 +34,10 @@ MINIMO_VIAJES = 5           # viajes por zona y hora para usar la velocidad apre
 MINUTOS_SIN_SENAL = 10
 MINUTOS_SIN_AVANZAR = 10
 MINUTOS_RETRASO = 10
+# Google Maps con tráfico cuesta: se usa al salir y luego cada 10 minutos; entre consultas, la velocidad aprendida.
+# Además hay un tope de consultas al mes para quedar dentro del cupo gratis de Google (5.000 al mes).
+GOOGLE_CADA_MIN = int(os.environ.get("AHAHOME_GOOGLE_CADA_MIN", "10"))
+GOOGLE_TOPE_MES = int(os.environ.get("AHAHOME_GOOGLE_TOPE_MES", "4500"))
 _cache: dict[tuple, tuple[float, float]] = {}  # (origen, destino redondeados) → (minutos, cuándo)
 
 
@@ -57,7 +61,19 @@ def velocidad_aprendida(db: Session, zona: str, hora: int) -> float | None:
     return statistics.median(vs) if len(vs) >= MINIMO_VIAJES else None
 
 
-def _google(o: tuple[float, float], d: tuple[float, float]) -> float | None:
+def _cupo(db: Session) -> tuple[str, int]:
+    from .models import ConfigSistema
+    clave = "google_rutas_" + local(ahora()).strftime("%Y-%m")
+    c = db.get(ConfigSistema, clave)
+    return clave, int(c.valor) if c and c.valor.isdigit() else 0
+
+
+def consultas_google(db: Session) -> dict:
+    _, n = _cupo(db)
+    return {"usadas": n, "tope": GOOGLE_TOPE_MES, "activa": bool(os.environ.get("AHAHOME_GOOGLE_MAPS_KEY")), "cada_min": GOOGLE_CADA_MIN}
+
+
+def _google(db: Session, o: tuple[float, float], d: tuple[float, float]) -> float | None:
     clave = os.environ.get("AHAHOME_GOOGLE_MAPS_KEY", "")
     if not clave:
         return None
@@ -65,6 +81,9 @@ def _google(o: tuple[float, float], d: tuple[float, float]) -> float | None:
     c = _cache.get(k)
     if c and ahora().timestamp() - c[1] < 300:
         return c[0]
+    nombre, usadas = _cupo(db)
+    if usadas >= GOOGLE_TOPE_MES:  # se llegó al tope del mes: sigue con la velocidad aprendida
+        return None
     q = urllib.parse.urlencode({"origins": f"{o[0]},{o[1]}", "destinations": f"{d[0]},{d[1]}", "departure_time": "now",
                                 "traffic_model": "best_guess", "key": clave})
     try:
@@ -76,6 +95,13 @@ def _google(o: tuple[float, float], d: tuple[float, float]) -> float | None:
         log.info("Google Maps no respondió: %s", e)
         return None
     _cache[k] = (seg / 60, ahora().timestamp())
+    from .models import ConfigSistema
+    fila = db.get(ConfigSistema, nombre)
+    if fila:
+        fila.valor = str(usadas + 1)
+    else:
+        db.add(ConfigSistema(clave=nombre, valor="1"))
+    db.flush()
     return seg / 60
 
 
@@ -83,7 +109,7 @@ def eta_minutos(db: Session, origen: tuple[float, float], destino: tuple[float, 
                 cuando: dt.datetime | None = None, usar_google: bool = True) -> tuple[float, str]:
     hora = local(cuando or ahora()).hour
     if usar_google:
-        g = _google(origen, destino)
+        g = _google(db, origen, destino)
         if g is not None:
             return g, "google"
     km = distancia_km(origen[0], origen[1], destino[0], destino[1]) * FACTOR_CALLES
@@ -118,7 +144,8 @@ def iniciar_viaje(db: Session, o: Orden) -> None:
     o.eta_llegada = o.eta_prometida = o.salida_en + dt.timedelta(minutes=minutos)
     o.eta_fuente = fuente
     o.distancia_salida = round(distancia_km(origen[0], origen[1], destino[0], destino[1]), 2)
-    o.vigilancia = {"nivel": "ok", "texto": "En camino", "avisos": [], "puntos": []}
+    o.vigilancia = {"nivel": "ok", "texto": "En camino", "avisos": [], "puntos": [],
+                    "google_en": ahora().isoformat() if fuente == "google" else None}
     notificar(db, o.cliente_id, "Hora estimada de llegada", f"{o.codigo}: llega aproximadamente a las {hhmm(o.eta_llegada)}.", o.id)
 
 
@@ -211,7 +238,11 @@ def vigilar(db: Session) -> int:
         elif minutos_en_camino >= MINUTOS_SIN_AVANZAR and o.distancia_salida is not None and km > o.distancia_salida - 0.3 and km > 0.4:
             _alarma(db, o, "no_avanza", "alerta", "Lleva 10 minutos sin acercarse al cliente"); n += 1
         # Hora de llegada recalculada: si se atrasa 10 minutos o más, el cliente recibe la hora nueva
-        minutos, fuente = eta_minutos(db, pos, destino, o.zona)
+        ultima = (o.vigilancia or {}).get("google_en")
+        toca_google = not ultima or (ahora_ - dt.datetime.fromisoformat(ultima)).total_seconds() >= GOOGLE_CADA_MIN * 60
+        minutos, fuente = eta_minutos(db, pos, destino, o.zona, usar_google=toca_google)
+        if fuente == "google":
+            v = dict(o.vigilancia or {}); v["google_en"] = ahora_.isoformat(); o.vigilancia = v
         nueva = ahora_ + dt.timedelta(minutes=minutos)
         o.eta_llegada, o.eta_fuente = nueva, fuente
         if o.eta_prometida and nueva - o.eta_prometida >= dt.timedelta(minutes=MINUTOS_RETRASO):

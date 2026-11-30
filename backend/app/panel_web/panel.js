@@ -702,7 +702,8 @@
         <div class="card"><div class="tit">Aciertos · ${e.dias} días</div><div class="grande">${pct}</div><div class="total">meta ${e.meta} % · ${e.revisadas} revisadas</div></div>
         <div class="card"><div class="tit">Corregidas</div><div class="grande">${e.corregidas}</div><div class="total">${e.pendientes} por revisar</div></div>
         <div class="card"><div class="tit">Sin profesional</div><div class="grande">${e.sin_candidato}</div><div class="total">órdenes sin candidato</div></div>
-        <div class="card"><div class="tit">Llegan a tiempo</div><div class="grande">${c.llegadas.porcentaje == null ? "—" : c.llegadas.porcentaje + " %"}</div><div class="total">meta ${c.llegadas.meta} % · ${c.llegadas.viajes} viajes${c.llegadas.error_promedio != null ? ` · error ±${c.llegadas.error_promedio} min` : ""}</div></div></div>
+        <div class="card"><div class="tit">Llegan a tiempo</div><div class="grande">${c.llegadas.porcentaje == null ? "—" : c.llegadas.porcentaje + " %"}</div><div class="total">meta ${c.llegadas.meta} % · ${c.llegadas.viajes} viajes${c.llegadas.error_promedio != null ? ` · error ±${c.llegadas.error_promedio} min` : ""}</div>
+          <div class="total">${c.llegadas.google.activa ? `Google Maps: ${c.llegadas.google.usadas} de ${c.llegadas.google.tope} consultas este mes (cada ${c.llegadas.google.cada_min} min en camino)` : "Google Maps sin clave: usa lo aprendido"}</div></div></div>
       <div class="card" style="margin-bottom:14px;min-height:0"><b>${e.listo_para_subir ? "✓ " : ""}${esc(e.recomendacion)}</b>
         ${e.motivos_correccion.length ? `<div class="total" style="margin-top:8px">Por qué lo corrigen: ${e.motivos_correccion.map((m) => `${esc(m.motivo)} (${m.veces})`).join(" · ")}</div>` : ""}</div>
       <p class="error" id="ec"></p>

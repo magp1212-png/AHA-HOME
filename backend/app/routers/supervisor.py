@@ -667,7 +667,7 @@ def cerrar_cerebro(x_cerebro: str = Header(default=""), user: User = Depends(sol
 def ver_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
     from .. import llegada
     return {"activo": cerebro.activo(db), "modo": cerebro.modo(db), "modos": cerebro.MODOS, "pesos": cerebro.pesos(db), "pesos_texto": cerebro.PESO_TEXTO,
-            "estadisticas": cerebro.estadisticas(db), "llegadas": llegada.precision(db), "puede_cambiar": True}
+            "estadisticas": cerebro.estadisticas(db), "llegadas": llegada.precision(db) | {"google": llegada.consultas_google(db)}, "puede_cambiar": True}
 
 
 @router.get("/cerebro/red")
