@@ -19,7 +19,7 @@ const nuevoArt = (): Art => ({ precio_id: null, cat: "", descripcion: "", marca:
 export default function NuevaOrden() {
   const nav = useNav();
   const dias = proximosDias();
-  const [c, setC] = useState({ nombre: "", telefono: "", direccion: "", referencia: "", numero_factura: "" });
+  const [c, setC] = useState({ nombre: "", documento: "", telefono: "", direccion: "", referencia: "", numero_factura: "" });
   const [zona, setZona] = useState("Central");
   const [inmueble, setInmueble] = useState<"" | "casa" | "edificio" | "oficina">("");
   const [arts, setArts] = useState<Art[]>([nuevoArt()]);
@@ -80,7 +80,7 @@ export default function NuevaOrden() {
     setError(null); setCargando(true);
     try {
       const o = await api<Orden>("/ordenes", { body: {
-        cliente_nombre: c.nombre, cliente_telefono: c.telefono, direccion: c.direccion, referencia: c.referencia, zona,
+        cliente_nombre: c.nombre, cliente_documento: c.documento, cliente_telefono: c.telefono, direccion: c.direccion, referencia: c.referencia, zona,
         articulos: arts.map((a) => ({ precio_id: a.precio_id, tipo: "otro", descripcion: a.descripcion, marca: a.marca, modelo: a.modelo, serial: a.serial,
           instalar: soloInst ? true : a.instalar })), solo_instalacion: soloInst,
         pago: total > 0 && metodo ? { metodo, referencia: ref } : null, numero_factura: c.numero_factura,
@@ -102,6 +102,7 @@ export default function NuevaOrden() {
       <Tarjeta>
         <Seccion>CLIENTE</Seccion>
         <Campo etiqueta="Nombre y apellido" value={c.nombre} onChangeText={(v) => setC({ ...c, nombre: v })} />
+        <Campo etiqueta="Cédula o RIF (para la factura)" value={c.documento} onChangeText={(v) => setC({ ...c, documento: v.toUpperCase() })} placeholder="V-12345678" autoCapitalize="characters" />
         <Campo etiqueta="Teléfono (WhatsApp)" value={c.telefono} onChangeText={(v) => setC({ ...c, telefono: v })} keyboardType="phone-pad" />
         <Campo etiqueta="Dirección exacta" value={c.direccion} onChangeText={(v) => setC({ ...c, direccion: v })} />
         <Text style={{ fontSize: 13, fontWeight: "700", color: C.texto }}>¿Dónde se instala?</Text>

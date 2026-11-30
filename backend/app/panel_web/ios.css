@@ -620,3 +620,37 @@ b.acento,.acento{color:var(--acento)}
 
 .leaflet-tooltip.lbl-ruta { background: #21244D; color: #FFFFFF; border: 2px solid #CFD72A; border-radius: 10px; padding: 6px 10px; font: 500 12px/1.4 Inter, system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,.3); white-space: nowrap }
 .leaflet-tooltip.lbl-ruta b { color: #E6EC7A } .leaflet-tooltip.lbl-ruta::before { border-right-color: #CFD72A !important }
+/* ---------- Ficha financiera de la orden, liquidaciones y modelos de documentos ---------- */
+.fo-tit{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.fo-tit h1{margin:0}.fo-tit .esp{flex:1}
+.fo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 12px}
+.fo-b{padding:16px 18px}.fo-bt{font-weight:800;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.fo-b .fila{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--borde);font-size:13.5px}.fo-b .fila span:first-child{color:var(--suave);flex:none}
+.fo-b .fila span:last-child{text-align:right;min-width:0;overflow-wrap:anywhere}
+.fo-falta{color:#C9821A;font-weight:700}
+.fo-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 12px}.fo-kpis .fin-kpi{padding:14px}
+.fo-tabla{margin:0 0 12px}.fo-scroll{overflow-x:auto}
+.fo-tabla td.num,.fo-tabla th.num,#liq td.num,#liq th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fo-tabla tfoot td{border-top:2px solid var(--borde);padding-top:10px}
+.fo-desc td{color:#C9821A}
+.fo-docs{display:flex;flex-wrap:wrap;gap:8px}
+.fo-reglas ul{margin:0 0 8px;padding-left:18px;font-size:13px;line-height:1.6}
+#liq tr.clic{cursor:pointer}#liq tr.clic:hover td{background:var(--panel2)}
+#liq tr.fo-nueva td{border-top:2px solid var(--borde)}
+#liq code{font-size:12px}
+@media (max-width:1100px){.fo-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.fo-grid,.fo-kpis{grid-template-columns:1fr}}
+.doc-velo{position:fixed;inset:0;z-index:1200;background:rgba(8,10,26,.45);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:28px 16px}
+.doc-hoja{background:#fff;color:#14163A;width:min(760px,100%);border-radius:16px;padding:32px 36px;box-shadow:0 30px 70px rgba(0,0,0,.35);font-size:13.5px}
+.doc-cab{display:flex;justify-content:space-between;gap:16px;border-bottom:3px solid #CFD72A;padding-bottom:14px;margin-bottom:16px}
+.doc-logo{display:flex;gap:10px;align-items:center}.doc-logo svg{width:44px;height:44px}.doc-logo b{display:block;font-size:20px;color:#21244D}.doc-logo span{color:#5B6478;font-size:12px}
+.doc-num{text-align:right;display:flex;flex-direction:column;gap:2px}.doc-num b{font-size:18px;color:#21244D}.doc-num span{color:#5B6478;font-size:12px}
+.doc-dos{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}.doc-dos span{display:block;text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;color:#5B6478;font-weight:700}
+.doc-dos b{display:block;font-size:15px;color:#21244D;margin:2px 0}
+.doc-t,.doc-tot{width:100%;border-collapse:collapse}.doc-t th{background:#21244D;color:#fff;text-align:left;padding:8px 10px;font-size:12px}
+.doc-t td{padding:8px 10px;border-bottom:1px solid #E2E5EE}.doc-t .num,.doc-tot .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.doc-tot{width:auto;min-width:300px;margin:14px 0 0 auto}.doc-tot td{padding:5px 10px}.doc-tot tr:last-child td{border-top:1px solid #E2E5EE}
+.doc-nota{color:#5B6478;font-size:12px;margin-top:14px}.doc-pie{color:#8A90A3;font-size:11px;margin-top:20px;border-top:1px dashed #D5D9E4;padding-top:10px}
+.doc-acc{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+@media (max-width:640px){.doc-hoja{padding:22px 18px}.doc-dos{grid-template-columns:1fr}.doc-cab{flex-direction:column}.doc-num{text-align:left}}
+@media print{body *{visibility:hidden}.doc-velo,.doc-velo *{visibility:visible}.doc-velo{position:absolute;inset:0;background:none;padding:0;display:block}
+  .doc-hoja{box-shadow:none;border-radius:0;width:100%}.doc-acc{display:none}}

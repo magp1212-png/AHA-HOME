@@ -345,6 +345,24 @@ class Orden(Base):
     vigilancia: Mapped[dict] = mapped_column(JSON, default=dict)            # {nivel, texto, avisos, plan_b, ...}
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
 
+    # Ficha financiera de la orden (factura al cliente, comisión de AHA HOME y liquidación al profesional)
+    cliente_documento: Mapped[str] = mapped_column(String(20), default="")      # cédula o RIF para la factura
+    descuento_codigo: Mapped[str] = mapped_column(String(30), default="")       # código promocional (si hubo)
+    descuento_porcentaje: Mapped[float] = mapped_column(Float, default=0.0)
+    descuento_centavos: Mapped[int] = mapped_column(Integer, default=0)          # USD con IVA; lo asume AHA HOME
+    factura_numero: Mapped[str] = mapped_column(String(40), default="")         # número fiscal (aún sin definir quién lo emite)
+    factura_control: Mapped[str] = mapped_column(String(40), default="")        # número de control fiscal
+    liq_estado: Mapped[str] = mapped_column(String(12), default="")             # "" (por pagar) | pagada
+    liq_centavos: Mapped[int] = mapped_column(Integer, default=0)               # lo pagado al profesional, en USD
+    liq_moneda: Mapped[str] = mapped_column(String(3), default="")
+    liq_tasa: Mapped[float] = mapped_column(Float, default=0.0)
+    liq_referencia: Mapped[str] = mapped_column(String(60), default="")
+    liq_banco: Mapped[str] = mapped_column(String(80), default="")              # banco desde el que AHA HOME pagó
+    liq_medio_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    liq_cuenta_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    liq_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    liq_por: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
     tienda: Mapped[Tienda] = relationship()
     tecnico: Mapped[Tecnico | None] = relationship()
     ayudantes: Mapped[list[Tecnico]] = relationship(secondary=orden_ayudantes)

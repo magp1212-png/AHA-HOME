@@ -220,7 +220,7 @@
         ${r.estados.length ? `<label style="display:flex;gap:6px;align-items:center;color:var(--suave)">⏷ Estado <select class="sel" id="fe"><option value="">Todos</option>${r.estados.map((e) => `<option ${st.estado === e ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></label>` : ""}</div>
       <div style="overflow:auto"><table><thead><tr>${r.columnas.map((c) => `<th data-o="${c.k}" class="${r.orden === c.k ? "on" : ""}">${esc(c.t)} ${r.orden === c.k ? (r.dir === "desc" ? "↓" : "↑") : "↕"}</th>`).join("")}<th></th></tr></thead>
       <tbody>${r.filas.map((f, i) => `<tr>${r.columnas.map((c) => c.k === "estado" ? `<td><span class="est ${ESTADO_TONO(String(f.estado))}">${esc(f.estado)}</span></td>`
-        : `<td class="${c.k === nombreCol ? "nombre" : ""}">${fmt(c.k, f[c.k])}</td>`).join("")}<td><div class="acc"><button title="Ver" data-ver="${i}">👁</button>${(f._acciones || []).length ? `<button title="Editar" data-ed="${i}">✎</button>` : ""}</div></td></tr>`).join("") || `<tr><td colspan="${r.columnas.length + 1}" style="color:var(--suave)">Sin resultados.</td></tr>`}</tbody></table></div>
+        : `<td class="${c.k === nombreCol ? "nombre" : ""}">${fmt(c.k, f[c.k])}</td>`).join("")}<td><div class="acc"><button title="Ver" data-ver="${i}">👁</button>${(f._acciones || []).includes("ficha") ? `<button title="Ficha financiera" data-fi="${i}">🧾</button>` : (f._acciones || []).length ? `<button title="Editar" data-ed="${i}">✎</button>` : ""}</div></td></tr>`).join("") || `<tr><td colspan="${r.columnas.length + 1}" style="color:var(--suave)">Sin resultados.</td></tr>`}</tbody></table></div>
       <div class="pie"><span>Página ${r.pagina} de ${r.paginas}</span><span style="display:flex;gap:8px"><button id="ant" ${r.pagina <= 1 ? "disabled" : ""}>← Anterior</button><button id="sig" ${r.pagina >= r.paginas ? "disabled" : ""}>Siguiente →</button></span></div>`;
     $("#tb").querySelectorAll("[data-o]").forEach((th) => (th.onclick = () => { st.dir = st.orden === th.dataset.o && st.dir === "desc" ? "asc" : "desc"; st.orden = th.dataset.o; pintar(); }));
     const fe = $("#fe"); if (fe) fe.onchange = () => { st.estado = fe.value; st.pagina = 1; pintar(); };
@@ -228,6 +228,7 @@
     const conPerfil = (f) => f._acciones?.includes("perfil") || f._acciones?.includes("perfil_cliente");
     const aPerfil = (f) => { S.pfDesde = nombre; location.hash = f._acciones.includes("perfil_cliente") ? "cliente-" + f.id : "profesional-" + f.tecnico_id; };
     $("#tb").querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => conPerfil(r.filas[b.dataset.ver]) ? aPerfil(r.filas[b.dataset.ver]) : cajon(nombre, r.columnas, r.filas[b.dataset.ver], false)));
+    $("#tb").querySelectorAll("[data-fi]").forEach((b) => (b.onclick = () => { const f = r.filas[b.dataset.fi]; location.hash = "orden-" + (f.orden_id || f.id); }));
     $("#tb").querySelectorAll("[data-ed]").forEach((b) => (b.onclick = async () => {
       if (conPerfil(r.filas[b.dataset.ed])) return aPerfil(r.filas[b.dataset.ed]);
       if (S.yo?.es_ceo && ["administradores", "control", "caja"].includes(nombre)) {
@@ -2182,11 +2183,223 @@
       else if (S.ruta === "sistemas") await pagSistemas(main);
       else if (/^profesional-\d+$/.test(S.ruta)) await perfilProfesional(main, Number(S.ruta.split("-")[1]));
       else if (/^cliente-\d+$/.test(S.ruta)) await perfilCliente(main, Number(S.ruta.split("-")[1]));
+      else if (/^orden-\d+$/.test(S.ruta)) await fichaOrden(main, Number(S.ruta.split("-")[1]));
+      else if (S.ruta === "liquidaciones") await pagLiquidaciones(main);
       else if (S.ruta === "mensajeria") await mensajeria(main);
       else await tabla(main, S.ruta);
     } catch (e) { main.innerHTML += `<p class="error">${esc(e.message)}</p>`; }
     chatCerebro();  // ventana de chat con GOMO IA en las pantallas de ventas
     anotarConsulta(main);
+  }
+
+  // ---------- Finanzas por orden: ficha financiera, documentos, liquidación e informes ----------
+  const bsv = (x) => (x == null ? "—" : "Bs " + m2(x));
+  function descargarCSV(nombre, filas) {
+    const csv = filas.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })); a.download = nombre; a.click();
+  }
+
+  async function fichaOrden(main, id) {
+    const f = await api(`/finanzas/ordenes/${id}/ficha`);
+    const t = f.totales, tb = f.totales_bs, L = f.liquidacion, ed = f.puede_editar;
+    const chip = (tono, txt) => `<span class="est ${tono}">${esc(txt)}</span>`;
+    const fila = (a, b) => `<div class="fila"><span>${a}</span><span>${b}</span></div>`;
+    main.innerHTML = `<div class="migas">Finanzas › <a href="#liquidaciones">Liquidaciones</a> › <b>${esc(f.codigo)}</b></div>
+      <div class="fo-tit"><h1>Ficha financiera · ${esc(f.codigo)}</h1>${chip(ESTADO_TONO(f.estado), f.estado_texto)}
+        <span class="esp"></span><button class="btn sec" id="fo-volver">‹ Volver</button></div>
+      <p class="total" style="margin:-4px 0 12px">${esc(f.tipo_servicio)} · cita ${esc(f.fecha_cita)} · ${esc(f.tienda)}${f.factura_tienda ? " · factura de la tienda " + esc(f.factura_tienda) : ""}</p>
+      <div class="fo-grid">
+        <div class="card quieta fo-b"><div class="fo-bt">Cliente</div>
+          ${fila("Nombre", `<b>${esc(f.cliente.nombre)}</b>${f.cliente.codigo ? ` <span class="total">${esc(f.cliente.codigo)}</span>` : ""}`)}
+          ${fila("Cédula o RIF", f.cliente.documento ? esc(f.cliente.documento) : `<span class="fo-falta">Falta para la factura</span>`)}
+          ${fila("Teléfono", esc(f.cliente.telefono || "—"))}${fila("Correo", esc(f.cliente.correo || "—"))}${fila("Dirección", esc(f.cliente.direccion))}</div>
+        <div class="card quieta fo-b"><div class="fo-bt">Profesional</div>
+          ${f.profesional ? fila("Nombre", `<b>${esc(f.profesional.nombre)}</b> <span class="total">${esc(f.profesional.codigo)}</span>`) + fila("Perfil", esc(f.profesional.tipo))
+            + fila("Ayudantes", esc(f.ayudantes.join(", ") || "—") + ` <span class="total">(los paga el profesional)</span>`)
+            + `<button class="btn sec" id="fo-pago" style="margin-top:10px">Ver datos de pago</button><div id="fo-pagodat" hidden></div>`
+            : `<p class="total">Todavía no tiene profesional asignado.</p>`}</div>
+      </div>
+      <div class="fin-kpis fo-kpis">
+        <div class="fin-kpi"><div class="fk-t">Paga el cliente</div><div class="fk-v">${usd(t.total_cliente)}</div><div class="fk-n">IVA incluido · ${bsv(tb.total_cliente)}</div></div>
+        <div class="fin-kpi"><div class="fk-t">IVA ${f.reglas.iva} %</div><div class="fk-v">${usd(t.iva)}</div><div class="fk-n">Base imponible ${usd(t.base)}</div></div>
+        <div class="fin-kpi"><div class="fk-t">Comisión AHA HOME</div><div class="fk-v">${usd(t.comision_neta)}</div><div class="fk-n">${f.reglas.comision} % de ${usd(t.comisionable)}${Number(t.descuento) ? ` · menos descuento ${usd(t.descuento_base)}` : ""}</div></div>
+        <div class="fin-kpi"><div class="fk-t">Para el profesional</div><div class="fk-v">${usd(t.profesional)}</div><div class="fk-n">${Number(t.propina) ? `+ propina ${usd(t.propina)} · ` : ""}${bsv(tb.profesional)}</div></div>
+      </div>
+      <div class="tabla fo-tabla"><div class="barra"><b style="flex:1">Lo que se le factura al cliente</b><span class="total">tasa del cobro: ${f.tasa_cobro ? "Bs " + m2(f.tasa_cobro) : "—"}</span></div>
+        <div class="fo-scroll"><table><thead><tr><th>Concepto</th><th>Cobro</th><th>Referencia</th><th class="num">Total con IVA</th><th class="num">Base</th><th class="num">IVA</th>
+          <th class="num">Comisión AHA</th><th class="num">Profesional</th><th class="num">Total Bs</th><th>Estado</th></tr></thead>
+        <tbody>${f.lineas.length ? f.lineas.map((x) => `<tr><td class="nombre">${esc(x.concepto)}${x.comisionable ? "" : `<div class="total">sin comisión</div>`}</td>
+          <td>${esc(x.metodo_texto)}<div class="total">${esc(x.fecha || "")}</div></td><td>${esc(x.referencia || "—")}${x.conciliado ? `<div class="total">✓ conciliado</div>` : ""}</td>
+          <td class="num"><b>${usd(x.total)}</b></td><td class="num">${usd(x.base)}</td><td class="num">${usd(x.iva)}</td><td class="num">${usd(x.comision)}</td>
+          <td class="num">${usd(x.profesional)}</td><td class="num">${bsv(x.total_bs)}</td><td>${chip(ESTADO_TONO(x.estado), x.estado)}</td></tr>`).join("")
+          : `<tr><td colspan="10" class="total">Esta orden no tiene cobros.</td></tr>`}
+        ${Number(t.descuento) ? `<tr class="fo-desc"><td class="nombre">Descuento ${esc(f.descuento.codigo || "")}<div class="total">lo asume AHA HOME</div></td><td></td><td></td>
+          <td class="num"><b>−${usd(t.descuento)}</b></td><td class="num">−${usd(t.descuento_base)}</td><td class="num">−${usd(t.descuento_iva)}</td><td class="num">−${usd(t.descuento_base)}</td><td class="num">${usd(0)}</td><td></td><td></td></tr>` : ""}
+        </tbody><tfoot><tr><td><b>Total</b></td><td></td><td></td><td class="num"><b>${usd(t.total_cliente)}</b></td><td class="num"><b>${usd(t.base)}</b></td><td class="num"><b>${usd(t.iva)}</b></td>
+          <td class="num"><b>${usd(t.comision_neta)}</b></td><td class="num"><b>${usd(t.profesional)}</b></td><td class="num"><b>${bsv(tb.total_cliente)}</b></td><td></td></tr></tfoot></table></div></div>
+      <div class="fo-grid">
+        <div class="card quieta fo-b"><div class="fo-bt">Liquidación al profesional ${chip(L.estado === "pagada" ? "ok" : L.estado === "por pagar" ? "pend" : "off", L.estado)}</div>
+          ${fila("Monto", `<b>${usd(L.monto)}</b> · ${bsv(L.monto_bs)} <span class="total">(tasa ${L.tasa ? m2(L.tasa) : "—"})</span>`)}
+          ${Number(L.propina) ? fila("Propina", `${usd(L.propina)} <span class="total">(es del profesional; va aparte)</span>`) : ""}
+          ${L.estado === "pagada" ? fila("Pagada el", esc(L.fecha)) + fila("Tipo de pago", esc(L.medio || "—") + (L.cuenta ? " · " + esc(L.cuenta) : "")) + fila("Desde el banco", esc(L.banco)) + fila("Referencia", esc(L.referencia))
+            : L.estado === "por pagar" ? (ed ? `<button class="btn pri" id="fo-liq" style="margin-top:10px">Registrar el pago al profesional</button>` : `<p class="total">Sin permiso para registrar pagos.</p>`)
+            : `<p class="total">${esc(L.motivo)}</p>`}</div>
+        <div class="card quieta fo-b"><div class="fo-bt">Factura y documentos</div>
+          ${fila("Documento interno", `<b>${esc(f.factura.interno)}</b>`)}${fila("Factura fiscal", esc(f.factura.numero || "por definir"))}${fila("Control fiscal", esc(f.factura.control || "por definir"))}
+          <p class="total" style="margin:6px 0 10px">${esc(f.factura.nota)}</p>
+          <div class="fo-docs"><button class="btn sec" data-doc="cliente">🧾 Factura al cliente</button><button class="btn sec" data-doc="liquidacion">📄 Nota de liquidación</button>
+            <button class="btn sec" data-doc="comision">💼 Comisión AHA HOME</button></div>
+          ${ed ? `<div class="fo-docs" style="margin-top:8px"><button class="enlace" id="fo-fact">Editar cédula o RIF y números de factura</button>${L.estado !== "pagada" ? `<button class="enlace" id="fo-desc">${Number(t.descuento) ? "Cambiar descuento" : "Aplicar descuento o código promocional"}</button>` : ""}</div>` : ""}</div>
+      </div>
+      <div class="card quieta fo-b fo-reglas"><div class="fo-bt">Reglas aplicadas</div><ul>${f.reglas.texto.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        <div class="total">Para Odoo: cliente ${esc(f.odoo.cliente_ref)}${f.odoo.cliente_vat ? " (" + esc(f.odoo.cliente_vat) + ")" : ""} · referencia ${esc(f.odoo.factura_ref)} · ${esc(f.odoo.impuesto)}${f.odoo.profesional_ref ? " · proveedor " + esc(f.odoo.profesional_ref) : ""}</div></div>`;
+    $("#fo-volver").onclick = () => (history.length > 1 ? history.back() : (location.hash = "liquidaciones"));
+    const bp = $("#fo-pago");
+    if (bp) bp.onclick = () => {
+      const d = $("#fo-pagodat"), p = f.profesional.pago;
+      d.hidden = !d.hidden; bp.textContent = d.hidden ? "Ver datos de pago" : "Ocultar datos de pago";
+      d.innerHTML = (p.banco || p.numero ? fila("Banco", esc(p.banco || "—")) + fila("Cuenta", `${esc(p.tipo || "")} ${esc(p.numero || "—")}`) + fila("Titular", `${esc(p.titular || "—")} · ${esc(p.cedula || "")}`) : "")
+        + (p.pago_movil_telefono ? fila("Pago móvil", `${esc(p.pago_movil_telefono)} · ${esc(p.pago_movil_banco || "")}`) : "")
+        || `<p class="total">El profesional todavía no cargó sus datos de pago.</p>`;
+    };
+    main.querySelectorAll("[data-doc]").forEach((b) => (b.onclick = () => documentoOrden(f, b.dataset.doc)));
+    const bf = $("#fo-fact");
+    if (bf) bf.onclick = () => cajonFin("Datos de la factura", finCampo("fd-doc", "Cédula o RIF del cliente", f.cliente.documento, "text", 'placeholder="V-12345678 o J-123456789"')
+      + finCampo("fd-num", "Número de factura fiscal", f.factura.numero, "text", 'placeholder="Cuando se defina quién lo emite"') + finCampo("fd-ctl", "Número de control fiscal", f.factura.control),
+      () => api(`/finanzas/ordenes/${id}/factura`, { method: "PUT", body: { documento: $("#fd-doc").value, numero: $("#fd-num").value, control: $("#fd-ctl").value } }));
+    const bd = $("#fo-desc");
+    if (bd) bd.onclick = () => cajonFin("Descuento o código promocional", `<p class="total">Lo asume AHA HOME: baja lo que paga el cliente y sale de la comisión, no de la parte del profesional. Total de la orden: ${usd(t.total_bruto)} con IVA.</p>`
+      + finCampo("dc-cod", "Código promocional", f.descuento.codigo, "text", 'placeholder="Opcional, ej. BIENVENIDA10"') + finCampo("dc-pct", "Porcentaje de descuento", f.descuento.porcentaje || "", "number", 'min="0" max="100" step="0.5"')
+      + finCampo("dc-mon", "O monto en USD (con IVA)", Number(f.descuento.monto) ? f.descuento.monto : "", "number", 'min="0" step="0.01" placeholder="Si lo escribes, manda sobre el porcentaje"'),
+      () => { const mon = $("#dc-mon").value; return api(`/finanzas/ordenes/${id}/descuento`, { method: "PUT", body: { codigo: $("#dc-cod").value, porcentaje: Number($("#dc-pct").value || 0), monto: mon === "" ? null : Number(mon) } }); });
+    const bl = $("#fo-liq");
+    if (bl) bl.onclick = async () => {
+      const m = await api("/finanzas/medios-pago-liquidacion");
+      const c = cajonFin(`Pagar ${usd(L.monto)} a ${esc(f.profesional.nombre)}`, `<p class="total">Su parte de ${esc(f.codigo)}: el ${100 - f.reglas.comision} % de cada servicio y el 100 % de la inspección y los materiales${Number(L.propina) ? ". La propina va aparte" : ""}.</p>`
+        + finSel("lq-medio", "Tipo de pago", m.medios.map((x) => [x.id, `${x.nombre} (${x.moneda})`]), m.medios[0]?.id)
+        + finSel("lq-cuenta", "Cuenta de AHA HOME (opcional)", [["", "—"]].concat(m.cuentas.map((x) => [x.id, `${x.nombre} (${x.moneda})`])), "")
+        + finCampo("lq-banco", "Banco desde el que se pagó", "", "text", 'placeholder="Ej. Banesco, Mercantil, Zelle de Onyxa"')
+        + finCampo("lq-ref", "Referencia del pago", "", "text", 'placeholder="Obligatoria"')
+        + `<p class="total" id="lq-bs"></p>`,
+        () => { const md = m.medios.find((x) => String(x.id) === $("#lq-medio").value);
+          return api(`/finanzas/ordenes/${id}/liquidar`, { body: { medio_id: Number($("#lq-medio").value), cuenta_id: $("#lq-cuenta").value ? Number($("#lq-cuenta").value) : null,
+            banco: $("#lq-banco").value, referencia: $("#lq-ref").value, moneda: md?.moneda || "USD" } }); });
+      const verBs = () => { const md = m.medios.find((x) => String(x.id) === $("#lq-medio").value); $("#lq-bs").textContent = md?.moneda === "Bs" ? `Se pagan ${bsv(Number(L.monto) * (m.tasa || 0))} a la tasa BCV de hoy (Bs ${m2(m.tasa)}).` : ""; };
+      c.querySelector("#lq-medio").onchange = verBs; verBs();
+      c.querySelector("#fg").textContent = "Registrar pago";
+    };
+  }
+
+  // Modelos de documentos (vista previa imprimible; no son documentos fiscales)
+  function documentoOrden(f, tipo) {
+    document.querySelector(".doc-velo")?.remove();
+    const t = f.totales, L = f.liquidacion, hoy = new Date().toLocaleDateString("es-VE");
+    const fila = (a, b, c = "") => `<tr><td>${a}</td><td class="num">${b}</td>${c !== null ? `<td class="num">${c}</td>` : ""}</tr>`;
+    const cab = (titulo, sub) => `<div class="doc-cab"><div class="doc-logo"><svg><use href="#logo"/></svg><div><b>AHA HOME</b><span>Onyxa LLC · RIF [por definir]</span></div></div>
+      <div class="doc-num"><b>${titulo}</b><span>${sub}</span><span>Fecha: ${hoy}</span></div></div>`;
+    let cuerpo = "";
+    if (tipo === "cliente") {
+      cuerpo = cab("Factura al cliente", `N.º interno ${esc(f.factura.interno)}${f.factura.numero ? " · fiscal " + esc(f.factura.numero) : ""}`)
+        + `<div class="doc-dos"><div><span>Cliente</span><b>${esc(f.cliente.nombre)}</b>${esc(f.cliente.documento || "Cédula o RIF: falta")}<br>${esc(f.cliente.direccion)}</div>
+          <div><span>Orden</span><b>${esc(f.codigo)}</b>${esc(f.tipo_servicio)}<br>${esc(f.tienda)} · cita ${esc(f.fecha_cita)}</div></div>
+        <table class="doc-t"><thead><tr><th>Concepto</th><th class="num">Servicio del profesional</th><th class="num">Comisión AHA HOME</th><th class="num">Base</th></tr></thead><tbody>
+        ${f.lineas.map((x) => `<tr><td>${esc(x.concepto)}</td><td class="num">${usd(x.profesional)}</td><td class="num">${usd(x.comision)}</td><td class="num">${usd(x.base)}</td></tr>`).join("")}
+        ${Number(t.descuento) ? `<tr><td>Descuento ${esc(f.descuento.codigo || "")} (lo asume AHA HOME)</td><td class="num">${usd(0)}</td><td class="num">−${usd(t.descuento_base)}</td><td class="num">−${usd(t.descuento_base)}</td></tr>` : ""}
+        </tbody></table>
+        <table class="doc-tot">${fila("Base imponible", usd(t.base), null)}${fila(`IVA ${f.reglas.iva} %`, usd(t.iva), null)}${fila("<b>Total a pagar</b>", `<b>${usd(t.total_cliente)}</b>`, null)}
+          ${f.tasa_cobro ? fila("Equivalente en bolívares", bsv(f.totales_bs.total_cliente), null) + fila("Tasa BCV del cobro", "Bs " + m2(f.tasa_cobro), null) : ""}</table>`;
+    } else if (tipo === "liquidacion") {
+      cuerpo = cab("Nota de liquidación", `Orden ${esc(f.codigo)} · ${esc(L.estado)}`)
+        + `<div class="doc-dos"><div><span>Profesional</span><b>${esc(f.profesional?.nombre || "—")}</b>${esc(f.profesional?.codigo || "")} · ${esc(f.profesional?.tipo || "")}<br>C.I. ${esc(f.profesional?.cedula || "—")}</div>
+          <div><span>Servicio</span><b>${esc(f.tipo_servicio)}</b>Cliente: ${esc(f.cliente.nombre)}<br>Completado: ${esc(f.completado || "—")}</div></div>
+        <table class="doc-t"><thead><tr><th>Concepto</th><th class="num">Base</th><th class="num">Comisión AHA (${f.reglas.comision} %)</th><th class="num">Para el profesional</th></tr></thead><tbody>
+        ${f.lineas.map((x) => `<tr><td>${esc(x.concepto)}</td><td class="num">${usd(x.base)}</td><td class="num">${x.comisionable ? "−" + usd(x.comision) : "sin comisión"}</td><td class="num">${usd(x.profesional)}</td></tr>`).join("")}
+        </tbody></table>
+        <table class="doc-tot">${fila("Total a pagar al profesional", `<b>${usd(L.monto)}</b>`, null)}${fila("Equivalente en bolívares", bsv(L.monto_bs), null)}
+          ${Number(L.propina) ? fila("Propina del cliente (aparte)", usd(L.propina), null) : ""}
+          ${L.estado === "pagada" ? fila("Pagado el", esc(L.fecha), null) + fila("Desde el banco", esc(L.banco), null) + fila("Referencia", esc(L.referencia), null) : ""}</table>
+        <p class="doc-nota">El profesional no factura IVA ni se le aplican retenciones. Los ayudantes los paga el profesional de su parte. Los descuentos los asume AHA HOME.</p>`;
+    } else {
+      const ivaCom = Number(t.comision_neta) * f.reglas.iva / 100;
+      cuerpo = cab("Comisión AHA HOME", `Orden ${esc(f.codigo)} · ingreso propio`)
+        + `<table class="doc-t"><thead><tr><th>Concepto</th><th class="num">Monto</th></tr></thead><tbody>
+          <tr><td>Base de los servicios con comisión</td><td class="num">${usd(t.comisionable)}</td></tr>
+          <tr><td>Comisión por uso de la app (${f.reglas.comision} %)</td><td class="num">${usd(t.comision_bruta)}</td></tr>
+          ${Number(t.descuento) ? `<tr><td>Menos descuento ${esc(f.descuento.codigo || "")} (lo asume AHA HOME)</td><td class="num">−${usd(t.descuento_base)}</td></tr>` : ""}
+          <tr><td>Inspecciones y materiales (son del profesional)</td><td class="num">${usd(Number(t.inspecciones) + Number(t.materiales))} · sin comisión</td></tr></tbody></table>
+        <table class="doc-tot">${fila("Comisión neta (base)", `<b>${usd(t.comision_neta)}</b>`, null)}${fila(`IVA ${f.reglas.iva} % de la comisión`, usd(ivaCom.toFixed(2)), null)}
+          ${fila("Comisión con IVA", `<b>${usd((Number(t.comision_neta) + ivaCom).toFixed(2))}</b>`, null)}</table>`;
+    }
+    const v = document.createElement("div"); v.className = "doc-velo";
+    v.innerHTML = `<div class="doc-hoja" role="dialog" aria-label="Documento">${cuerpo}<p class="doc-pie">Modelo de documento generado por AHA HOME · no es un documento fiscal mientras no tenga número de factura y de control.</p>
+      <div class="doc-acc"><button class="btn sec" id="doc-x">Cerrar</button><button class="btn pri" id="doc-imp">Imprimir o guardar en PDF</button></div></div>`;
+    document.body.appendChild(v);
+    v.onclick = (e) => { if (e.target === v) v.remove(); };
+    $("#doc-x").onclick = () => v.remove();
+    $("#doc-imp").onclick = () => window.print();
+  }
+
+  // Informes: liquidaciones a profesionales, lista con descuentos y exportación para Odoo
+  async function pagLiquidaciones(main) {
+    if (!S.finHasta) { S.finPre = "30"; S.finHasta = hoyLocal(); S.finDesde = restaDias(S.finHasta, 29); }
+    S.liqTab = S.liqTab || "liquidaciones"; S.liqEstado = S.liqEstado ?? "";
+    const TABS = [["liquidaciones", "Liquidaciones a profesionales"], ["lista", "Órdenes y descuentos"], ["odoo", "Exportar para Odoo"]];
+    const TEXTO = { liquidaciones: "Lo que se le paga a cada profesional por cada orden completada: su parte del servicio, la comisión de AHA HOME y los datos del pago. Toca una orden para ver su ficha o registrar el pago.",
+      lista: "Cada orden cobrada con su base, IVA, descuento, comisión de AHA HOME y parte del profesional, en dólares y en bolívares.",
+      odoo: "Líneas de factura listas para importar en Odoo (Contabilidad › Facturas de cliente). El número fiscal queda vacío mientras no se defina quién lo emite." };
+    main.innerHTML += `<div class="fin-barra"><div class="tabs">${TABS.map(([k, t]) => `<button class="${S.liqTab === k ? "on" : ""}" data-lt="${k}">${t}</button>`).join("")}</div></div>
+      <div class="fin-desc"><p class="total">${TEXTO[S.liqTab]}</p><button class="btn sec" id="lcsv">⬇ Descargar Excel (CSV)</button></div>${finPeriodo()}<div id="liq"><p class="total">Cargando…</p></div>`;
+    main.querySelectorAll("[data-lt]").forEach((b) => (b.onclick = () => { S.liqTab = b.dataset.lt; pintar(true); }));
+    enlazarPeriodo(main);
+    const q = `desde=${S.finDesde}&hasta=${S.finHasta}`, box = $("#liq");
+    if (S.liqTab === "liquidaciones") {
+      const r = await api(`/finanzas/liquidaciones-servicio?${q}`);
+      const filas = r.filas.filter((x) => !S.liqEstado || x.estado === S.liqEstado);
+      const porPagar = r.filas.filter((x) => x.estado === "Por pagar"), suma = (a, k) => a.reduce((s, x) => s + Number(x[k] || 0), 0);
+      box.innerHTML = `<div class="fin-kpis fo-kpis"><div class="fin-kpi"><div class="fk-t">Por pagar a profesionales</div><div class="fk-v">${usd(suma(porPagar, "neto_profesional"))}</div><div class="fk-n">${porPagar.length} orden(es)</div></div>
+          <div class="fin-kpi"><div class="fk-t">Comisión AHA HOME</div><div class="fk-v">${usd(suma(r.filas, "comision_base"))}</div><div class="fk-n">${r.comision} % · base, sin IVA</div></div>
+          <div class="fin-kpi"><div class="fk-t">Facturado a clientes</div><div class="fk-v">${usd(suma(r.filas, "total_servicio"))}</div><div class="fk-n">IVA ${r.iva} % incluido</div></div>
+          <div class="fin-kpi"><div class="fk-t">Descuentos asumidos</div><div class="fk-v">${usd(suma(r.filas, "descuento"))}</div><div class="fk-n">salen de la comisión</div></div></div>
+        <div class="tabla"><div class="barra"><b style="flex:1">${filas.length} liquidación(es)</b><select id="lest" class="finp" style="width:auto"><option value="">Todas</option><option ${S.liqEstado === "Por pagar" ? "selected" : ""}>Por pagar</option><option ${S.liqEstado === "Pagada" ? "selected" : ""}>Pagada</option></select></div>
+        <div class="fo-scroll"><table><thead><tr><th>Completada</th><th>Orden</th><th>Cliente</th><th>Profesional</th><th>Servicio</th><th>Pago del cliente</th><th class="num">Total servicio</th>
+          <th class="num">Comisión AHA</th><th class="num">Neto profesional</th><th class="num">Neto Bs</th><th>Pagada</th><th>Estado</th></tr></thead>
+        <tbody>${filas.map((x) => `<tr class="clic" data-o="${x.id}"><td>${esc(x.completado)}</td><td class="nombre">${esc(x.orden)}</td><td>${esc(x.cliente)}<div class="total">${esc(x.documento || "sin cédula/RIF")}</div></td>
+          <td>${esc(x.profesional)}<div class="total">${esc(x.profesional_codigo)}</div></td><td>${esc(x.servicio)}</td><td>${esc(x.metodo)}<div class="total">${esc(x.referencia || "—")} · tasa ${x.tasa ? m2(x.tasa) : "—"}</div></td>
+          <td class="num">${usd(x.total_servicio)}</td><td class="num">${usd(x.comision_base)}</td><td class="num"><b>${usd(x.neto_profesional)}</b></td><td class="num">${bsv(x.neto_profesional_bs)}</td>
+          <td>${x.fecha_liquidacion ? esc(x.fecha_liquidacion) + `<div class="total">${esc(x.pago_banco)} · ${esc(x.pago_referencia)}</div>` : "—"}</td><td><span class="est ${ESTADO_TONO(x.estado)}">${esc(x.estado)}</span></td></tr>`).join("")
+          || `<tr><td colspan="12" class="total">No hay órdenes completadas en este período.</td></tr>`}</tbody></table></div></div>`;
+      $("#lest").onchange = (e) => { S.liqEstado = e.target.value; pintar(true); };
+      $("#lcsv").onclick = () => descargarCSV(`aha-home-liquidaciones-${S.finDesde}-a-${S.finHasta}.csv`, [["Fecha de liquidación", "Orden", "Cédula o RIF", "Cliente", "Correo del cliente", "Profesional", "Código", "Servicio", "Localidad", "Método de pago", "Referencia", "Tasa de cambio",
+        "% comisión", "Total servicio (IVA incluido)", "Base imponible", "Base profesional USD", "Deducciones USD", "IVA profesional USD", "Neto profesional USD", "Base profesional Bs", "Neto profesional Bs",
+        "N.º factura", "N.º control", "Documento interno", "Comisión base USD", "IVA comisión USD", "Comisión total USD", "Comisión base Bs", "IVA comisión Bs", "Comisión total Bs", "Descuento USD", "Código promocional",
+        "Propina USD", "Pagado desde el banco", "Referencia del pago", "Estado"]].concat(filas.map((x) => [x.fecha_liquidacion, x.orden, x.documento, x.cliente, x.correo, x.profesional, x.profesional_codigo, x.servicio, x.localidad,
+        x.metodo, x.referencia, x.tasa, x.porcentaje_comision, x.total_servicio, x.base_imponible, x.base_profesional, x.deducciones, x.iva_profesional, x.neto_profesional, x.base_profesional_bs, x.neto_profesional_bs,
+        x.factura, x.control, x.interno, x.comision_base, x.comision_iva, x.comision_total, x.comision_base_bs, x.comision_iva_bs, x.comision_total_bs, x.descuento, x.descuento_codigo, x.propina, x.pago_banco, x.pago_referencia, x.estado])));
+    } else if (S.liqTab === "lista") {
+      const r = await api(`/finanzas/lista-ordenes?${q}`);
+      box.innerHTML = `<div class="tabla"><div class="barra"><b style="flex:1">${r.filas.length} orden(es) cobradas</b></div><div class="fo-scroll"><table><thead><tr><th>Orden</th><th>Servicio</th><th>Cita</th><th>Cliente</th><th>Moroso</th><th>Profesional</th>
+        <th class="num">Base</th><th class="num">IVA</th><th class="num">Total</th><th>Código</th><th class="num">Descuento</th><th class="num">Neto</th><th class="num">Comisión AHA</th><th class="num">Profesional</th><th class="num">Neto Bs</th><th>Pago</th></tr></thead>
+        <tbody>${r.filas.map((x) => `<tr class="clic" data-o="${x.id}"><td class="nombre">${esc(x.orden)}</td><td>${esc(x.servicio)}</td><td>${esc(x.fecha_cita)}</td><td>${esc(x.cliente)}</td><td>${esc(x.moroso)}</td><td>${esc(x.profesional)}</td>
+          <td class="num">${usd(x.base)}</td><td class="num">${usd(x.iva)}</td><td class="num">${usd(x.total)}</td><td>${esc(x.codigo || "—")}${x.porcentaje ? ` <span class="total">${m2(x.porcentaje)} %</span>` : ""}</td><td class="num">${Number(x.descuento) ? "−" + usd(x.descuento) : "—"}</td>
+          <td class="num"><b>${usd(x.neto)}</b></td><td class="num">${usd(x.comision)}</td><td class="num">${usd(x.profesional_monto)}</td><td class="num">${bsv(x.neto_bs)}</td><td>${esc(x.metodo)}</td></tr>`).join("")
+          || `<tr><td colspan="16" class="total">No hay órdenes cobradas en este período.</td></tr>`}</tbody></table></div></div>`;
+      $("#lcsv").onclick = () => descargarCSV(`aha-home-ordenes-descuentos-${S.finDesde}-a-${S.finHasta}.csv`, [["Orden", "Servicio", "Fecha de cita", "Cliente", "Moroso", "Profesional", "Base USD", "IVA USD", "Total USD", "Código promocional", "% descuento",
+        "Monto descuento USD", "Total neto USD", "Comisión AHA USD", "Profesional USD", "Tasa", "Base Bs", "IVA Bs", "Total Bs", "Descuento Bs", "Neto Bs", "Comisión AHA Bs", "Profesional Bs", "Método de pago"]]
+        .concat(r.filas.map((x) => [x.orden, x.servicio, x.fecha_cita, x.cliente, x.moroso, x.profesional, x.base, x.iva, x.total, x.codigo, x.porcentaje, x.descuento, x.neto, x.comision, x.profesional_monto, x.tasa,
+          x.base_bs, x.iva_bs, x.total_bs, x.descuento_bs, x.neto_bs, x.comision_bs, x.profesional_bs, x.metodo])));
+    } else {
+      const r = await api(`/finanzas/exportar-odoo?${q}`);
+      box.innerHTML = `<div class="tabla"><div class="barra"><b style="flex:1">${r.filas.length} línea(s) de factura</b><span class="total">una fila por concepto · precios con IVA incluido</span></div><div class="fo-scroll"><table><thead><tr><th>Factura</th><th>Referencia</th><th>Fecha</th>
+        <th>Cliente (ref.)</th><th>Cédula o RIF</th><th>Producto</th><th>Descripción</th><th class="num">Precio con IVA</th><th>Impuesto</th><th class="num">Comisión AHA</th><th class="num">Profesional</th><th>Proveedor (ref.)</th></tr></thead>
+        <tbody>${r.filas.map((x) => `<tr class="${x.primera ? "fo-nueva" : ""}"><td>${esc(x.factura)}</td><td class="nombre">${esc(x.referencia)}</td><td>${esc(x.fecha)}</td><td>${esc(x.cliente_ref)}<div class="total">${esc(x.cliente)}</div></td><td>${esc(x.cliente_vat || "falta")}</td>
+          <td><code>${esc(x.producto)}</code></td><td>${esc(x.descripcion)}</td><td class="num">${usd(x.precio_con_iva)}</td><td>${esc(x.impuesto)}</td><td class="num">${usd(x.comision_aha)}</td><td class="num">${usd(x.parte_profesional)}</td><td>${esc(x.profesional_ref || "—")}</td></tr>`).join("")
+          || `<tr><td colspan="12" class="total">No hay facturas en este período.</td></tr>`}</tbody></table></div></div>`;
+      $("#lcsv").onclick = () => descargarCSV(`aha-home-odoo-facturas-${S.finDesde}-a-${S.finHasta}.csv`, [["name", "ref", "invoice_date", "partner_id/ref", "partner_id/name", "partner_id/vat", "invoice_line_ids/product_id/default_code",
+        "invoice_line_ids/name", "invoice_line_ids/quantity", "invoice_line_ids/price_unit", "invoice_line_ids/tax_ids", "currency_id", "x_tasa_bcv", "x_comision_aha", "x_parte_profesional", "x_profesional_ref"]]
+        .concat(r.filas.map((x) => [x.primera ? x.factura : "", x.primera ? x.referencia : "", x.primera ? x.fecha : "", x.primera ? x.cliente_ref : "", x.primera ? x.cliente : "", x.primera ? x.cliente_vat : "",
+          x.producto, x.descripcion, x.cantidad, x.precio_con_iva, x.impuesto, x.moneda, x.tasa, x.comision_aha, x.parte_profesional, x.profesional_ref])));
+    }
+    box.querySelectorAll("tr[data-o]").forEach((tr) => (tr.onclick = () => { location.hash = "orden-" + tr.dataset.o; }));
   }
 
   function login(app) {

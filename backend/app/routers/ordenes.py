@@ -118,6 +118,7 @@ ACCESOS = ("si", "no", "limitado")
 class NuevaOrden(BaseModel):
     cliente_nombre: str = Field(min_length=2, max_length=120)
     cliente_telefono: str = Field(min_length=7, max_length=30)
+    cliente_documento: str = Field(default="", max_length=20)  # cédula o RIF para la factura (V-12345678, J-123456789)
     direccion: str = Field(min_length=5, max_length=250)
     referencia: str = Field(default="", max_length=250)
     lat: float | None = None
@@ -214,7 +215,7 @@ def crear(body: NuevaOrden, user: User = Depends(require("agente", "supervisor")
     tel = limpiar_tel(body.cliente_telefono)
     cliente = db.scalar(select(User).where(User.telefono == tel, User.rol == "cliente"))
     o = Orden(codigo=svc.nuevo_codigo(db), cliente_id=cliente.id if cliente else None,
-              cliente_nombre=body.cliente_nombre.strip(), cliente_telefono=tel, direccion=body.direccion.strip(),
+              cliente_nombre=body.cliente_nombre.strip(), cliente_telefono=tel, cliente_documento=body.cliente_documento.strip().upper().replace(" ", ""), direccion=body.direccion.strip(),
               referencia=body.referencia.strip(), lat=body.lat, lng=body.lng, zona=body.zona, tipo_inmueble=body.tipo_inmueble, tipo_servicio=tipo_servicio,
               numero_factura=body.numero_factura.strip(), fecha_compra=body.fecha_compra, factura=body.factura,
               monto_instalacion_centavos=total, inspeccion_centavos=insp, retirar_residuos=body.retirar_residuos, requiere_inspeccion=body.requiere_inspeccion,
