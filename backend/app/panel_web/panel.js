@@ -305,7 +305,9 @@
 
     const datos = bloque("Datos personales", campo("Código", "", p.codigo, { fijo: true }) + campo("Registrado el", "", fecha(p.registrado), { fijo: true })
       + campo("Nombre y apellido", "nombre", p.nombre, { ancho: true }) + campo("Cédula", "cedula", p.cedula) + campo("Fecha de nacimiento", "fecha_nacimiento", p.fecha_nacimiento, { tipo: "date" })
-      + campo("Teléfono", "telefono", p.telefono) + campo("Correo", "email", p.email) + campo("Dirección", "direccion", p.direccion, { ancho: true, ph: "Sector, calle, casa" }));
+      + campo("Teléfono", "telefono", p.telefono) + campo("Correo", "email", p.email) + lista("Municipio donde vive", "municipio", p.municipio, p.catalogo.municipios.map((m) => [m.municipio, m.municipio]), { vacio: "Elegir…" })
+      + lista("Parroquia", "parroquia", p.parroquia, ((p.catalogo.municipios.find((m) => m.municipio === p.municipio) || {}).parroquias || []).map((x) => [x.nombre, `${x.nombre} · ${x.zona}`]), { vacio: "Elegir…" })
+      + campo("Dirección", "direccion", p.direccion, { ancho: true, ph: "Sector, calle, casa" }));
 
     const trabajo = bloque("Trabajo", lista("Tienda", "tienda_id", p.tienda_id, p.catalogo.tiendas.map((t) => [t.id, t.nombre]))
       + (p.es_ayudante ? campo("Grupo", "", p.grupo || "—", { fijo: true }) : lista("Grupo", "grupo", p.grupo, p.catalogo.grupos.map((g) => [g, g === "RETEN" ? "Retén" : "Grupo " + g]), { vacio: "Sin grupo" }))
@@ -401,6 +403,11 @@
     if (!ed) return;
     const orig = {};
     main.querySelectorAll("[data-k]").forEach((x) => x.dataset.k && (orig[x.dataset.k] = x.value));
+    const selMun = main.querySelector('[data-k="municipio"]'), selPar = main.querySelector('[data-k="parroquia"]');
+    if (selMun && selPar) selMun.onchange = () => {  // las parroquias cambian según el municipio
+      const ps = (p.catalogo.municipios.find((m) => m.municipio === selMun.value) || {}).parroquias || [];
+      selPar.innerHTML = `<option value="">Elegir…</option>` + ps.map((x) => `<option value="${esc(x.nombre)}">${esc(x.nombre)} · ${esc(x.zona)}</option>`).join("");
+    };
     $("#pf-gu").onclick = async () => {
       const body = {}, veh = {}, cta = {};
       main.querySelectorAll("[data-k]").forEach((x) => {

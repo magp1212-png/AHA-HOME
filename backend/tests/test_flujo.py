@@ -188,7 +188,10 @@ def test_registro_en_app_y_alta_en_oficina(client, monkeypatch):
     preparar_rostro(monkeypatch)
     tienda_id = client.get("/tiendas").json()[0]["id"]
     datos = {"nombre": "Kevin Suárez", "cedula": "v 25.123.456", "telefono": "0412-999-0000", "email": "kevin@correo.com",
-             "password": "clave123", "pin": "4321", "tienda_id": tienda_id}
+             "password": "clave123", "pin": "4321", "tienda_id": tienda_id, "municipio": "Libertador", "parroquia": "Sucre (Catia)"}
+    # sin municipio y parroquia no se registra: el cerebro necesita saber dónde vive
+    assert client.post("/tecnico/registro", json={k: v for k, v in datos.items() if k != "parroquia"}).status_code == 422
+    assert "Caricuao" in [p["nombre"] for m in client.get("/tecnico/municipios").json() if m["municipio"] == "Libertador" for p in m["parroquias"]]
     r = client.post("/tecnico/registro", json=datos)
     assert r.status_code == 200 and r.json()["usuario"]["cedula"] == "V-25.123.456"
     h = {"Authorization": "Bearer " + r.json()["token"]}
@@ -307,7 +310,8 @@ def test_tecnico_anota_sus_ayudantes(client):
     tienda_id = client.get("/tiendas").json()[0]["id"]
     r = client.post("/tecnico/registro", json={"nombre": "Pedro Ayala", "cedula": "27111222", "telefono": "04125550000",
                                                 "email": "pedro@correo.com", "password": "clave123", "pin": "5555",
-                                                "rol": "tecnico", "tienda_id": tienda_id, "conduce": True, "instala": False})
+                                                "rol": "tecnico", "tienda_id": tienda_id, "conduce": True, "instala": False,
+                                                "municipio": "Sucre", "parroquia": "Petare"})
     assert r.status_code == 200 and r.json()["usuario"]["tecnico"]["id"] != nuevo_id and r.json()["usuario"]["tecnico"]["codigo"].startswith("TRA-")
     assert nuevo_id in [a["id"] for a in client.get("/tecnico/ayudantes", headers=tecnico).json()]  # sigue en el equipo de José
     # el profesional lo quita de su equipo: ya no sale en sus órdenes
@@ -910,7 +914,8 @@ def test_verificacion_facial_cedula_en_el_pecho_contra_escaneo(client, monkeypat
     preparar_rostro(monkeypatch, coincide=False)
     tienda_id = client.get("/tiendas").json()[0]["id"]
     r = client.post("/tecnico/registro", json={"nombre": "Otro Técnico", "cedula": "V-27111222", "telefono": "04125551111",
-                                              "email": "otro@correo.com", "password": "clave123", "pin": "1111", "tienda_id": tienda_id}).json()
+                                              "email": "otro@correo.com", "password": "clave123", "pin": "1111", "tienda_id": tienda_id,
+                                              "municipio": "Baruta", "parroquia": "El Cafetal"}).json()
     h = {"Authorization": "Bearer " + r["token"]}
     fotos = {"foto_rostro": "/archivos/r.jpg", "selfie_cedula": "/archivos/c.jpg"}
     v = client.post("/tecnico/verificar-rostro", json=fotos, headers=h).json()
@@ -1536,6 +1541,10 @@ def test_perfil_de_profesionales_y_modulos(client):
     assert client.put(f"/profesionales/{jid}", json={"conduce": False, "instala": False}, headers=control).status_code == 422
     r = client.put(f"/profesionales/{jid}", json={"conduce": False, "direccion": "Av. Sucre, casa 4", "especialidades": ["Campanas", "Inventada"],
                                                   "vehiculo": {"placa": "ab-12 cd"}}, headers=control).json()
+    r2 = client.put(f"/profesionales/{jid}", json={"municipio": "Chacao", "parroquia": "Petare"}, headers=control)
+    assert r2.status_code == 422
+    r2 = client.put(f"/profesionales/{jid}", json={"municipio": "Chacao", "parroquia": "Chacao"}, headers=control).json()
+    assert r2["municipio"] == "Chacao" and round(r2["lat"], 3) == 10.497
     assert r["codigo"] == f"TEC-{jid:06d}" and r["especialidades"] == ["Campanas"] and r["vehiculo"]["placa"] == "AB12CD"
     assert {c["texto"] for c in r["cambios"]} >= {"cambió el tipo de perfil", "cambió la dirección", "cambió las especialidades"}
     assert not client.get("/panel-api/tabla/transportistas?q=" + p["codigo"][4:], headers=control).json()["filas"]

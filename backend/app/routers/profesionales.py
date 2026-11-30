@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from .. import asignacion, codigos, formacion
+from .. import asignacion, codigos, formacion, municipios
 from ..db import get_db
 from ..deps import exigir_permiso, permisos_de, require
 from ..models import (OBLIGATORIOS_CONDUCTOR, documentos_pendientes, obligatorios_de, DOCS_CONDUCIR, ESPECIALIDADES, GRUPOS, TIPOS_DOCUMENTO, TIPOS_VEHICULO, Orden, PerfilCambio, Tecnico, Tienda, User, ahora,
@@ -97,7 +97,7 @@ def vista(db: Session, t: Tecnico, user: User) -> dict:
         "actividad": codigos.actividad_texto(t), "conduce": t.conduce, "instala": t.instala,
         "nombre": u.nombre, "cedula": u.cedula or "", "telefono": (t.contacto_telefono or u.telefono or "") if t.es_ayudante else u.telefono or "",
         "email": (t.contacto_email or u.email or "") if t.es_ayudante else u.email or "", "retirado_en": _iso(t.retirado_en), "fecha_nacimiento": t.fecha_nacimiento,
-        "direccion": t.direccion, "lat": t.lat, "lng": t.lng, "registrado": _iso(u.creado), "activo": u.activo, "verificado": t.verificado,
+        "direccion": t.direccion, "lat": t.lat, "lng": t.lng, "municipio": t.municipio, "parroquia": t.parroquia, "registrado": _iso(u.creado), "activo": u.activo, "verificado": t.verificado,
         "estado": "Validado" if t.verificado else ("Suspendido" if t.alta_en else "Pendiente") if u.activo else "Inactivo",
         "tienda_id": t.tienda_id, "tienda": t.tienda.nombre if t.tienda else "", "grupo": t.grupo or "", "disponible": t.disponible,
         "foto_perfil": t.foto_perfil, "vehiculo": {"tipo": t.vehiculo_tipo, "placa": t.vehiculo_placa, "marca": t.vehiculo_marca, "modelo": t.vehiculo_modelo,
@@ -123,6 +123,7 @@ def vista(db: Session, t: Tecnico, user: User) -> dict:
         "cambios": [{"en": _iso(c.creado), "quien": quien.get(c.user_id, "La app"), "texto": c.texto, "antes": c.antes, "despues": c.despues} for c in cambios],
         "catalogo": {"especialidades": list(ESPECIALIDADES), "vehiculos": list(TIPOS_VEHICULO), "grupos": list(GRUPOS),
                      "tiendas": [{"id": x.id, "nombre": x.nombre} for x in db.scalars(select(Tienda).order_by(Tienda.id))],
+                     "municipios": municipios.catalogo(),
                      "tipos_documento": TIPOS_DOCUMENTO, "formacion_tipos": formacion.TIPOS, "formacion_areas": formacion.AREAS,
                      "jefes": [{"id": x.id, "nombre": x.user.nombre, "codigo": codigos.profesional(x)} for x in db.scalars(select(Tecnico).where(Tecnico.es_ayudante.is_(False), Tecnico.tienda_id == t.tienda_id))]},
         "puede_editar": "editar_profesionales" in permisos_de(user),
@@ -141,6 +142,8 @@ class Edicion(BaseModel):
     email: str | None = Field(default=None, max_length=160)
     fecha_nacimiento: str | None = Field(default=None, max_length=10)
     direccion: str | None = Field(default=None, max_length=250)
+    municipio: str | None = Field(default=None, max_length=30)
+    parroquia: str | None = Field(default=None, max_length=40)
     conduce: bool | None = None
     instala: bool | None = None
     tienda_id: int | None = None
@@ -208,6 +211,14 @@ def editar(tid: int, body: Edicion, user: User = Depends(_EQUIPO), db: Session =
             raise HTTPException(409, "Ese correo ya está registrado o no es válido")
         anota("email", u.email, e)
         u.email = e
+    if body.municipio is not None or body.parroquia is not None:
+        m, pq = body.municipio if body.municipio is not None else t.municipio, body.parroquia if body.parroquia is not None else t.parroquia
+        if not municipios.valido(m, pq):
+            raise HTTPException(422, "Elige un municipio y una parroquia válidos")
+        if (m, pq) != (t.municipio, t.parroquia):
+            cambios.append(("cambió dónde vive", f"{t.parroquia or '—'}, {t.municipio or '—'}", f"{pq}, {m}"))
+            t.municipio, t.parroquia = m, pq
+            t.lat, t.lng = municipios.punto(m, pq)
     for campo in ("fecha_nacimiento", "direccion", "herramientas", "certificaciones"):
         v = getattr(body, campo)
         if v is not None:

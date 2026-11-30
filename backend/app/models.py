@@ -208,6 +208,8 @@ class Tecnico(Base):
     ubicacion_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     # Ubicación en vivo: el profesional la prende o la apaga en su perfil de la app (obligatoria si está de guardia)
     comparte_ubicacion: Mapped[bool] = mapped_column(Boolean, default=False)
+    municipio: Mapped[str] = mapped_column(String(30), default="")   # donde vive (lo elige al registrarse)
+    parroquia: Mapped[str] = mapped_column(String(40), default="")
     ubicacion_permiso: Mapped[str] = mapped_column(String(12), default="")  # siempre | en_uso | negado (lo informa el teléfono)
     comparte_desde: Mapped[dt.datetime | None] = mapped_column(DateTime)
     # Actividades: lo elige al registrarse en la app (conductor, instalador o ambas). Un solo perfil.

@@ -9,6 +9,7 @@ import type { Perfil } from "../types";
 import { Aviso, Boton, C, Campo, Fila, Opcion, Pantalla, Seccion, Tarjeta, Texto } from "../ui";
 
 type Tienda = { id: number; nombre: string };
+type Municipio = { municipio: string; parroquias: { nombre: string; zona: string }[] };
 
 type Verificacion = { disponible: boolean; coincide: boolean | null; nivel?: string; similitud?: number; cedula_visible?: boolean; cedula_coincide?: boolean | null; motivo: string };
 
@@ -19,7 +20,8 @@ export default function RegistroTecnico() {
   const { entrar } = useSession();
   const [paso, setPaso] = useState(1);
   const [tiendas, setTiendas] = useState<Tienda[]>([]);
-  const [f, setF] = useState({ nombre: "", cedula: "", telefono: "", email: "", rol: "tecnico", tienda_id: 0, conduce: false, instala: true });
+  const [f, setF] = useState({ nombre: "", cedula: "", telefono: "", email: "", rol: "tecnico", tienda_id: 0, conduce: false, instala: true, municipio: "", parroquia: "" });
+  const [municipios, setMunicipios] = useState<Municipio[]>([]);
   const [cuenta, setCuenta] = useState<{ token: string; usuario: Perfil } | null>(null);
   const [rostro, setRostro] = useState<{ uri: string; url: string } | null>(null);
   const [selfie, setSelfie] = useState<{ uri: string; url: string } | null>(null);
@@ -33,6 +35,7 @@ export default function RegistroTecnico() {
 
   useEffect(() => {
     api<Tienda[]>("/tiendas").then((t) => { setTiendas(t); if (t.length === 1) setF((x) => ({ ...x, tienda_id: t[0].id })); }).catch(() => {});
+    api<Municipio[]>("/tecnico/municipios").then(setMunicipios).catch(() => {});
     biometriaDisponible().then(setBio);
   }, []);
 
@@ -104,12 +107,24 @@ export default function RegistroTecnico() {
           <Campo etiqueta="Número de cédula" value={f.cedula} onChangeText={set("cedula")} placeholder="V-12.345.678" autoCapitalize="characters" />
           <Campo etiqueta="Teléfono" value={f.telefono} onChangeText={set("telefono")} keyboardType="phone-pad" />
           <Campo etiqueta="Correo" value={f.email} onChangeText={set("email")} keyboardType="email-address" autoCapitalize="none" />
+          <Seccion>¿DÓNDE VIVES?</Seccion>
+          <Texto gris size={13}>Con esto te asignamos los servicios más cercanos a tu casa.</Texto>
+          <Texto negrita size={14}>Municipio</Texto>
+          <Fila wrap>{municipios.map((m) => <Opcion key={m.municipio} texto={m.municipio} activo={f.municipio === m.municipio} onPress={() => setF({ ...f, municipio: m.municipio, parroquia: "" })} />)}</Fila>
+          {f.municipio ? (
+            <>
+              <Texto negrita size={14}>Parroquia</Texto>
+              <Fila wrap>{(municipios.find((m) => m.municipio === f.municipio)?.parroquias ?? []).map((p) => (
+                <Opcion key={p.nombre} texto={p.nombre} activo={f.parroquia === p.nombre} onPress={() => setF({ ...f, parroquia: p.nombre })} />
+              ))}</Fila>
+            </>
+          ) : null}
           <Seccion>TIENDA DONDE TRABAJARÁS</Seccion>
           <Fila wrap>{tiendas.map((t) => <Opcion key={t.id} texto={t.nombre} activo={f.tienda_id === t.id} onPress={() => set("tienda_id")(t.id)} />)}</Fila>
           <Texto gris size={13}>¿Eres ayudante? No te registras aquí: tu profesional te registra desde su app como parte de su equipo.</Texto>
           <Aviso texto={error} />
           <Boton titulo="Continuar" onPress={crearCuenta} cargando={cargando}
-            deshabilitado={!f.nombre || !f.cedula || !f.telefono || !f.email || !f.tienda_id} />
+            deshabilitado={!f.nombre || !f.cedula || !f.telefono || !f.email || !f.tienda_id || !f.parroquia} />
           <Texto gris size={13}>No necesitas crear una clave: te la entregan en la oficina cuando te dan el alta.</Texto>
         </Tarjeta>
       ) : null}

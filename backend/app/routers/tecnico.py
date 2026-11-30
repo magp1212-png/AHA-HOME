@@ -50,6 +50,8 @@ class RegistroCampo(BaseModel):
     tienda_id: int
     conduce: bool = False  # al registrarse elige: conductor, instalador o ambas
     instala: bool = True
+    municipio: str = Field(default="", max_length=30)   # dónde vive: el cerebro lo usa como ubicación base
+    parroquia: str = Field(default="", max_length=40)
 
 
 def normalizar_cedula(c: str) -> str:
@@ -70,6 +72,13 @@ def liberar_contacto(u: User) -> None:
     u.telefono = u.email = None
 
 
+@router.get("/municipios")
+def ver_municipios():
+    """Municipios y parroquias de Caracas para el registro del profesional."""
+    from .. import municipios
+    return municipios.catalogo()
+
+
 @router.post("/registro")
 def registro_campo(body: RegistroCampo, db: Session = Depends(get_db)):
     from .. import config
@@ -80,6 +89,9 @@ def registro_campo(body: RegistroCampo, db: Session = Depends(get_db)):
                                  "Si quieres trabajar por tu cuenta, regístrate como profesional.")
     if not (body.conduce or body.instala):
         raise HTTPException(422, "Elige tu perfil: conductor, técnico instalador o mixto")
+    from .. import municipios
+    if not municipios.valido(body.municipio, body.parroquia):
+        raise HTTPException(422, "Elige el municipio y la parroquia donde vives")
     if not db.get(Tienda, body.tienda_id):
         raise HTTPException(422, "Tienda no válida")
     tel = limpiar_tel(body.telefono)
@@ -100,7 +112,9 @@ def registro_campo(body: RegistroCampo, db: Session = Depends(get_db)):
     db.add(u)
     db.flush()
     db.add(Tecnico(user_id=u.id, tienda_id=body.tienda_id, grupo=None, es_ayudante=False,
-                   pin_hash=None, conduce=body.conduce, instala=body.instala))  # la clave se la da la oficina al darle el alta
+                   pin_hash=None, conduce=body.conduce, instala=body.instala,  # la clave se la da la oficina al darle el alta
+                   municipio=body.municipio, parroquia=body.parroquia,
+                   lat=municipios.punto(body.municipio, body.parroquia)[0], lng=municipios.punto(body.municipio, body.parroquia)[1]))
     db.commit()
     db.refresh(u)
     return {"token": make_token(u.id), "usuario": perfil(u)}
