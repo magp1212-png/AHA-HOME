@@ -2,20 +2,22 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useEffect, useState } from "react";
 
 import { api } from "../api";
-import { biometriaDisponible, confirmarIdentidad } from "../biometria";
+import { biometriaDisponible } from "../biometria";
 import { useNav } from "../nav";
 import { useSession } from "../session";
 import type { Perfil } from "../types";
-import { Aviso, Boton, Campo, Pantalla, Tarjeta, Texto } from "../ui";
+import { Aviso, Boton, Campo, Casilla, Pantalla, Tarjeta, Texto } from "../ui";
 
-/** Acceso del técnico o ayudante: primero la huella o el rostro del teléfono, luego su PIN personal. */
+/** Acceso del profesional: su teléfono y la clave que le asignan en la oficina de AHA HOME.
+ *  Puede pedir que la app lo recuerde (no vuelve a pedir la clave) y abrirla con su huella. */
 export default function LoginTecnico() {
   const nav = useNav();
   const { entrar } = useSession();
   const [tel, setTel] = useState("");
-  const [pin, setPin] = useState("");
+  const [clave, setClave] = useState("");
+  const [recordar, setRecordar] = useState(true);
+  const [huella, setHuella] = useState(true);
   const [bio, setBio] = useState(false);
-  const [verificado, setVerificado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
 
@@ -24,41 +26,29 @@ export default function LoginTecnico() {
     biometriaDisponible().then(setBio);
   }, []);
 
-  async function huella() {
-    setError(null);
-    const ok = await confirmarIdentidad("Confirma que eres tú");
-    if (ok) setVerificado(true); else setError("No se pudo confirmar tu huella. Intenta de nuevo.");
-  }
-
   async function enviar() {
     setError(null); setCargando(true);
     try {
-      const r = await api<{ token: string; usuario: Perfil }>("/auth/login-pin", { body: { telefono: tel, pin } });
-      await AsyncStorage.setItem("ahahome.telTecnico", tel).catch(() => {});
-      await entrar(r.token, r.usuario);
+      const r = await api<{ token: string; usuario: Perfil }>("/auth/login-pin", { body: { telefono: tel, pin: clave } });
+      if (recordar) await AsyncStorage.setItem("ahahome.telTecnico", tel).catch(() => {});
+      await entrar(r.token, r.usuario, { recordar, huella: bio && recordar && huella });
     } catch (e: any) { setError(e.message); }
     setCargando(false);
   }
 
   return (
-    <Pantalla titulo="Técnicos y ayudantes" subtitulo="Acceso protegido">
-      {bio && !verificado ? (
-        <Tarjeta>
-          <Texto negrita>1. Confirma tu identidad</Texto>
-          <Texto gris size={14}>Usa la huella o el rostro registrados en tu teléfono.</Texto>
-          <Boton titulo="Usar mi huella" icono="finger-print" onPress={huella} />
-        </Tarjeta>
-      ) : null}
-      {(!bio || verificado) ? (
-        <Tarjeta>
-          <Texto negrita>{bio ? "2. Tu teléfono y PIN" : "Tu teléfono y PIN"}</Texto>
-          <Campo etiqueta="Teléfono" value={tel} onChangeText={setTel} keyboardType="phone-pad" placeholder="0424 000 0000" />
-          <Campo etiqueta="PIN personal" value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry maxLength={8} placeholder="••••" />
-          <Boton titulo="Entrar" onPress={enviar} cargando={cargando} deshabilitado={!tel || pin.length < 4} />
-        </Tarjeta>
-      ) : null}
-      <Aviso texto={error} />
-      <Boton titulo="Registrarme como técnico o ayudante" tipo="secundario" onPress={() => nav.push("registroTecnico")} />
+    <Pantalla titulo="Profesionales" subtitulo="Acceso con tu clave de AHA HOME">
+      <Tarjeta>
+        <Campo etiqueta="Teléfono" value={tel} onChangeText={setTel} keyboardType="phone-pad" placeholder="0424 000 0000" />
+        <Campo etiqueta="Clave de acceso" value={clave} onChangeText={(v) => setClave(v.replace(/\D/g, ""))} keyboardType="number-pad" secureTextEntry maxLength={8} placeholder="••••••" />
+        <Texto gris size={13}>Tu clave te la entregan en la oficina de AHA HOME cuando te dan el alta. Si la olvidaste, pide una nueva en la oficina.</Texto>
+        <Casilla texto="Recordarme en este teléfono (no me vuelve a pedir la clave)" marcado={recordar} onPress={() => setRecordar(!recordar)} />
+        {bio && recordar ? <Casilla texto="Abrir la app con mi huella" marcado={huella} onPress={() => setHuella(!huella)} /> : null}
+        <Aviso texto={error} />
+        <Boton titulo="Entrar" onPress={enviar} cargando={cargando} deshabilitado={!tel || clave.length < 4} />
+      </Tarjeta>
+      <Texto gris size={13}>¿Todavía no trabajas con nosotros? Regístrate y pasa por la oficina para completar tu alta.</Texto>
+      <Boton titulo="Registrarme como profesional" tipo="secundario" onPress={() => nav.push("registroTecnico")} />
     </Pantalla>
   );
 }

@@ -18,10 +18,11 @@ from ..models import InterfazVersion, User, ahora
 router = APIRouter(tags=["diseño"])
 
 # Lo que se puede cambiar desde el panel, con los valores con que arranca la app
+SUBTITULO_ANTERIOR = "Desde la caja de Damasco hasta tu casa, con tu compra instalada y sin cajas que botar."
 DEFECTO = {
     "marca": {"nombre": "AHA HOME", "eslogan": "Hacemos todo por ti",
               "colores": {"marino": "#21244D", "lima": "#CFD72A", "naranja": "#C8461B", "fondo": "#F4F7FB"}},
-    "portada": {"titulo": "Hacemos todo por ti", "subtitulo": "Desde la caja de Damasco hasta tu casa, con tu compra instalada y sin cajas que botar.",
+    "portada": {"titulo": "Hacemos todo por ti", "subtitulo": "Desde la compra en tu tienda hasta tu casa, con tu compra instalada y sin cajas que botar.",
                 "pasos": [{"titulo": "Retiramos tu compra", "detalle": "en la tienda"}, {"titulo": "La llevamos a tu casa", "detalle": "con seguimiento en vivo"},
                           {"titulo": "Desembalamos e instalamos", "detalle": "técnicos verificados"}, {"titulo": "Nos llevamos los desechos", "detalle": "cajas, anime y plásticos"}],
                 "boton_crear": "CREAR MI CUENTA", "boton_entrar": "YA TENGO CUENTA · ENTRAR"},
@@ -54,7 +55,9 @@ def limpiar(datos: dict | None) -> dict:
     for k, v in (m.get("colores") or {}).items():
         if k in out["marca"]["colores"] and isinstance(v, str) and HEX.match(v):
             out["marca"]["colores"][k] = v.upper()
-    p = d.get("portada") or {}
+    p = dict(d.get("portada") or {})
+    if p.get("subtitulo") == SUBTITULO_ANTERIOR:  # el texto de antes, guardado en diseños ya publicados, pasa al nuevo
+        p["subtitulo"] = DEFECTO["portada"]["subtitulo"]
     for k, largo in (("titulo", 60), ("subtitulo", 180), ("boton_crear", 30), ("boton_entrar", 34)):
         out["portada"][k] = _texto(p.get(k), DEFECTO["portada"][k], largo)
     for i, paso in enumerate((p.get("pasos") or [])[:4]):

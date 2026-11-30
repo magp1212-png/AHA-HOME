@@ -31,7 +31,7 @@ export default function Login() {
         <Aviso texto={error} />
         <Boton titulo="Entrar" onPress={enviar} cargando={cargando} deshabilitado={!usuario || !clave} />
       </Tarjeta>
-      <Texto gris size={14}>¿Eres técnico o ayudante? Entra con tu huella o tu PIN desde «Soy técnico o ayudante».</Texto>
+      <Texto gris size={14}>¿Eres profesional de AHA HOME? Entra con tu teléfono y la clave que te dio la oficina, desde «¿Eres profesional de AHA HOME? Entra aquí».</Texto>
       <Boton titulo="Crear cuenta de cliente" tipo="secundario" onPress={() => nav.push("registroCliente")} />
     </Pantalla>
   );

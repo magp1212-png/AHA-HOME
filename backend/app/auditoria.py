@@ -73,6 +73,15 @@ ACCIONES = [
     ("POST", r"^/yo/contrasena$", "Cambió su clave"),
     ("POST", r"^/admin/usuarios/(\d+)/activo$", "Activó o pausó al usuario #{0}"),
     ("POST", r"^/supervisor/incidencias/(\d+)/resolver$", "Resolvió el reporte #{0}"),
+    ("POST", r"^/supervisor/ordenes/(\d+)/plan-b$", "Activó el plan B de la orden #{0}"),
+    ("POST", r"^/supervisor/ordenes/(\d+)/aprobar$", "Aprobó la sugerencia de GOMO IA en la orden #{0}"),
+    ("POST", r"^/supervisor/ordenes/(\d+)/visto-bueno$", "Dio el visto bueno a la asignación de GOMO IA en la orden #{0}"),
+    ("POST", r"^/supervisor/cerebro/abrir$", "Abrió GOMO IA"),
+    ("POST", r"^/supervisor/cerebro/clave$", "Creó o cambió la clave de GOMO IA"),
+    ("POST", r"^/supervisor/cerebro/simular$", "Probó pesos nuevos en GOMO IA"),
+    ("PUT", r"^/supervisor/cerebro/encendido$", "Encendió o apagó GOMO IA"),
+    ("PUT", r"^/supervisor/cerebro/modo$", "Cambió el modo de GOMO IA de asignación"),
+    ("PUT", r"^/supervisor/cerebro/pesos$", "Cambió los pesos de GOMO IA de asignación"),
     ("PUT", r"^/admin/precios$", "Cambió la tabulación de precios"),
     ("POST", r"^/admin/precios$", "Agregó un artículo a la tabulación de precios"),
     ("PUT", r"^/sistemas/errores/(\d+)$", "Atendió el error #{0} del sistema"),
@@ -81,7 +90,7 @@ ACCIONES = [
     ("POST", r"^/sistemas/probar$", "Pidió revisar el estado del sistema"),
     ("POST", r"^/sistemas/resumen$", "Envió el resumen de sistemas por correo"),
 ]
-SIN_AUDITAR = (r"^/panel-api/actividad$", r"^/notificaciones", r"^/auth/", r"^/archivos", r"^/sistemas/errores/panel$")
+SIN_AUDITAR = (r"^/supervisor/cerebro/preguntar$", r"^/supervisor/cerebro/consultar$", r"^/supervisor/cerebro/prueba$", r"^/panel-api/actividad$", r"^/notificaciones", r"^/auth/", r"^/archivos", r"^/sistemas/errores/panel$")
 SECCIONES = {"finanzas": "finanzas", "admin": "la administración", "supervisor": "la operación", "ceo": "el centro de mando", "ordenes": "las órdenes",
              "caja": "la caja", "tecnico": "los técnicos"}
 

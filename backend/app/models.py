@@ -206,6 +206,16 @@ class Tecnico(Base):
     lat_actual: Mapped[float | None] = mapped_column(Float)
     lng_actual: Mapped[float | None] = mapped_column(Float)
     ubicacion_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    # Ubicación en vivo: el profesional la prende o la apaga en su perfil de la app (obligatoria si está de guardia)
+    comparte_ubicacion: Mapped[bool] = mapped_column(Boolean, default=False)
+    municipio: Mapped[str] = mapped_column(String(30), default="")   # donde vive (lo elige al registrarse)
+    parroquia: Mapped[str] = mapped_column(String(40), default="")
+    # Confirmación al empezar el día (cerebro): ¿tiene el vehículo listo y sale con ayudante?
+    jornada_fecha: Mapped[str] = mapped_column(String(10), default="")
+    jornada_vehiculo_ok: Mapped[bool] = mapped_column(Boolean, default=False)
+    jornada_con_ayudante: Mapped[bool] = mapped_column(Boolean, default=False)
+    ubicacion_permiso: Mapped[str] = mapped_column(String(12), default="")  # siempre | en_uso | negado (lo informa el teléfono)
+    comparte_desde: Mapped[dt.datetime | None] = mapped_column(DateTime)
     # Actividades: lo elige al registrarse en la app (conductor, instalador o ambas). Un solo perfil.
     conduce: Mapped[bool] = mapped_column(Boolean, default=False)
     instala: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -313,7 +323,45 @@ class Orden(Base):
     propina_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     propina_entregada_en: Mapped[dt.datetime | None] = mapped_column(DateTime)  # en efectivo en mano, o transferida por AHA HOME
     comentario: Mapped[str] = mapped_column(Text, default="")
+    # Datos para que GOMO IA no se equivoque (los pide la caja)
+    piso: Mapped[int | None] = mapped_column(Integer)
+    ascensor: Mapped[bool | None] = mapped_column(Boolean)
+    acceso_camion: Mapped[str] = mapped_column(String(12), default="")  # si | no | limitado
+    foto_articulo: Mapped[str | None] = mapped_column(String(200))
+    ubicacion_fuente: Mapped[str] = mapped_column(String(10), default="")  # cliente | caja | google | osm | sector
+    ubicacion_confirmada: Mapped[bool] = mapped_column(Boolean, default=False)  # el cliente o la caja confirmó el pin
+    requiere_dos: Mapped[bool] = mapped_column(Boolean, default=False)  # artículo grande en piso alto sin ascensor
+    revision: Mapped[list] = mapped_column(JSON, default=list)          # avisos de la revisión automática de la orden
+    # Oferta al profesional: tiene un plazo para aceptarla; si la rechaza o no responde, pasa al siguiente
+    sugerido_id: Mapped[int | None] = mapped_column(Integer)            # modo «Sugerir»: GOMO IA propone y una persona aprueba
+    oferta_vence: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    rechazados: Mapped[list] = mapped_column(JSON, default=list)        # profesionales que la rechazaron o no respondieron
+    # Viaje hacia el cliente: hora estimada de llegada y vigilancia mientras va en camino
+    salida_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    eta_llegada: Mapped[dt.datetime | None] = mapped_column(DateTime)       # la más reciente (se recalcula en el camino)
+    eta_prometida: Mapped[dt.datetime | None] = mapped_column(DateTime)     # la que se le dijo al cliente
+    eta_fuente: Mapped[str] = mapped_column(String(12), default="")         # google | aprendida | base
+    distancia_salida: Mapped[float | None] = mapped_column(Float)            # km en línea recta al salir
+    vigilancia: Mapped[dict] = mapped_column(JSON, default=dict)            # {nivel, texto, avisos, plan_b, ...}
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+
+    # Ficha financiera de la orden (factura al cliente, comisión de AHA HOME y liquidación al profesional)
+    cliente_documento: Mapped[str] = mapped_column(String(20), default="")      # cédula o RIF para la factura
+    descuento_codigo: Mapped[str] = mapped_column(String(30), default="")       # código promocional (si hubo)
+    descuento_porcentaje: Mapped[float] = mapped_column(Float, default=0.0)
+    descuento_centavos: Mapped[int] = mapped_column(Integer, default=0)          # USD con IVA; lo asume AHA HOME
+    factura_numero: Mapped[str] = mapped_column(String(40), default="")         # número fiscal (aún sin definir quién lo emite)
+    factura_control: Mapped[str] = mapped_column(String(40), default="")        # número de control fiscal
+    liq_estado: Mapped[str] = mapped_column(String(12), default="")             # "" (por pagar) | pagada
+    liq_centavos: Mapped[int] = mapped_column(Integer, default=0)               # lo pagado al profesional, en USD
+    liq_moneda: Mapped[str] = mapped_column(String(3), default="")
+    liq_tasa: Mapped[float] = mapped_column(Float, default=0.0)
+    liq_referencia: Mapped[str] = mapped_column(String(60), default="")
+    liq_banco: Mapped[str] = mapped_column(String(80), default="")              # banco desde el que AHA HOME pagó
+    liq_medio_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    liq_cuenta_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    liq_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    liq_por: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     tienda: Mapped[Tienda] = relationship()
     tecnico: Mapped[Tecnico | None] = relationship()
@@ -884,3 +932,62 @@ class ChatMonitoreo(Base):
     inicio: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: ahora())
     visto_en: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: ahora())  # último latido del panel
     fin: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class DecisionCerebro(Base):
+    """Cada decisión de GOMO IA y qué pasó con ella: sirve para medir cuánto acierta."""
+    __tablename__ = "decisiones_cerebro"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    orden_id: Mapped[int] = mapped_column(ForeignKey("ordenes.id"), index=True)
+    modo: Mapped[str] = mapped_column(String(12))                    # sugerir | revision | automatico
+    sugerido_id: Mapped[int | None] = mapped_column(Integer)         # a quién eligió GOMO IA
+    final_id: Mapped[int | None] = mapped_column(Integer)            # con quién quedó la orden
+    resultado: Mapped[str] = mapped_column(String(14), default="pendiente")  # pendiente | acierto | corregida | sin_candidato | anulada
+    motivo: Mapped[str] = mapped_column(String(300), default="")
+    user_id: Mapped[int | None] = mapped_column(Integer)             # quién aprobó o corrigió
+    creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    resuelto_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
+
+
+class Viaje(Base):
+    """Cada viaje real hacia un cliente: con esto GOMO IA aprende la velocidad por zona y por hora."""
+    __tablename__ = "viajes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    orden_id: Mapped[int] = mapped_column(ForeignKey("ordenes.id"), index=True)
+    tecnico_id: Mapped[int | None] = mapped_column(Integer)
+    zona: Mapped[str] = mapped_column(String(20), default="")
+    hora: Mapped[int] = mapped_column(Integer, default=0)                   # hora local de salida (0-23)
+    km: Mapped[float] = mapped_column(Float, default=0.0)                   # distancia en línea recta
+    minutos_real: Mapped[float] = mapped_column(Float, default=0.0)
+    minutos_estimados: Mapped[float] = mapped_column(Float, default=0.0)
+    fuente: Mapped[str] = mapped_column(String(12), default="")
+    llegada_auto: Mapped[bool] = mapped_column(Boolean, default=False)      # la detectó la ubicación (no la marcó a mano)
+    creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+
+
+class TiempoServicio(Base):
+    """Cuánto duró cada servicio en la casa del cliente (de la llegada al cierre): GOMO IA aprende los tiempos."""
+    __tablename__ = "tiempos_servicio"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    orden_id: Mapped[int] = mapped_column(ForeignKey("ordenes.id"), index=True)
+    tecnico_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    tipo_servicio: Mapped[str] = mapped_column(String(30), default="")
+    articulos: Mapped[int] = mapped_column(Integer, default=1)
+    grande: Mapped[bool] = mapped_column(Boolean, default=False)
+    tipo_inmueble: Mapped[str] = mapped_column(String(10), default="")
+    piso: Mapped[int | None] = mapped_column(Integer)
+    ascensor: Mapped[bool | None] = mapped_column(Boolean)
+    minutos: Mapped[float] = mapped_column(Float, default=0.0)
+    llegada_auto: Mapped[bool] = mapped_column(Boolean, default=False)
+    creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+
+
+class ConsultaCerebro(Base):
+    """Lo que el equipo le pregunta a GOMO IA en el chat, y lo que respondió (el CEO ve qué falta enseñarle)."""
+    __tablename__ = "consultas_cerebro"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    pregunta: Mapped[str] = mapped_column(String(500), default="")
+    respuesta: Mapped[str] = mapped_column(Text, default="")
+    entendida: Mapped[bool] = mapped_column(Boolean, default=True)
+    creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)

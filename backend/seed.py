@@ -57,7 +57,9 @@ def run():
                       cuenta_cedula=u.cedula, cuenta_titular=nom, **DEMO_FOTOS,
                       conduce=i % 3 != 2, instala=True, especialidades=["Aires acondicionados", "Refrigeración"] if i % 2 == 0 else ["Lavado y secado", "Cocinas y hornos"],
                       vehiculo_tipo="NPR (camión 3/4)" if i % 3 == 0 else "Pick-up de batea larga" if i % 3 == 1 else "",
-                      vehiculo_placa=f"A{i}B{i}2C{i}" if i % 3 != 2 else "")
+                      vehiculo_placa=f"A{i}B{i}2C{i}" if i % 3 != 2 else "",
+                      municipio=["Libertador", "Libertador", "Libertador", "Chacao", "Baruta", "Sucre", "Libertador", "Libertador", "Sucre", "El Hatillo"][i % 10],
+                      parroquia=["Sucre (Catia)", "La Vega", "El Paraíso", "Chacao", "El Cafetal", "Petare", "Antímano", "El Valle", "Leoncio Martínez", "El Hatillo"][i % 10])
         db.add(tec)
         db.flush()
         a = User(nombre=AYUDANTES[i], telefono=f"04243{i:06d}", cedula=f"V-{20000000 + i * 977}", password_hash=h, rol="ayudante")

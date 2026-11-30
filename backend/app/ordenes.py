@@ -3,7 +3,7 @@ import datetime as dt
 
 from fastapi import HTTPException
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from . import asignacion, codigos, config
 from .models import (ESTADO_CANCELADO, ESTADO_TEXTO, TIPO_INMUEBLE_TEXTO, ESTADOS, TIPO_EQUIPO_TEXTO, TIPO_SERVICIO_TEXTO, Articulo, Evento, Orden,
@@ -11,6 +11,7 @@ from .models import (ESTADO_CANCELADO, ESTADO_TEXTO, TIPO_INMUEBLE_TEXTO, ESTADO
 from .notificar import notificar
 
 ROLES_SEGUIMIENTO = ("supervisor", "superadmin")
+ACCESO_TEXTO = {"si": "El camión llega a la puerta", "no": "El camión no llega a la puerta", "limitado": "Acceso limitado para el camión"}
 
 
 def nuevo_codigo(db: Session) -> str:
@@ -108,6 +109,21 @@ def poner_cuadrilla(db: Session, orden: Orden, tec: Tecnico | None, ayudantes: l
     orden.ayudantes = list(ayudantes if ayudantes is not None else (ayudantes_disponibles(tec) if tec else []))
 
 
+def marcar_llegada(db: Session, orden: Orden, actor: User | None, nota: str = "Cuadrilla en el domicilio", auto: bool = False) -> None:
+    """La cuadrilla llegó (la marca el profesional o la confirma su ubicación): empieza el servicio."""
+    from .llegada import cerrar_viaje
+    cerrar_viaje(db, orden, auto)  # GOMO IA aprende cuánto tardó de verdad
+    registrar(db, orden, "en_progreso", actor, nota)
+    notificar(db, orden.cliente_id, "Llegamos", f"{orden.codigo}: comenzó el servicio.", orden.id)
+    avisar_seguimiento(db, orden, f"{orden.codigo} en progreso", nota)
+
+
+def avisar_ventas(db: Session, orden: Orden, titulo: str, texto: str) -> None:
+    """Departamento de ventas: le llega cada servicio o asignación por aprobar."""
+    for u in db.scalars(select(User).where(User.activo.is_(True), User.rol == "ventas")):
+        notificar(db, u.id, titulo, texto, orden.id)
+
+
 def avisar_cuadrilla(db: Session, orden: Orden) -> None:
     texto = f"{descripcion(orden)} · {orden.fecha} {orden.franja} · {orden.direccion}"
     notificar(db, orden.tecnico.user_id, f"Nueva orden {orden.codigo}", texto, orden.id)
@@ -115,22 +131,80 @@ def avisar_cuadrilla(db: Session, orden: Orden) -> None:
         notificar(db, a.user_id, f"Nueva orden {orden.codigo}", f"Sales con {orden.tecnico.user.nombre} · {texto}", orden.id)
 
 
-def asignar(db: Session, orden: Orden, actor: User | None, nota: str = "Asignación automática") -> Tecnico | None:
-    tec = asignacion.elegir_tecnico(db, orden)
-    if not tec:
-        poner_cuadrilla(db, orden, None)
-        return None
+def dar_orden(db: Session, orden: Orden, tec: Tecnico, actor: User | None, nota: str) -> None:
+    """Pone la cuadrilla, abre el plazo para que la acepte y avisa a todos."""
+    from . import cerebro
     poner_cuadrilla(db, orden, tec)
+    orden.sugerido_id = None
+    orden.oferta_vence = cerebro.plazo_oferta(orden)
     registrar(db, orden, "tecnico_asignado", actor,
               f"{nota}: {nombres_cuadrilla(orden)} (Grupo {tec.grupo}, {tec.tienda.nombre})")
     avisar_cuadrilla(db, orden)
     notificar(db, orden.cliente_id, "Técnico asignado", f"Tu servicio {orden.codigo} ya tiene técnico asignado.", orden.id)
+
+
+def asignar(db: Session, orden: Orden, actor: User | None, nota: str = "Asignación automática", automatico: bool = True) -> Tecnico | None:
+    """automatico=True cuando nadie lo pidió (caja, cambio de fecha, rechazo): ahí manda el modo del cerebro.
+    Cuando una persona del centro de control pide «que el sistema elija», se asigna de una vez."""
+    from . import cerebro
+    tec = asignacion.elegir_tecnico(db, orden)
+    modo = cerebro.modo(db) if automatico and cerebro.activo(db) else ""  # apagado: asigna directo, sin sugerencias
+    if not tec:
+        poner_cuadrilla(db, orden, None)
+        orden.sugerido_id, orden.oferta_vence = None, None
+        if modo:
+            cerebro.anotar(db, orden, modo, None)
+        return None
+    if modo == "sugerir":
+        poner_cuadrilla(db, orden, None)
+        orden.sugerido_id, orden.oferta_vence = tec.id, None
+        db.add(Evento(orden_id=orden.id, estado=orden.estado, nota=f"GOMO IA sugiere a {tec.user.nombre}: falta que el centro de control lo apruebe",
+                      actor_id=actor.id if actor else None))
+        cerebro.anotar(db, orden, modo, tec)
+        titulo, texto = f"Aprobar asignación de {orden.codigo}", f"GOMO IA sugiere a {tec.user.nombre} ({tec.tienda.nombre}). Apruébalo o elige a otro."
+        avisar_seguimiento(db, orden, titulo, texto)
+        avisar_ventas(db, orden, titulo, texto)
+        return None
+    dar_orden(db, orden, tec, actor, nota if modo != "revision" else nota + " (por revisar)")
+    if modo == "revision":
+        avisar_ventas(db, orden, f"Revisar asignación de {orden.codigo}", f"GOMO IA asignó a {tec.user.nombre}. Revisa si está bien o elige a otro.")
+    if modo:  # con GOMO IA apagado no se anota: no es una decisión suya
+        cerebro.anotar(db, orden, modo, tec)
+    return tec
+
+
+def aprobar_sugerencia(db: Session, orden: Orden, user: User) -> Tecnico:
+    from . import cerebro
+    tec = db.get(Tecnico, orden.sugerido_id) if orden.sugerido_id else None
+    if not tec:
+        raise HTTPException(409, "Esta orden no tiene una sugerencia de GOMO IA por aprobar")
+    if not tec.verificado or not tec.disponible or not tec.user.activo:
+        raise HTTPException(409, f"{tec.user.nombre} ya no está disponible: elige a otro profesional")
+    dar_orden(db, orden, tec, user, f"Aprobada por {user.nombre} (sugerencia de GOMO IA)")
+    cerebro.resolver(db, orden, tec.id, user.id)
+    return tec
+
+
+def soltar_oferta(db: Session, orden: Orden, anterior: Tecnico | None, motivo: str) -> Tecnico | None:
+    """El profesional rechazó la orden o no respondió: queda fuera de esta orden y pasa al siguiente de la lista."""
+    if anterior:
+        orden.rechazados = list(orden.rechazados or []) + [anterior.id]
+    poner_cuadrilla(db, orden, None)
+    orden.oferta_vence = None
+    registrar(db, orden, "solicitud_enviada", None, f"{anterior.user.nombre if anterior else 'El profesional'} no tomó la orden: {motivo}")
+    db.flush()
+    tec = asignar(db, orden, None, "Pasó al siguiente de la lista")
+    if not tec and not orden.sugerido_id:
+        avisar_seguimiento(db, orden, f"{orden.codigo} sin profesional",
+                           f"{motivo}. No hay otro profesional disponible: activa la Guardia Retén o asígnala a mano.")
     return tec
 
 
 def avisar_nueva_orden(db: Session, orden: Orden) -> None:
     if orden.tecnico:
         texto = f"{descripcion(orden)} · {orden.fecha} {orden.franja} · Asignada a {nombres_cuadrilla(orden)}"
+    elif orden.sugerido_id:
+        return  # ya se avisó: «Aprobar asignación»
     else:
         texto = f"{descripcion(orden)} · {orden.fecha} {orden.franja} · SIN TÉCNICO DISPONIBLE: activa la Guardia Retén o reasigna"
     avisar_seguimiento(db, orden, f"Nueva orden {orden.codigo} · {orden.tienda.nombre}", texto)
@@ -227,7 +301,12 @@ def vista(orden: Orden, rol: str) -> dict:
         "con_retiro_en_tienda": con_retiro(orden.tipo_servicio),
         "cliente": {"nombre": orden.cliente_nombre, "telefono": orden.cliente_telefono, "direccion": orden.direccion,
                     "referencia": orden.referencia, "lat": orden.lat, "lng": orden.lng, "zona": orden.zona,
-                    "tipo_inmueble": orden.tipo_inmueble, "tipo_inmueble_texto": TIPO_INMUEBLE_TEXTO.get(orden.tipo_inmueble, "")},
+                    "tipo_inmueble": orden.tipo_inmueble, "tipo_inmueble_texto": TIPO_INMUEBLE_TEXTO.get(orden.tipo_inmueble, ""),
+                    "piso": orden.piso, "ascensor": orden.ascensor, "acceso_camion": orden.acceso_camion,
+                    "acceso_camion_texto": ACCESO_TEXTO.get(orden.acceso_camion, ""),
+                    "ubicacion_fuente": orden.ubicacion_fuente, "ubicacion_confirmada": orden.ubicacion_confirmada,
+                    "puede_mover_pin": orden.estado not in ("completado", "cancelado", "en_progreso")},
+        "foto_articulo": orden.foto_articulo, "requiere_dos": orden.requiere_dos,
         "articulos": articulos_vista(orden),
         "compra": {"factura": orden.factura, "numero_factura": orden.numero_factura, "fecha_compra": orden.fecha_compra},
         "pago_instalacion": {**info_pago(orden.pago_metodo, orden.monto_instalacion_centavos + orden.inspeccion_centavos, orden.pago_moneda, orden.pago_tasa),
@@ -251,6 +330,14 @@ def vista(orden: Orden, rol: str) -> dict:
                     "entregada_al_tecnico": orden.propina_entregada_en is not None},
         "creado": _iso(orden.creado),
     }
+    from .llegada import vista as vista_llegada
+    d["llegada"] = vista_llegada(orden)
+    if rol == "cliente" and d["llegada"]:
+        d["llegada"] = {k: d["llegada"][k] for k in ("eta", "eta_texto", "salida_en")}  # el cliente solo ve la hora
+    if rol != "cliente":
+        sug = orden.sugerido_id and object_session(orden).get(Tecnico, orden.sugerido_id)
+        d["cerebro"] = {"revision": orden.revision or [], "sugerido": ficha(sug) if sug else None,
+                        "oferta_vence": _iso(orden.oferta_vence), "rechazados": len(orden.rechazados or [])}
     from .routers.presupuestos import info_pausa, listo_para_instalar, vigente, vista_presupuesto
     p = vigente(orden)
     d["presupuesto"] = vista_presupuesto(p, rol) if p else None
@@ -313,6 +400,8 @@ def marcar_completada(db: Session, orden: Orden, actor: User) -> None:
     if falta:
         raise HTTPException(422, {"mensaje": "Completa el checklist y las fotos antes de cerrar", "faltan": falta})
     orden.completado_en = ahora()
+    from .llegada import terminar_servicio
+    terminar_servicio(db, orden)  # la vigilancia termina: anota cuánto duró el servicio para aprender los tiempos
     nota = ("Entrega en empaque original completada" if orden.tipo_servicio == "traslado"
             else "Instalación y retiro de embalaje completados" if orden.retirar_residuos is not False
             else "Instalación completada · el cliente se quedó con el empaque")

@@ -43,7 +43,13 @@ module.exports = () => ({
       }],
       ["expo-local-authentication", { faceIDPermission: "AHA HOME usa Face ID para confirmar que eres tú antes de retirar un equipo." }],
       ["expo-notifications", { color: "#21244D" }],
-      ["expo-location", { locationWhenInUsePermission: "AHA HOME usa tu ubicación mientras vas en ruta para que el cliente y tu supervisor sigan el servicio en el mapa." }],
+      ["expo-location", {
+        locationWhenInUsePermission: "AHA HOME usa tu ubicación mientras vas en ruta para que el cliente y tu supervisor sigan el servicio en el mapa.",
+        locationAlwaysAndWhenInUsePermission: "Si eres profesional de AHA HOME, la app comparte tu ubicación durante tu jornada (también con la app cerrada) para asignarte los servicios más cercanos. Puedes apagarla en tu perfil cuando no estés de guardia.",
+        isIosBackgroundLocationEnabled: true,
+        isAndroidBackgroundLocationEnabled: true,
+        isAndroidForegroundServiceEnabled: true,
+      }],
     ],
     extra: {
       apiUrl: process.env.AHAHOME_API_URL || "http://127.0.0.1:8000",

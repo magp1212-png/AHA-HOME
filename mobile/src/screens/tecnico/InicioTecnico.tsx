@@ -5,6 +5,7 @@ import { Linking, Platform, Pressable, ScrollView, Text, useWindowDimensions, Vi
 import { api } from "../../api";
 import { confirmarIdentidad, biometriaDisponible } from "../../biometria";
 import { useGpsEnVivo } from "../../gps";
+import { encenderUbicacion, useUbicacionJornada } from "../../ubicacion";
 import { HamburguesaTecnico, MenuTecnico } from "../../menus";
 import { BotonChat } from "../cliente/InicioActivo";
 import { useNav } from "../../nav";
@@ -18,7 +19,50 @@ export type Hoy = {
   respaldo: boolean; respaldo_activo: boolean; ausente: boolean;
   tienda: string; jefe: Persona | null; mis_ayudantes: Persona[]; supervisor: { nombre: string; telefono: string } | null;
   orden_activa: Orden | null; pendientes: Orden[]; completadas: number;
+  ubicacion?: { compartiendo: boolean; obligatoria: boolean; nivel: string; texto: string };
+  jornada?: { confirmada: boolean; conduce: boolean; vehiculo: string; vehiculo_ok: boolean | null; con_ayudante: boolean | null; tiene_ayudantes: boolean } | null;
 };
+
+/** Al empezar el día: el profesional confirma su vehículo y si sale con ayudante. Así GOMO IA solo le da lo que puede hacer. */
+function TarjetaJornada({ j, onListo }: { j: NonNullable<Hoy["jornada"]>; onListo: () => void }) {
+  const [vehiculo, setVehiculo] = useState(j.conduce);
+  const [ayudante, setAyudante] = useState(j.tiene_ayudantes);
+  const [error, setError] = useState<string | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const Casilla = ({ si, texto, onPress }: { si: boolean; texto: string; onPress: () => void }) => (
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: si }} onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}>
+      <Ionicons name={si ? "checkbox" : "square-outline"} size={26} color={C.marino} />
+      <Text style={{ flex: 1, fontSize: 15, color: C.texto }}>{texto}</Text>
+    </Pressable>
+  );
+  async function confirmar() {
+    setCargando(true); setError(null);
+    try { await api("/tecnico/jornada", { body: { vehiculo_ok: vehiculo, con_ayudante: ayudante } }); onListo(); } catch (e: any) { setError(e.message); }
+    setCargando(false);
+  }
+  return (
+    <Tarjeta style={{ borderWidth: 2, borderColor: C.marino, gap: 6 }}>
+      <Texto negrita>Antes de empezar el día</Texto>
+      <Texto gris size={14}>Confirma con qué sales hoy. Solo te llegarán órdenes que puedas hacer.</Texto>
+      {j.conduce ? <Casilla si={vehiculo} texto={`Tengo el vehículo listo${j.vehiculo ? ` (${j.vehiculo})` : ""}`} onPress={() => setVehiculo(!vehiculo)} /> : null}
+      {j.tiene_ayudantes ? <Casilla si={ayudante} texto="Salgo con mi ayudante" onPress={() => setAyudante(!ayudante)} /> : null}
+      <Aviso texto={error} />
+      <Boton titulo="Confirmar y empezar" icono="checkmark-circle" onPress={confirmar} cargando={cargando} />
+    </Tarjeta>
+  );
+}
+
+/** Minutos y segundos que le quedan para aceptar la orden. */
+function useCuentaAtras(vence: string | null | undefined) {
+  const [ahora, setAhora] = useState(Date.now());
+  useEffect(() => { if (!vence) return; const t = setInterval(() => setAhora(Date.now()), 1000); return () => clearInterval(t); }, [vence]);
+  if (!vence) return null;
+  const ms = new Date(vence).getTime() - ahora;
+  if (ms <= 0) return "Se venció el plazo";
+  const min = Math.floor(ms / 60000);
+  if (min >= 120) return `Acéptala antes de ${new Date(vence).toLocaleString("es-VE", { weekday: "long", hour: "2-digit", minute: "2-digit" })}`;
+  return `Te quedan ${min}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")} para aceptarla`;
+}
 
 export function navegarA(o: Orden, haciaTienda: boolean) {
   const destino = haciaTienda ? o.tienda.direccion || o.tienda.nombre : o.cliente.direccion;
@@ -72,12 +116,20 @@ export default function InicioTecnico() {
   const esAyudante = perfil?.rol === "ayudante";
   const o = hoy?.orden_activa;
   useGpsEnVivo(!!o && ["en_ruta", "en_progreso"].includes(o.estado));
+  useUbicacionJornada(!!hoy?.ubicacion?.compartiendo);
+  async function encenderDeGuardia() {
+    try {
+      const permiso = await encenderUbicacion();
+      await api("/tecnico/ubicacion/compartir", { method: "PUT", body: { activo: true, permiso } });
+      cargar();
+    } catch (x: any) { setError(x.message); }
+  }
   const anchoTarjeta = Math.min(width, 560) - 32 - (hoy?.pendientes.length ? 28 : 0);
   const estadoGuardia = !hoy ? "" : hoy.ausente ? "NO DISPONIBLE" : hoy.respaldo_activo ? "RESPALDO ACTIVO" : hoy.de_guardia ? "ACTIVA" : "DESCANSO";
   const colorGuardia = !hoy ? C.gris : hoy.ausente ? C.error : hoy.de_guardia || hoy.respaldo_activo ? C.ok : C.gris;
 
   return (
-    <Pantalla titulo="AHA HOME Técnico" subtitulo={hoy?.tienda} volver={false} onRefresh={cargar}
+    <Pantalla titulo="AHA HOME" subtitulo={hoy?.tienda} volver={false} onRefresh={cargar}
       izquierda={<HamburguesaTecnico />} derecha={<Campana />} abajo={<MenuTecnico activo="inicio" />}>
       <AvisoPanel />
       {!hoy ? (error ? <Aviso texto={error} /> : <Cargando />) : (
@@ -86,6 +138,15 @@ export default function InicioTecnico() {
             <Texto gris>Hola, {perfil?.nombre.split(" ")[0]}</Texto>
             <Titulo>Resumen y contacto</Titulo>
           </View>
+          {hoy.ubicacion?.obligatoria && !hoy.ubicacion.compartiendo ? (
+            <Tarjeta style={{ borderWidth: 2, borderColor: C.error, gap: 8 }}>
+              <Texto negrita>Estás de guardia: enciende tu ubicación</Texto>
+              <Texto gris size={14}>Es obligatoria mientras estás de guardia, para asignarte los servicios más cercanos.</Texto>
+              <Boton titulo="Encender mi ubicación" icono="location" onPress={encenderDeGuardia} />
+            </Tarjeta>
+          ) : null}
+          {!esAyudante && hoy.verificado && (hoy.de_guardia || hoy.respaldo_activo) && hoy.jornada && !hoy.jornada.confirmada
+            ? <TarjetaJornada j={hoy.jornada} onListo={cargar} /> : null}
           {!hoy.verificado ? <Aviso tono="info" texto="Tu registro está listo. Pasa por la oficina para completar tu expediente y recibir el alta con tu grupo: después empezarás a recibir órdenes." /> : null}
 
           <Tarjeta style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12 }}>
@@ -169,6 +230,9 @@ function TarjetaOrden({ o, activa, ancho, esAyudante, cargando, accion, retirar 
 }) {
   const nav = useNav();
   const antes = ["tecnico_asignado", "cita_confirmada"].includes(o.estado);
+  const cuenta = useCuentaAtras(o.estado === "tecnico_asignado" ? o.cerebro?.oferta_vence : null);
+  const [rechazando, setRechazando] = useState(false);
+  const atencion = (o.cerebro?.revision || []).filter((a) => a.nivel === "atencion" && a.clave !== "foto" && a.clave !== "pin_auto");
   const opciones = [
     { icono: "chatbubble-ellipses-outline" as const, texto: "Chat con el cliente", onPress: () => nav.push("chat", { id: o.id }) },
     { icono: "warning-outline" as const, texto: "Reportar incidencia", onPress: () => nav.push("incidencia", { id: o.id }), peligro: true },
@@ -225,6 +289,13 @@ function TarjetaOrden({ o, activa, ancho, esAyudante, cargando, accion, retirar 
           </Text>
         ) : null}
         {o.ayudantes.length ? <Text style={{ color: C.gris, fontSize: 13 }}>Ayudante: {o.ayudantes.map((a) => a.nombre).join(", ")}</Text> : null}
+        {o.cliente.piso != null || o.cliente.acceso_camion_texto ? (
+          <Text style={{ color: C.texto, fontSize: 13 }}>
+            {o.cliente.piso != null ? `Piso ${o.cliente.piso} · ${o.cliente.ascensor ? "con ascensor" : "sin ascensor"}` : ""}
+            {o.cliente.piso != null && o.cliente.acceso_camion_texto ? " · " : ""}{o.cliente.acceso_camion_texto || ""}
+          </Text>
+        ) : null}
+        {atencion.map((a) => <Aviso key={a.clave} tono="info" texto={a.texto} />)}
 
         {!esAyudante ? (
           <View style={{ gap: 8, marginTop: 4 }}>
@@ -238,7 +309,23 @@ function TarjetaOrden({ o, activa, ancho, esAyudante, cargando, accion, retirar 
                   onPress={() => nav.push("presupuesto", { id: o.id })} />
               </View>
             ) : null}
-            {o.estado === "tecnico_asignado" ? <Boton titulo="Confirmar cita" tipo="secundario" icono="checkmark-circle-outline" onPress={() => accion(`/tecnico/ordenes/${o.id}/confirmar`)} cargando={cargando} /> : null}
+            {o.estado === "tecnico_asignado" ? (
+              <View style={{ gap: 8, backgroundColor: C.limaSuave, borderRadius: 12, padding: 10 }}>
+                {cuenta ? <Text style={{ color: C.texto, fontWeight: "800", textAlign: "center" }}>{cuenta}</Text> : null}
+                <Boton titulo="ACEPTAR ORDEN" icono="checkmark-circle" onPress={() => accion(`/tecnico/ordenes/${o.id}/confirmar`)} cargando={cargando} />
+                {!rechazando ? (
+                  <Boton titulo="No puedo tomarla" tipo="secundario" icono="close-circle-outline" onPress={() => setRechazando(true)} />
+                ) : (
+                  <View style={{ gap: 6 }}>
+                    <Text style={{ color: C.gris, fontSize: 13 }}>¿Por qué? Pasa en el acto a otro profesional.</Text>
+                    {["No tengo el vehículo disponible", "No tengo ayudante hoy", "No llego a tiempo", "No es mi especialidad"].map((m) => (
+                      <Boton key={m} titulo={m} tipo="secundario" onPress={() => accion(`/tecnico/ordenes/${o.id}/rechazar`, { motivo: m })} cargando={cargando} />
+                    ))}
+                    <Boton titulo="Volver" tipo="secundario" onPress={() => setRechazando(false)} />
+                  </View>
+                )}
+              </View>
+            ) : null}
             {activa && antes && o.listo_para_instalar && o.con_retiro_en_tienda ? (
               <>
                 <Boton titulo="NAVEGAR A LA TIENDA" tipo="naranja" icono="navigate" onPress={() => navegarA(o, true)} />

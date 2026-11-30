@@ -1,16 +1,16 @@
 """Centro de control: técnico supervisor (su tienda), equipo supervisor y superadmin (todas las tiendas)."""
 import datetime as dt
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import asignacion
+from .. import asignacion, cerebro, codigos, municipios
 from .. import ordenes as svc
 from ..db import get_db
-from ..deps import require, exigir_permiso
-from ..models import (DOCUMENTOS_OBLIGATORIOS, GRUPOS, ROLES, TIPOS_DOCUMENTO, Documento, Incidencia, Orden, PerfilCambio, Tecnico, Tienda, documentos_pendientes,
+from ..deps import current_user, require, exigir_permiso
+from ..models import (ConfigSistema, DOCUMENTOS_OBLIGATORIOS, GRUPOS, ROLES, TIPOS_DOCUMENTO, Documento, Incidencia, Orden, PerfilCambio, Tecnico, Tienda, documentos_pendientes,
                       User, ahora)
 from ..notificar import notificar
 from ..security import hash_password
@@ -18,6 +18,7 @@ from .auth import limpiar_tel, perfil
 
 router = APIRouter(prefix="/supervisor", tags=["supervisor"])
 control = require("tecnico_supervisor", "supervisor")
+asigna = require("tecnico_supervisor", "supervisor", "ventas")  # el departamento de ventas también aprueba asignaciones
 
 # Quién puede crear qué usuario
 PUEDE_CREAR = {
@@ -34,6 +35,15 @@ def tienda_permitida(user: User, tienda_id: int | None) -> int | None:
             raise HTTPException(403, "Solo puedes ver tu tienda")
         return user.tienda_id
     return tienda_id
+
+
+def nueva_clave(t: Tecnico) -> str:
+    """Clave de acceso del profesional (6 números). La asigna la oficina; se muestra una sola vez para entregarla en persona."""
+    import secrets
+    from ..security import hash_password
+    clave = f"{secrets.randbelow(1000000):06d}"
+    t.pin_hash = hash_password(clave)
+    return clave
 
 
 def tecnico_dict(db: Session, t: Tecnico, fecha: str) -> dict:
@@ -107,10 +117,11 @@ def tecnico_controlado(db: Session, user: User, tec_id: int) -> Tecnico:
 class Reasignar(BaseModel):
     tecnico_id: int | None = None       # vacío = el sistema elige
     ayudantes: list[int] | None = None  # vacío = los ayudantes del técnico
+    motivo: str = Field(default="", max_length=300)  # por qué se cambió lo que eligió GOMO IA (le enseña)
 
 
 @router.post("/ordenes/{orden_id}/reasignar")
-def reasignar(orden_id: int, body: Reasignar, user: User = Depends(control), db: Session = Depends(get_db)):
+def reasignar(orden_id: int, body: Reasignar, user: User = Depends(asigna), db: Session = Depends(get_db)):
     o = orden_controlada(db, user, orden_id)
     svc.exigir_estado(o, "solicitud_enviada", "tecnico_asignado", "cita_confirmada")
     anteriores = ([o.tecnico] if o.tecnico else []) + list(o.ayudantes)
@@ -124,13 +135,18 @@ def reasignar(orden_id: int, body: Reasignar, user: User = Depends(control), db:
             if any(not a.es_ayudante or not a.verificado for a in ayud):
                 raise HTTPException(422, "Los ayudantes deben estar registrados como ayudantes y verificados")
         svc.poner_cuadrilla(db, o, t, ayud)
-        svc.registrar(db, o, "tecnico_asignado", user, f"Asignada por {user.nombre} a {svc.nombres_cuadrilla(o)}")
+        o.sugerido_id, o.oferta_vence = None, cerebro.plazo_oferta(o)
+        svc.registrar(db, o, "tecnico_asignado", user, f"Asignada por {user.nombre} a {svc.nombres_cuadrilla(o)}"
+                      + (f" · motivo: {body.motivo.strip()}" if body.motivo.strip() else ""))
         svc.avisar_cuadrilla(db, o)
+        cerebro.resolver(db, o, t.id, user.id, body.motivo)
     else:
         svc.poner_cuadrilla(db, o, None)
+        o.sugerido_id = None
         db.flush()
-        if not svc.asignar(db, o, user, f"Reasignación automática pedida por {user.nombre}"):
+        if not svc.asignar(db, o, user, f"Reasignación automática pedida por {user.nombre}", automatico=False):
             svc.registrar(db, o, "solicitud_enviada", user, "Sin técnico disponible")
+        cerebro.resolver(db, o, o.tecnico_id, user.id, body.motivo or "Pidió que el sistema eligiera de nuevo")
     actuales = ([o.tecnico] if o.tecnico else []) + list(o.ayudantes)
     for t in anteriores:
         if t not in actuales:
@@ -168,7 +184,7 @@ def activar_reten(tec_id: int, body: Activo, user: User = Depends(control), db: 
             notificar(db, a.user_id, "Guardia Retén activada", f"Sales con {t.user.nombre} si llega una orden.")
         db.flush()
         for o in db.scalars(select(Orden).where(Orden.tecnico_id.is_(None), Orden.estado == "solicitud_enviada")):
-            if svc.asignar(db, o, user, "Asignada a Guardia Retén"):
+            if svc.asignar(db, o, user, "Asignada a Guardia Retén", automatico=False):
                 svc.avisar_seguimiento(db, o, f"{o.codigo} asignada", svc.nombres_cuadrilla(o))
     db.commit()
     return tecnico_dict(db, t, asignacion.hoy().isoformat())
@@ -274,9 +290,13 @@ def dar_de_alta(tec_id: int, body: Alta, user: User = Depends(control), db: Sess
             a.grupo = t.grupo
     t.verificado, t.alta_en, t.alta_por = True, ahora(), user.id
     grupo_txt = f"Grupo {t.grupo}" if t.grupo != "RETEN" else "Guardia Retén"
-    notificar(db, t.user_id, "¡Bienvenido a AHA HOME!", f"Tu alta está lista: {t.tienda.nombre}, {grupo_txt}. Ya puedes recibir órdenes.")
+    clave = None
+    if not t.es_ayudante:  # la oficina le asigna su clave de acceso a la app
+        clave = nueva_clave(t)
+        db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="le asignó su clave de acceso al darle el alta"))
+    notificar(db, t.user_id, "¡Bienvenido a AHA HOME!", f"Tu alta está lista: {t.tienda.nombre}, {grupo_txt}. Entra a la app con tu teléfono y la clave que te entregaron en la oficina.")
     db.commit()
-    return tecnico_dict(db, t, asignacion.hoy().isoformat())
+    return tecnico_dict(db, t, asignacion.hoy().isoformat()) | ({"clave": clave} if clave else {})
 
 
 @router.post("/tecnicos/{tec_id}/suspender")
@@ -415,7 +435,8 @@ def _luz(db: Session, t: Tecnico, hoy_: str, guardia: str) -> dict:
     return tecnico_dict(db, t, hoy_) | {"luz": luz, "estado_texto": texto, "trabaja_hoy": trabaja,
                                          "ausente_motivo": t.ausente_motivo if t.ausente_fecha == hoy_ else "",
                                          "orden_activa": activa.codigo if activa else None, "pendientes_hoy": len(pendientes),
-                                         "respaldo_ofrecido": t.respaldo_fecha == hoy_, "respaldo_activo": t.respaldo_activo_fecha == hoy_}
+                                         "respaldo_ofrecido": t.respaldo_fecha == hoy_, "respaldo_activo": t.respaldo_activo_fecha == hoy_,
+                                         "ubicacion": asignacion.estado_ubicacion(t)}
 
 
 @router.get("/equipo-hoy")
@@ -437,6 +458,7 @@ def equipo_hoy(user: User = Depends(control), db: Session = Depends(get_db)):
         "resumen": {"verdes": sum(f["luz"] == "verde" for f in equipo), "rojas": sum(f["luz"] == "roja" for f in equipo),
                     "grises": len(ausentes), "ordenes_sin_tecnico": sin_tecnico, "ordenes_de_ausentes": por_reasignar},
         "faltan_tecnicos": bool(ausentes or sin_tecnico),
+        "sin_ubicacion": [f["nombre"] for f in equipo if f["ubicacion"]["obligatoria"] and not f["ubicacion"]["compartiendo"]],
         "equipo": equipo,
         "respaldo": respaldo,
     }
@@ -465,7 +487,7 @@ def activar_respaldo(tec_id: int, body: Activo, user: User = Depends(control), d
                 anteriores = ([o.tecnico] if o.tecnico else []) + list(o.ayudantes)
                 svc.poner_cuadrilla(db, o, None)
                 db.flush()
-                if svc.asignar(db, o, user, "Reasignada al respaldo del día"):
+                if svc.asignar(db, o, user, "Reasignada al respaldo del día", automatico=False):
                     reasignadas.append(o.codigo)
                     for x in anteriores:
                         notificar(db, x.user_id, f"{o.codigo} reasignada", "Esta orden pasó al respaldo del día.", o.id)
@@ -474,3 +496,533 @@ def activar_respaldo(tec_id: int, body: Activo, user: User = Depends(control), d
                     svc.registrar(db, o, "solicitud_enviada", user, "Sin técnico disponible")
     db.commit()
     return {"activo": body.activo, "reasignadas": reasignadas}
+
+
+# ---------- Cerebro de asignación: aprobar sugerencias, medir aciertos, modo y pesos ----------
+@router.post("/ordenes/{orden_id}/aprobar")
+def aprobar(orden_id: int, user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Modo «Sugerir»: la persona aprueba al profesional que propuso el cerebro."""
+    o = orden_controlada(db, user, orden_id)
+    svc.exigir_estado(o, "solicitud_enviada")
+    svc.aprobar_sugerencia(db, o, user)
+    db.commit()
+    return svc.vista(o, user.rol)
+
+
+@router.post("/ordenes/{orden_id}/visto-bueno")
+def visto_bueno(orden_id: int, user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Modo «Automático con revisión»: la persona revisó la asignación y está bien."""
+    o = orden_controlada(db, user, orden_id)
+    d = cerebro.ultima_decision(db, o.id)
+    if not d or d.resultado != "pendiente":
+        raise HTTPException(409, "Esta orden no tiene una asignación de GOMO IA por revisar")
+    cerebro.resolver(db, o, d.sugerido_id, user.id)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/en-camino")
+def en_camino(user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Órdenes de hoy por salir o en camino, con su hora de llegada y la vigilancia (alarma y plan B)."""
+    from .. import llegada
+    filas = []
+    for o in db.scalars(select(Orden).where(Orden.fecha == asignacion.hoy().isoformat(),
+                                            Orden.estado.in_(("tecnico_asignado", "cita_confirmada", "en_ruta", "en_progreso"))).order_by(Orden.franja, Orden.id)):
+        if user.rol == "tecnico_supervisor" and o.tienda_id != user.tienda_id:
+            continue
+        filas.append({"orden_id": o.id, "codigo": o.codigo, "estado": o.estado, "franja": o.franja, "direccion": o.direccion,
+                      "zona": o.zona, "tecnico": svc.ficha(o.tecnico), "llegada": llegada.vista(o)})
+    return {"ordenes": filas, "precision": llegada.precision(db)}
+
+
+@router.post("/ordenes/{orden_id}/plan-b")
+def usar_plan_b(orden_id: int, user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Pasa la orden al profesional del plan B (si todavía no lleva la compra en el camión)."""
+    o = orden_controlada(db, user, orden_id)
+    pb = (o.vigilancia or {}).get("plan_b")
+    if not pb:
+        raise HTTPException(409, "Esta orden no tiene un plan B")
+    if o.estado == "en_ruta" and o.retirado_en:
+        raise HTTPException(409, "La cuadrilla ya lleva la compra en el camión: llama al profesional antes de cambiarla")
+    svc.exigir_estado(o, "tecnico_asignado", "cita_confirmada", "en_ruta")
+    t = db.get(Tecnico, pb["id"])
+    if not t or not t.verificado or not t.disponible:
+        raise HTTPException(409, "El profesional del plan B ya no está disponible")
+    anterior = o.tecnico
+    o.rechazados = list(o.rechazados or []) + ([anterior.id] if anterior else [])
+    o.salida_en = o.eta_llegada = o.eta_prometida = None
+    o.vigilancia = {}
+    svc.dar_orden(db, o, t, user, f"Plan B activado por {user.nombre}")
+    if anterior:
+        notificar(db, anterior.user_id, f"{o.codigo} pasó a otro profesional", "El centro de control activó el plan B.", o.id)
+    db.commit()
+    return svc.vista(o, user.rol)
+
+
+def _pendientes(db: Session, user: User) -> list[dict]:
+    from ..models import DecisionCerebro
+    q = select(DecisionCerebro).where(DecisionCerebro.resultado == "pendiente").order_by(DecisionCerebro.id.desc()).limit(60)
+    filas = []
+    for d in db.scalars(q):
+        o = db.get(Orden, d.orden_id)
+        if not o or o.estado in ("cancelado", "completado") or (user.rol == "tecnico_supervisor" and o.tienda_id != user.tienda_id):
+            continue
+        sug = db.get(Tecnico, d.sugerido_id) if d.sugerido_id else None
+        filas.append({"orden_id": o.id, "codigo": o.codigo, "modo": d.modo, "fecha": o.fecha, "franja": o.franja,
+                      "servicio": svc.descripcion(o), "direccion": o.direccion, "zona": o.zona,
+                      "sugerido": svc.ficha(sug), "asignado": svc.ficha(o.tecnico), "revision": o.revision or [],
+                      "requiere_dos": o.requiere_dos, "creado": d.creado.isoformat() + "Z"})
+    return filas
+
+
+@router.get("/asignaciones/cuenta")
+def cuenta_asignaciones(user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Para el contador del menú: cuántas asignaciones esperan aprobación o revisión."""
+    return {"pendientes": len(_pendientes(db, user))}
+
+
+@router.get("/asignaciones")
+def asignaciones(user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Centro de control: lo que GOMO IA sugirió (o asignó en modo revisión) y espera una persona."""
+    return {"activo": cerebro.activo(db), "modo": cerebro.modo(db), "modo_texto": cerebro.MODOS[cerebro.modo(db)], "pendientes": _pendientes(db, user)}
+
+
+# ---------- GOMO IA: solo el CEO, con su clave de acceso ----------
+import secrets as _secrets
+import time as _time
+
+_LLAVES: dict[str, float] = {}           # llave de sesión de GOMO IA → vence (segundos)
+_FALLOS: dict[int, list[float]] = {}     # intentos fallidos por usuario
+MINUTOS_LLAVE = 15
+
+
+def solo_ceo(user: User = Depends(current_user)) -> User:
+    if user.rol != "superadmin" or not user.es_ceo:
+        raise HTTPException(403, "GOMO IA es solo para el CEO")
+    return user
+
+
+def con_llave(x_cerebro: str = Header(default=""), user: User = Depends(solo_ceo)) -> User:
+    vence = _LLAVES.get(x_cerebro)
+    if not vence or vence < _time.time():
+        _LLAVES.pop(x_cerebro, None)
+        raise HTTPException(423, "Escribe tu clave de GOMO IA")
+    _LLAVES[x_cerebro] = _time.time() + MINUTOS_LLAVE * 60  # se mantiene abierto mientras se usa
+    return user
+
+
+class ClaveCerebro(BaseModel):
+    clave: str = Field(min_length=6, max_length=64)
+    nueva: str | None = Field(default=None, min_length=6, max_length=64)
+
+
+@router.get("/cerebro/acceso")
+def acceso_cerebro(user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+    return {"tiene_clave": bool(db.get(ConfigSistema, "cerebro_clave"))}
+
+
+@router.post("/cerebro/clave")
+def crear_clave(body: ClaveCerebro, user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+    """La primera vez el CEO crea su clave; para cambiarla escribe la actual y la nueva."""
+    from ..security import hash_password, verify_password
+    c = db.get(ConfigSistema, "cerebro_clave")
+    if c:
+        if not body.nueva:
+            raise HTTPException(409, "Ya tienes clave: escribe la actual y la nueva para cambiarla")
+        if not verify_password(body.clave, c.valor):
+            raise HTTPException(403, "La clave actual no es correcta")
+        c.valor = hash_password(body.nueva)
+    else:
+        db.add(ConfigSistema(clave="cerebro_clave", valor=hash_password(body.clave)))
+    db.commit()
+    return abrir_cerebro(ClaveCerebro(clave=body.nueva or body.clave), user, db)
+
+
+@router.post("/cerebro/abrir")
+def abrir_cerebro(body: ClaveCerebro, user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+    from ..security import verify_password
+    ahora_ = _time.time()
+    fallos = [t for t in _FALLOS.get(user.id, []) if t > ahora_ - 900]
+    if len(fallos) >= 5:
+        raise HTTPException(429, "Demasiados intentos: espera 15 minutos")
+    c = db.get(ConfigSistema, "cerebro_clave")
+    if not c:
+        raise HTTPException(409, "Primero crea tu clave de GOMO IA")
+    if not verify_password(body.clave, c.valor):
+        _FALLOS[user.id] = fallos + [ahora_]
+        raise HTTPException(403, f"Clave incorrecta ({4 - len(fallos)} intentos más)")
+    _FALLOS.pop(user.id, None)
+    llave = _secrets.token_urlsafe(24)
+    _LLAVES[llave] = ahora_ + MINUTOS_LLAVE * 60
+    return {"llave": llave, "minutos": MINUTOS_LLAVE}
+
+
+@router.post("/cerebro/cerrar")
+def cerrar_cerebro(x_cerebro: str = Header(default=""), user: User = Depends(solo_ceo)):
+    _LLAVES.pop(x_cerebro, None)
+    return {"ok": True}
+
+
+@router.get("/cerebro")
+def ver_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    from .. import llegada
+    return {"activo": cerebro.activo(db), "modo": cerebro.modo(db), "modos": cerebro.MODOS, "pesos": cerebro.pesos(db), "pesos_texto": cerebro.PESO_TEXTO,
+            "estadisticas": cerebro.estadisticas(db), "llegadas": llegada.precision(db) | {"google": llegada.consultas_google(db)}, "puede_cambiar": True}
+
+
+@router.get("/cerebro/red")
+def red_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Los profesionales conectados a GOMO IA (la circunferencia del núcleo): cada alta nueva se agrega sola.
+    Brillan los que están de guardia activa hoy; los demás quedan apagados."""
+    return _red(db)
+
+
+@router.get("/mapa-vivo")
+def mapa_vivo(user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """El mismo mapa de Caracas para ventas y el centro de control: dónde está cada profesional y las órdenes de hoy.
+    Sin los puntajes ni los pesos de GOMO IA (eso es solo del CEO)."""
+    r = _red(db)
+    for d in r["profesionales"]:
+        d.pop("factores", None); d.pop("puntos", None)
+    r.pop("pesos", None)
+    return r
+
+
+def _red(db: Session) -> dict:
+    from ..models import ahora
+    hoy_d = asignacion.hoy()
+    hoy_ = hoy_d.isoformat()
+    calif = cerebro.calificaciones(db)
+    pesos_ = cerebro.pesos(db)
+    tecs = db.scalars(select(Tecnico).join(User, User.id == Tecnico.user_id)
+                      .where(Tecnico.es_ayudante.is_(False), Tecnico.retirado_en.is_(None)).order_by(User.creado, Tecnico.id)).all()
+    abiertas = db.scalars(select(Orden).where(Orden.fecha == hoy_, Orden.estado.in_(("en_ruta", "en_progreso")))).all()
+    en = {o.tecnico_id: o.estado for o in abiertas}
+    cargas = {t.id: asignacion.carga(db, t.id, hoy_) for t in tecs}
+    minimo = min(cargas.values()) if cargas else 0
+    filas = []
+    for t in tecs:
+        guardia = bool(t.verificado and t.disponible and t.user.activo and t.ausente_fecha != hoy_ and asignacion.de_guardia(t, hoy_d))
+        ub = asignacion.estado_ubicacion(t)
+        estado = "servicio" if en.get(t.id) == "en_progreso" else "camino" if en.get(t.id) == "en_ruta" else ("libre" if ub["al_dia"] else "apagada")
+        prom, hechos = calif.get(t.id, (None, 0))
+        f = cerebro.factores(t, t.tienda.lat, t.tienda.lng, cargas[t.id], minimo, prom, hechos, ub["al_dia"])
+        # Dónde está: en vivo si comparte y está al día; si no, su punto base (residencia, su parroquia o su tienda)
+        if ub["al_dia"] and t.lat_actual is not None:
+            lat, lng, donde = t.lat_actual, t.lng_actual, "vivo"
+        else:
+            pp = municipios.punto(t.municipio, t.parroquia) if t.municipio else None
+            lat, lng = (t.lat, t.lng) if t.lat is not None else (pp or (t.tienda.lat, t.tienda.lng))
+            donde = "base"
+        filas.append({"id": t.id, "nombre": t.user.nombre, "tipo": "M" if t.conduce and t.instala else "C" if t.conduce else "I",
+                      "perfil": codigos.actividad_texto(t), "codigo": codigos.profesional(t), "grupo": t.grupo or "", "tienda": t.tienda.nombre,
+                      "municipio": t.municipio, "parroquia": t.parroquia, "vehiculo": t.vehiculo_tipo, "calificacion": round(prom, 1) if prom else None,
+                      "servicios_hoy": cargas[t.id], "verificado": t.verificado, "de_guardia": guardia, "estado": estado,
+                      "ubicacion": ub["texto"], "jornada": t.jornada_fecha == hoy_,
+                      "nuevo": bool(t.user.creado and (ahora() - t.user.creado).days < 7),
+                      "factores": {k: round(v) for k, v in f.items()}, "puntos": round(cerebro.total(f, pesos_)),
+                      "lat": lat, "lng": lng, "donde": donde,
+                      "ultima_en": ub["ultima_en"]})
+    # Órdenes de hoy en el mapa, con su profesional y cómo va
+    from .. import llegada
+    ords = []
+    for o in db.scalars(select(Orden).where(Orden.fecha == hoy_, Orden.estado.not_in(("cancelado",))).order_by(Orden.id)):
+        if o.lat is None:
+            continue
+        lv = llegada.vista(o) or {}
+        camino = None
+        if o.estado == "en_ruta" and o.tecnico:
+            from .. import rutas
+            vivo = asignacion.estado_ubicacion(o.tecnico)["al_dia"] and o.tecnico.lat_actual is not None
+            desde = (o.tecnico.lat_actual, o.tecnico.lng_actual) if vivo else None
+            r = rutas.ruta(desde, (o.lat, o.lng)) if desde else None
+            camino = {"recorrido": (o.vigilancia or {}).get("recorrido") or [], "ruta": r, "desde": list(desde) if desde else None,
+                      "tecnico": o.tecnico.user.nombre}
+        ords.append({"camino": camino, "id": o.id, "codigo": o.codigo, "estado": o.estado, "estado_texto": svc.ESTADO_TEXTO.get(o.estado, o.estado),
+                     "lat": o.lat, "lng": o.lng, "zona": o.zona, "franja": o.franja, "tecnico_id": o.tecnico_id or o.sugerido_id,
+                     "sugerida": bool(o.sugerido_id and not o.tecnico_id), "eta": lv.get("eta_texto"), "nivel": lv.get("nivel", "ok"),
+                     "alerta": lv.get("texto") if lv.get("nivel") in ("alerta", "atencion") else None})
+    tiendas = [{"nombre": x.nombre, "lat": x.lat, "lng": x.lng} for x in db.scalars(select(Tienda)) if x.lat is not None]
+    return {"activo": cerebro.activo(db), "guardia_hoy": asignacion.grupo_de_guardia(hoy_d), "pesos": pesos_, "profesionales": filas,
+            "ordenes": ords, "tiendas": tiendas, "verificado_en": ahora().isoformat() + "Z", "cada_segundos": cerebro.CADA_SEGUNDOS}
+
+
+@router.get("/cerebro/tiempos")
+def tiempos_cerebro(dias: int = 90, user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Lo que GOMO IA va aprendiendo: viajes por zona y hora, duración de cada tipo de servicio y ritmo de cada profesional."""
+    from .. import llegada
+    return llegada.estadistica(db, max(7, min(365, dias)))
+
+
+ORDENES_EQUILIBRIO = 30  # tope de la prueba
+
+
+def _volumen_del_dia(db: Session) -> int:
+    """Un día realista: el promedio de órdenes por día de los últimos 30 días, con 20 % de margen (entre 10 y 30)."""
+    desde = (asignacion.hoy() - dt.timedelta(days=30)).isoformat()
+    filas = db.execute(select(Orden.fecha, func.count(Orden.id)).where(Orden.fecha >= desde, Orden.estado != "cancelado").group_by(Orden.fecha)).all()
+    prom = (sum(n for _, n in filas) / len(filas)) if filas else 0
+    return max(10, min(ORDENES_EQUILIBRIO, round(prom * 1.2)))
+
+
+def _prueba_equilibrio(db: Session, tienda) -> dict:
+    """GOMO IA reparte en silencio 30 órdenes de prueba por toda Caracas (sin crear nada) y revisa si queda equilibrado:
+    que ninguna orden quede sin profesional, que el trabajo quede parejo entre los de guardia y que las distancias sean razonables."""
+    import random
+    import statistics
+    hoy_ = asignacion.hoy().isoformat()
+    puntos = [(m, p, *v) for m, ps in municipios.MUNICIPIOS.items() for p, v in ps.items()]
+    # Piloto: los clientes compran en la tienda (Damasco San Martín). Las órdenes salen más de las parroquias cercanas
+    # a la tienda y menos de las lejanas, como en la realidad.
+    if tienda and tienda.lat is not None:
+        pesos_lugar = [1 / (1 + asignacion.distancia_km(tienda.lat, tienda.lng, x[3], x[4]) / 3) ** 2 for x in puntos]
+    else:
+        pesos_lugar = [1] * len(puntos)
+    rnd = random.Random()
+    cargas: dict[int, int] = {}
+    base = {}
+    reparto: dict[int, int] = {}
+    kms, sin, por_zona = [], 0, {}
+    calif = cerebro.calificaciones(db)
+    total = _volumen_del_dia(db)
+    for i in range(total):
+        m, parroquia, zona_p, lat, lng = rnd.choices(puntos, weights=pesos_lugar)[0]
+        zona = {"Oeste": "Oeste", "Centro": "Central", "Este": "Este"}.get(zona_p, "Central")
+        tipo = rnd.choice(["traslado", "instalacion", "traslado_instalacion"])
+        o = Orden(id=None, codigo=f"EQ{i}", fecha=hoy_, franja="10:00-12:00", zona=zona, lat=lat, lng=lng, tipo_servicio=tipo,
+                  tienda_id=tienda.id if tienda else None, rechazados=[], requiere_dos=False)
+
+        def carga_sim(tid, f):
+            if tid not in base:
+                base[tid] = asignacion.carga(db, tid, f)
+            return base[tid] + cargas.get(tid, 0)
+        t = asignacion.elegir_tecnico(db, o, carga_fn=carga_sim, calif=calif, en_vivo=True, excluir=())
+        z = por_zona.setdefault(zona, {"ordenes": 0, "sin": 0})
+        z["ordenes"] += 1
+        if not t:
+            sin += 1; z["sin"] += 1
+            continue
+        cargas[t.id] = cargas.get(t.id, 0) + 1
+        reparto[t.id] = reparto.get(t.id, 0) + 1
+        vivo = bool(t.comparte_ubicacion and t.lat_actual is not None)
+        kms.append(asignacion.distancia_km(t.lat_actual if vivo else (t.lat or t.tienda.lat), t.lng_actual if vivo else (t.lng or t.tienda.lng), lat, lng))
+    guardia = [t for t in asignacion._candidatos(db) if asignacion.de_guardia(t) and t.ausente_fecha != hoy_]
+    filas = sorted(({"id": t.id, "nombre": t.user.nombre, "ordenes": reparto.get(t.id, 0)} for t in guardia), key=lambda x: -x["ordenes"])
+    otros = [{"id": tid, "nombre": db.get(Tecnico, tid).user.nombre, "ordenes": n} for tid, n in reparto.items() if tid not in {t.id for t in guardia}]
+    ns = [x["ordenes"] for x in filas]
+    # Parejo se mide entre quienes pueden hacer lo mismo (mixto con mixto, conductor con conductor, instalador con instalador)
+    perfil = {t.id: ("M" if t.conduce and t.instala else "C" if t.conduce else "I") for t in guardia}
+    grupos: dict[str, list[int]] = {}
+    for x in filas:
+        grupos.setdefault(perfil[x["id"]], []).append(x["ordenes"])
+    dif = max((max(v) - min(v) for v in grupos.values() if len(v) > 1), default=0)
+    km = round(statistics.mean(kms), 1) if kms else None
+    problemas = []
+    capacidad = len(guardia) * asignacion.MAX_ORDENES_DIA
+    if sin and total > capacidad:
+        problemas.append(f"Capacidad: con {len(guardia)} de guardia caben {capacidad} órdenes al día (máximo {asignacion.MAX_ORDENES_DIA} cada uno) "
+                         f"y un día normal trae unas {total}: activa la Guardia Retén o suma gente a la guardia")
+    elif sin:
+        problemas.append(f"{sin} de {total} órdenes quedarían sin profesional en " + ", ".join(z for z, v in por_zona.items() if v["sin"]) +
+                         ": revisa perfiles (conductor o instalador), jornadas confirmadas y ausencias")
+    if ns and dif > max(2, round(total / max(1, len(ns)) * 0.5)):
+        problemas.append(f"El trabajo queda disparejo entre profesionales del mismo perfil (diferencia de {dif} órdenes): sube el peso «Reparto justo» y pruébalo")
+    if km is not None and km > 8:
+        problemas.append(f"Las distancias son largas: {km} km en promedio")
+    if not guardia:
+        problemas.append("No hay nadie de guardia hoy")
+    return {"ordenes": total, "capacidad": capacidad, "tope_diario": asignacion.MAX_ORDENES_DIA, "tienda": tienda.nombre if tienda else "",
+            "sin_profesional": sin, "km_promedio": km, "diferencia": dif,
+            "reparto": filas + otros, "zonas": por_zona, "equilibrado": not problemas, "problemas": problemas,
+            "veredicto": "Equilibrado: reparte parejo, cubre todas las zonas y con distancias razonables." if not problemas else "Revisar: " + "; ".join(problemas) + "."}
+
+
+@router.post("/cerebro/prueba")
+def orden_de_prueba(user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Simulacro: GOMO IA real decide una orden inventada con los profesionales reales.
+    No se crea ninguna orden, no se avisa a nadie y no cuenta en las estadísticas."""
+    import random
+    from ..models import ahora
+    tienda = db.scalars(select(Tienda).order_by(Tienda.id)).first()  # piloto: Damasco San Martín
+    lugares = [(m_, p_, *v) for m_, ps in municipios.MUNICIPIOS.items() for p_, v in ps.items()]
+    pesos_l = ([1 / (1 + asignacion.distancia_km(tienda.lat, tienda.lng, x[3], x[4]) / 3) ** 2 for x in lugares]
+               if tienda and tienda.lat is not None else None)
+    m, parroquia, zona_p, lat, lng = random.choices(lugares, weights=pesos_l)[0]
+    lat, lng = lat + random.uniform(-0.004, 0.004), lng + random.uniform(-0.004, 0.004)
+    tipo = random.choice(["traslado", "instalacion", "traslado_instalacion"])
+    piso = random.choice([0, 0, 2, 6]); ascensor = piso < 3
+    zona = {"Oeste": "Oeste", "Centro": "Central", "Este": "Este"}.get(zona_p, "Central")
+    o = Orden(id=None, codigo="PRUEBA", fecha=asignacion.hoy().isoformat(), franja="10:00-12:00", zona=zona, lat=lat, lng=lng,
+              tipo_servicio=tipo, piso=piso, ascensor=ascensor, tienda_id=tienda.id if tienda else None, rechazados=[],
+              requiere_dos=bool(piso >= 3 and not ascensor and tipo != "instalacion"))
+    try:
+        todos = [t for t in asignacion._candidatos(db) if t.ausente_fecha != o.fecha]
+        habiles = [t for t in todos if asignacion.apto(t, o)]
+        ganador = asignacion.elegir_tecnico(db, o, excluir=())
+        cargar = lambda tid, f: asignacion.carga(db, tid, f)
+        nivel, aptos = "", []
+        for nombre_nivel, lista in asignacion.niveles(o, habiles, cargar):  # donde compitió de verdad
+            if lista:
+                nivel, aptos = nombre_nivel, lista
+                break
+        calif = cerebro.calificaciones(db)
+        pesos_ = cerebro.pesos(db)
+        cargas = {t.id: asignacion.carga(db, t.id, o.fecha) for t in aptos}
+        minimo = min(cargas.values()) if cargas else 0
+        top = []
+        for t in aptos:
+            prom, hechos = calif.get(t.id, (None, 0))
+            al_dia = bool(t.comparte_ubicacion and t.ubicacion_en and (ahora() - t.ubicacion_en).total_seconds() <= 600)
+            f = cerebro.factores(t, lat, lng, cargas[t.id], minimo, prom, hechos, al_dia)
+            top.append({"id": t.id, "nombre": t.user.nombre, "puntos": round(cerebro.total(f, pesos_)),
+                        "km": round(asignacion.distancia_km(t.lat_actual if al_dia else (t.lat or t.tienda.lat), t.lng_actual if al_dia else (t.lng or t.tienda.lng), lat, lng), 1)})
+        top.sort(key=lambda x: -x["puntos"])
+        gana = {"id": ganador.id, "nombre": ganador.user.nombre} if ganador else None
+        n_todos, n_aptos = len(todos), len(aptos)
+        equilibrio = _prueba_equilibrio(db, tienda)
+    finally:
+        db.expunge_all()
+        db.rollback()
+    texto = {"traslado": "Traslado", "instalacion": "Instalación", "traslado_instalacion": "Traslado e instalación"}[tipo]
+    return {"orden": {"lat": lat, "lng": lng, "municipio": m, "parroquia": parroquia, "servicio": texto, "piso": piso, "ascensor": ascensor,
+                      "dos": o.requiere_dos},
+            "profesionales": n_todos, "aptos": [x["id"] for x in top], "descartados": n_todos - n_aptos, "nivel": nivel,
+            "ganador": gana, "top": top[:3], "equilibrio": equilibrio,
+            "activo": cerebro.activo(db)}
+
+
+def _dotacion(db: Session, ordenes_normal, ordenes_pico, margen: int, zona: str | None, municipio: str | None) -> dict:
+    from .. import dotacion as dot
+    if (ordenes_normal is not None and not 0 <= ordenes_normal <= 500) or (ordenes_pico is not None and not 0 <= ordenes_pico <= 500):
+        raise HTTPException(422, "Escribe un número de órdenes por día entre 0 y 500")
+    if zona and zona not in dot.ZONAS:
+        raise HTTPException(422, "Zona inválida (Oeste, Central o Este)")
+    if municipio and municipio not in municipios.MUNICIPIOS:
+        raise HTTPException(422, "Municipio inválido")
+    return dot.calcular(db, None, ordenes_normal, ordenes_pico, max(0, min(100, margen)) / 100, zona=zona or None, municipio=municipio or None)
+
+
+@router.get("/cerebro/dotacion")
+def dotacion(ordenes_normal: float | None = None, ordenes_pico: float | None = None, margen: int = 20, zona: str = "", municipio: str = "",
+             user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """¿Cuánta gente necesito? Con los datos reales de la tienda (o con las órdenes por día que escriba el CEO)."""
+    return _dotacion(db, ordenes_normal, ordenes_pico, margen, zona, municipio)
+
+
+@router.get("/dotacion")
+def dotacion_ventas(ordenes_normal: float | None = None, ordenes_pico: float | None = None, margen: int = 20, zona: str = "", municipio: str = "",
+                    user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """La misma calculadora para ventas y el centro de control."""
+    return _dotacion(db, ordenes_normal, ordenes_pico, margen, zona, municipio)
+
+
+class Pregunta(BaseModel):
+    texto: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/cerebro/preguntar")
+def preguntar_al_cerebro(body: Pregunta, user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Chat con GOMO IA para ventas y el centro de control: responde con los datos del sistema."""
+    from .. import cerebro_chat
+    return cerebro_chat.responder(db, user, body.texto)
+
+
+@router.post("/cerebro/consultar")
+def consultar_cerebro_ceo(body: Pregunta, user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Chat del CEO en GOMO IA: además de lo de ventas, analiza cada departamento («¿cómo va finanzas hasta hoy?»)."""
+    from .. import cerebro_chat
+    return cerebro_chat.responder_ceo(db, user, body.texto)
+
+
+@router.get("/cerebro/supervision")
+def supervision_departamentos(periodo: str = "", user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Semáforo de todos los departamentos: qué va bien, qué requiere atención y qué va mal."""
+    from .. import supervision
+    return supervision.revisar(db, None, periodo)
+
+
+@router.get("/cerebro/consultas")
+def consultas_al_cerebro(user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """El CEO ve qué le preguntan a GOMO IA y qué no supo responder (para enseñarle)."""
+    from ..models import ConsultaCerebro
+    filas = db.scalars(select(ConsultaCerebro).order_by(ConsultaCerebro.id.desc()).limit(100)).all()
+    return [{"pregunta": c.pregunta, "respuesta": c.respuesta, "entendida": c.entendida, "quien": (db.get(User, c.user_id).nombre if c.user_id and db.get(User, c.user_id) else ""),
+             "creado": c.creado.isoformat() + "Z"} for c in filas]
+
+
+@router.get("/dotacion/zonas")
+def dotacion_zonas(dias: int = 30, user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Métricas por zona y por municipio de Caracas: de dónde salen las órdenes y cuánta gente hace falta en cada una."""
+    from .. import dotacion as dot
+    return dot.por_zonas(db, max(7, min(365, dias)))
+
+
+class Encendido(BaseModel):
+    activo: bool
+    motivo: str = Field(default="", max_length=200)
+
+
+@router.put("/cerebro/encendido")
+def encender_cerebro(body: Encendido, user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Apagado: la app sigue repartiendo con las reglas clásicas (guardia de la zona, menos trabajo, más cerca)."""
+    cerebro.poner_activo(db, body.activo)
+    if not body.activo:
+        # Lo que esperaba aprobación se reparte ya con las reglas clásicas
+        for o in db.scalars(select(Orden).where(Orden.sugerido_id.is_not(None), Orden.estado == "solicitud_enviada")).all():
+            o.sugerido_id = None
+            svc.asignar(db, o, user, "Cerebro apagado: asignación clásica", automatico=False)
+            d = cerebro.ultima_decision(db, o.id)
+            if d and d.resultado == "pendiente":
+                d.resultado, d.motivo, d.resuelto_en = "anulada", "Cerebro apagado", ahora()  # no cuenta como error de GOMO IA
+    for u in db.scalars(select(User).where(User.rol.in_(("supervisor", "superadmin")), User.activo.is_(True))).all():
+        notificar(db, u.id, "GOMO IA " + ("encendido" if body.activo else "apagado"),
+                  "GOMO IA vuelve a repartir las órdenes." if body.activo else
+                  "Las órdenes se reparten con las reglas clásicas, sin IA" + (f": {body.motivo.strip()}" if body.motivo.strip() else "."), None)
+    db.commit()
+    return ver_cerebro(user, db)
+
+
+class Modo(BaseModel):
+    modo: str
+
+
+@router.put("/cerebro/modo")
+def cambiar_modo(body: Modo, user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    if body.modo not in cerebro.MODOS:
+        raise HTTPException(422, "Modo inválido")
+    antes = cerebro.modo(db)
+    cerebro.poner_modo(db, body.modo)
+    db.commit()
+    return ver_cerebro(user, db)
+
+
+class Pesos(BaseModel):
+    tiempo: int = Field(ge=0, le=100)
+    equidad: int = Field(ge=0, le=100)
+    calidad: int = Field(ge=0, le=100)
+    ruta: int = Field(ge=0, le=100)
+    experiencia: int = Field(ge=0, le=100)
+    dias: int = Field(default=7, ge=1, le=60)
+
+
+@router.post("/cerebro/simular")
+def simular_pesos(body: Pesos, user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Prueba los pesos nuevos con las órdenes de los últimos días, sin cambiar nada."""
+    if not sum(body.model_dump(exclude={"dias"}).values()):
+        raise HTTPException(422, "Al menos un peso debe ser mayor que cero")
+    return cerebro.simular(db, body.model_dump(exclude={"dias"}), body.dias)
+
+
+@router.put("/cerebro/pesos")
+def cambiar_pesos(body: Pesos, user: User = Depends(con_llave), db: Session = Depends(get_db)):
+    """Solo se aplican si la simulación muestra que no empeoran el resultado."""
+    nuevos = body.model_dump(exclude={"dias"})
+    if not sum(nuevos.values()):
+        raise HTTPException(422, "Al menos un peso debe ser mayor que cero")
+    sim = cerebro.simular(db, nuevos, body.dias)
+    if not sim["mejora"]:
+        raise HTTPException(409, {"mensaje": sim["veredicto"], "simulacion": sim})
+    antes = cerebro.pesos(db)
+    cerebro.poner_pesos(db, nuevos)
+    db.commit()
+    return {"pesos": cerebro.pesos(db), "simulacion": sim}

@@ -58,3 +58,50 @@ export default function MapaReal({ puntos, rutas = [], alto = 220, interactivo =
     </View>
   );
 }
+
+function htmlPin(lat: number, lng: number) {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>html,body,#m{margin:0;height:100%;background:#E8EFE6;font-family:-apple-system,Inter,Arial,sans-serif}
+.ayuda{position:absolute;z-index:999;left:8px;right:8px;top:8px;background:rgba(33,36,77,.9);color:#fff;font-size:13px;font-weight:600;padding:7px 10px;border-radius:10px;text-align:center}</style></head>
+<body><div id="m"></div><div class="ayuda">Arrastra la casa hasta tu puerta, o toca el mapa</div><script>
+var m=L.map('m',{scrollWheelZoom:false}).setView([${lat},${lng}],17);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+var ic=L.divIcon({className:'',iconSize:[40,48],iconAnchor:[20,46],html:'<svg width="40" height="48" viewBox="-17 -40 34 42"><path d="M0 -38 C-11 -38 -16 -30 -16 -22 C-16 -10 0 2 0 2 C0 2 16 -10 16 -22 C16 -30 11 -38 0 -38Z" fill="#1E8A4C" stroke="#fff" stroke-width="2.5"/><path d="M-7 -22 L0 -28 L7 -22 V-15 H-7Z" fill="#fff"/></svg>'});
+var mk=L.marker([${lat},${lng}],{icon:ic,draggable:true}).addTo(m);
+function avisar(){var p=mk.getLatLng();var t=JSON.stringify({pin:[p.lat,p.lng]});
+  if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(t);else window.parent.postMessage(t,'*');}
+mk.on('dragend',avisar);
+m.on('click',function(e){mk.setLatLng(e.latlng);avisar();});
+</script></body></html>`;
+}
+
+/** Mapa para marcar la puerta exacta: el pin se arrastra o se mueve tocando el mapa. */
+export function MapaPin({ lat, lng, onMover, alto = 260 }: { lat: number; lng: number; onMover: (lat: number, lng: number) => void; alto?: number }) {
+  // El documento solo se arma con el punto inicial: mover el pin no recarga el mapa
+  const doc = useMemo(() => htmlPin(lat, lng), []);  // eslint-disable-line react-hooks/exhaustive-deps
+  const leer = (data: any) => {
+    try { const d = typeof data === "string" ? JSON.parse(data) : data; if (d?.pin) onMover(d.pin[0], d.pin[1]); } catch {}
+  };
+  React.useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const f = (e: MessageEvent) => leer(e.data);
+    window.addEventListener("message", f);
+    return () => window.removeEventListener("message", f);
+  }, [onMover]);
+  if (Platform.OS === "web") {
+    return (
+      <View style={{ height: alto, width: "100%", borderRadius: 14, overflow: "hidden" }}>
+        {React.createElement("iframe", { srcDoc: doc, title: "Marca tu casa en el mapa", style: { border: 0, width: "100%", height: "100%" } })}
+      </View>
+    );
+  }
+  const { WebView } = require("react-native-webview");
+  return (
+    <View style={{ height: alto, width: "100%", borderRadius: 14, overflow: "hidden" }}>
+      <WebView originWhitelist={["*"]} source={{ html: doc, baseUrl: "https://tile.openstreetmap.org" }} scrollEnabled={false}
+        onMessage={(e: any) => leer(e.nativeEvent.data)} style={{ backgroundColor: "#E8EFE6" }} />
+    </View>
+  );
+}
