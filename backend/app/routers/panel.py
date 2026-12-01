@@ -254,7 +254,7 @@ def _verificaciones(modulo: str | None):
     def f(db):
         cols = [("solicitud", "Solicitud"), ("solicitado", "Solicitado el"), ("nombre", "Profesional"), ("codigo", "Código"), ("rol", "Tipo"),
                 ("facial", "Verificación facial"), ("documentos", "Documentos"), ("estado", "Estado"), ("aprobado", "Aprobado el")]
-        fac = {"coincide": "Coincide", "no_coincide": "No coincide", "revision_manual": "Revisar a mano", "": "Pendiente"}
+        fac = {"coincide": "Coincide", "no_coincide": "No coincide", "revision_manual": "Revisar a mano", "oficina": "Verificado en persona", "": "Pendiente"}
         filas = []
         for t in db.scalars(select(Tecnico).join(User, Tecnico.user_id == User.id).where(User.eliminado_en.is_(None))):
             if modulo and not _del_modulo(t, modulo):

@@ -212,6 +212,9 @@ class NuevoDocumento(BaseModel):
     vence: str = Field(default="", max_length=10)
 
 
+FOTOS_IDENTIDAD = {"selfie_cedula": "Foto con la cédula", "foto_rostro": "Foto del rostro"}
+
+
 def _permiso_documentos(user: User) -> None:
     from ..deps import permisos_de
     if not ({"altas_tecnicos", "editar_profesionales"} & set(permisos_de(user))):
@@ -223,6 +226,18 @@ def agregar_documento(tec_id: int, body: NuevoDocumento, user: User = Depends(re
     """En la oficina: foto de perfil, cédula, licencia, documentos del vehículo y otros."""
     _permiso_documentos(user)
     t = tecnico_controlado(db, user, tec_id)
+    if body.tipo in FOTOS_IDENTIDAD:  # se guardan en la verificación de identidad, no como documento
+        if t.es_ayudante:
+            raise HTTPException(422, "El ayudante no necesita fotos de verificación: basta su foto de perfil y su cédula")
+        if body.tipo == "selfie_cedula":
+            t.selfie_cedula = body.url
+        else:
+            t.foto_rostro = body.url
+            if t.rostro_resultado != "oficina":
+                t.rostro_resultado = "revision_manual"  # foto subida en la oficina: falta confirmar en persona o compararla a mano
+        db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto=f"subió desde el panel la {FOTOS_IDENTIDAD[body.tipo].lower()}"))
+        db.commit()
+        return {"tipo": body.tipo, "url": body.url, "identidad": True}
     if body.tipo not in TIPOS_DOCUMENTO:
         raise HTTPException(422, "Tipo de documento inválido")
     d = Documento(tecnico_id=t.id, tipo=body.tipo, url=body.url, descripcion=body.descripcion.strip(), vence=body.vence,
@@ -253,6 +268,29 @@ def borrar_documento(tec_id: int, doc_id: int, user: User = Depends(require("tec
 class Alta(BaseModel):
     grupo: str | None = None    # técnicos: A, B, C (o RETEN)
     jefe_id: int | None = None  # ayudantes: técnico con el que salen (toma su grupo)
+    forzar: bool = False        # dar el alta aunque falten requisitos (permiso «alta_sin_requisitos»)
+    motivo: str = Field(default="", max_length=200)
+
+
+def requisitos_faltantes(t: Tecnico) -> list[dict]:
+    """Lo que le falta para el alta, con una clave para que el panel ofrezca cómo resolverlo."""
+    falta = []
+    if not t.es_ayudante:  # el técnico se registra en la app; el ayudante puede registrarse completo en la oficina
+        oficina = t.rostro_resultado == "oficina"
+        if not t.selfie_cedula and not oficina:
+            falta.append({"clave": "selfie_cedula", "texto": "Foto con la cédula (se toma en la app o se sube en el Expediente)"})
+        if t.rostro_resultado == "no_coincide":
+            falta.append({"clave": "verificacion_facial", "texto": "Verificación facial aprobada (la cara no coincide con la de la cédula: pide un nuevo escaneo o verifícalo en persona)"})
+        elif not oficina and not t.foto_rostro:
+            falta.append({"clave": "verificacion_facial", "texto": "Verificación facial (escaneo en la app, o verificarlo en persona en la oficina)"})
+        if not t.huella_registrada and not oficina:
+            falta.append({"clave": "huella", "texto": "Huella (se activa en la app, en su teléfono)"})
+        from .presupuestos import cuenta_tecnico
+        if not cuenta_tecnico(t)["registrada"]:
+            falta.append({"clave": "cuenta", "texto": "Datos bancarios o de pago móvil (para pagarle sus servicios)"})
+    for d, motivo in documentos_pendientes(t):
+        falta.append({"clave": "doc:" + d, "texto": TIPOS_DOCUMENTO[d] + (" (vencido)" if motivo == "vencido" else "")})
+    return falta
 
 
 @router.post("/tecnicos/{tec_id}/alta")
@@ -260,22 +298,21 @@ def dar_de_alta(tec_id: int, body: Alta, user: User = Depends(control), db: Sess
     """Alta inmediata en la oficina: exige registro completo en la app y expediente mínimo."""
     exigir_permiso(user, "altas_tecnicos")
     t = tecnico_controlado(db, user, tec_id)
-    falta = []
-    if not t.es_ayudante:  # el técnico se registra en la app; el ayudante puede registrarse completo en la oficina
-        if not (t.foto_rostro and t.selfie_cedula):
-            falta.append("escaneo facial y foto con la cédula (desde la app)")
-        elif t.rostro_resultado == "no_coincide":
-            falta.append("verificación facial aprobada (la cara no coincide con la de la cédula: pide un nuevo escaneo)")
-        if not t.huella_registrada:
-            falta.append("huella (desde la app)")
-    if not t.es_ayudante:
-        from .presupuestos import cuenta_tecnico
-        if not cuenta_tecnico(t)["registrada"]:
-            falta.append("datos bancarios o de pago móvil (para pagarle sus servicios)")
-    tipos = {d.tipo for d in t.documentos}
-    falta += [TIPOS_DOCUMENTO[d] + (" (vencido)" if motivo == "vencido" else "") for d, motivo in documentos_pendientes(t)]
+    from ..deps import permisos_de
+    falta = requisitos_faltantes(t)
+    puede_forzar = "alta_sin_requisitos" in permisos_de(user)
+    if falta and not body.forzar:
+        raise HTTPException(422, {"mensaje": f"Le falta{'n' if len(falta) > 1 else ''} {len(falta)} requisito{'s' if len(falta) > 1 else ''} para el alta",
+                                  "faltan": [f["texto"] for f in falta], "faltan_claves": [f["clave"] for f in falta], "puede_forzar": puede_forzar})
     if falta:
-        raise HTTPException(422, {"mensaje": "Falta completar el registro", "faltan": falta})
+        if not puede_forzar:
+            raise HTTPException(403, "Para dar el alta aunque falten requisitos necesitas el permiso «Dar el alta aunque falten requisitos»")
+        if len(body.motivo.strip()) < 5:
+            raise HTTPException(422, "Escribe el motivo para dar el alta aunque falten requisitos")
+    t.alta_excepciones = [f["texto"] for f in falta]
+    if falta:
+        db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto=f"le dio el alta aunque faltaba: {'; '.join(t.alta_excepciones)}"[:300],
+                            despues=f"Motivo: {body.motivo.strip()}"[:200]))
     if t.es_ayudante:
         jefe_id = body.jefe_id or t.jefe_id  # si su técnico ya lo anotó, sale con él
         jefe = tecnico_controlado(db, user, jefe_id) if jefe_id else None

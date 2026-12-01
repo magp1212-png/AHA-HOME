@@ -190,6 +190,8 @@ class Tecnico(Base):
     rostro_similitud_cedula: Mapped[float] = mapped_column(Float, default=0.0)
     rostro_intentos: Mapped[int] = mapped_column(Integer, default=0)
     huella_registrada: Mapped[bool] = mapped_column(Boolean, default=False)  # huella del teléfono activada para la app
+    # rostro_resultado = "oficina": la oficina verificó su identidad en persona (sin el escaneo de la app)
+    alta_excepciones: Mapped[list] = mapped_column(JSON, default=list)  # requisitos que faltaban cuando se dio el alta igual (con permiso)
     foto_perfil: Mapped[str | None] = mapped_column(String(200))  # tomada en la oficina; es la que ve el cliente
     verificado: Mapped[bool] = mapped_column(Boolean, default=False)  # alta dada en la oficina
     alta_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
