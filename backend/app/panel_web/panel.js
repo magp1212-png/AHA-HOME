@@ -225,8 +225,8 @@
     $("#tb").querySelectorAll("[data-o]").forEach((th) => (th.onclick = () => { st.dir = st.orden === th.dataset.o && st.dir === "desc" ? "asc" : "desc"; st.orden = th.dataset.o; pintar(); }));
     const fe = $("#fe"); if (fe) fe.onchange = () => { st.estado = fe.value; st.pagina = 1; pintar(); };
     $("#ant").onclick = () => { st.pagina--; pintar(); }; $("#sig").onclick = () => { st.pagina++; pintar(); };
-    const conPerfil = (f) => f._acciones?.includes("perfil") || f._acciones?.includes("perfil_cliente");
-    const aPerfil = (f) => { S.pfDesde = nombre; location.hash = f._acciones.includes("perfil_cliente") ? "cliente-" + f.id : "profesional-" + f.tecnico_id; };
+    const conPerfil = (f) => f._acciones?.includes("perfil") || f._acciones?.includes("perfil_cliente") || f._acciones?.includes("perfil_empresa");
+    const aPerfil = (f) => { S.pfDesde = nombre; location.hash = f._acciones.includes("perfil_cliente") ? "cliente-" + f.id : f._acciones.includes("perfil_empresa") ? "empresa-" + f.id : "profesional-" + f.tecnico_id; };
     $("#tb").querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => conPerfil(r.filas[b.dataset.ver]) ? aPerfil(r.filas[b.dataset.ver]) : cajon(nombre, r.columnas, r.filas[b.dataset.ver], false)));
     $("#tb").querySelectorAll("[data-fi]").forEach((b) => (b.onclick = () => { const f = r.filas[b.dataset.fi]; location.hash = "orden-" + (f.orden_id || f.id); }));
     $("#tb").querySelectorAll("[data-ed]").forEach((b) => (b.onclick = async () => {
@@ -461,6 +461,68 @@
 
   // ---------- Perfil del cliente ----------
   const puedeActivar = () => S.yo?.es_ceo || (S.yo?.rol === "superadmin" && puedeHacer("activar_cuentas"));
+  // ---------- Perfil de una empresa aliada (tienda) ----------
+  async function perfilEmpresa(main, id) {
+    const e = await api(`/panel-api/empresas/${id}`), r = e.resumen, d = e.dinero;
+    const chip = (n, t) => `<span class="est ${n}">${esc(t)}</span>`;
+    const bloque = (t, cuerpo, nota = "") => `<div class="card quieta pf-b"><div class="pf-bt"><b>${t}</b>${nota ? `<span class="total">${nota}</span>` : ""}</div>${cuerpo}</div>`;
+    const fila = (a, b) => `<div class="fila"><span>${a}</span><span>${b}</span></div>`;
+    const vacio = (t) => `<div class="pf-nota total">${t}</div>`;
+    const kpi = (t, n, sub = "") => `<div class="emp-k"><small>${t}</small><b>${n}</b>${sub ? `<em>${sub}</em>` : ""}</div>`;
+    const ini = String(e.nombre || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
+    const max = Math.max(1, ...e.por_mes.map((m) => m.n));
+    const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+    const tonoOrden = (k) => (k === "completado" ? "ok" : k === "cancelado" || k === "entrega_fallida" ? "mal" : "info");
+
+    const resumen = bloque("Actividad con AHA HOME", `<div class="emp-ks">${kpi("Órdenes", r.ordenes, `${r.ultimos_30} en 30 días`)}${kpi("Completadas", r.completadas, r.tasa_exito != null ? `${r.tasa_exito} % de las cerradas` : "")}
+        ${kpi("En curso", r.en_curso)}${kpi("Calificación", r.calificacion ? "★ " + r.calificacion : "—", r.resenas ? `${r.resenas} reseña(s)` : "sin reseñas")}</div>
+      <div class="pf-sub">Órdenes por mes</div><div class="emp-barras" role="img" aria-label="Órdenes por mes: ${e.por_mes.map((m) => `${m.mes} ${m.n}`).join(", ")}">${e.por_mes.map((m) =>
+        `<div class="emp-bar"><span style="height:${Math.round((m.n / max) * 100)}%" title="${m.n} orden(es)"></span><b>${m.n}</b><small>${MES[Number(m.mes.slice(5)) - 1]}</small></div>`).join("")}</div>
+      ${fila("Canceladas · entregas fallidas", `${r.canceladas} · ${r.fallidas}`)}${fila("Primera orden · última", `${r.desde ? fmt("", r.desde) : "—"} · ${r.ultima ? fmt("", r.ultima) : "—"}`)}
+      ${e.servicios.length ? fila("Servicios", e.servicios.map((x) => `${esc(x.servicio)} ${x.n}`).join(" · ")) : ""}
+      ${e.con_ordenes_de_prueba ? `<div class="pf-nota total">No cuenta las órdenes de prueba.</div>` : ""}`);
+    const datos = bloque("Datos de la tienda", fila("Código", `<b>${esc(e.codigo)}</b>`) + fila("Nombre", esc(e.nombre)) + fila("Zona", esc(e.zona)) + fila("Dirección", esc(e.direccion || "—"))
+      + `<div class="pf-cabacc" style="margin-top:8px"><a class="btn sec chico" href="https://www.google.com/maps?q=${e.lat},${e.lng}" target="_blank" rel="noopener">Ver en el mapa</a>${e.puede_editar ? `<button class="btn sec chico" id="emp-ed">Editar datos</button>` : ""}</div>`);
+    const personal = bloque("Personal de la tienda en AHA HOME", e.personal.map((u) => `<div class="pf-doc"><span class="pf-dic">${u.rol === "Operador de caja" ? "🧾" : "🛠"}</span><div><b>${esc(u.nombre)}</b><small>${esc(u.rol)}${u.telefono ? " · " + esc(u.telefono) : ""} · ${u.ultimo_acceso ? "entró " + fmt("", u.ultimo_acceso) : "nunca ha entrado"}</small></div>${chip(u.activo ? "ok" : "mal", u.activo ? "Activo" : "Inactivo")}</div>`).join("")
+      || vacio("Todavía no tiene operadores de caja ni técnico supervisor."), `${e.personal.length}`);
+    const pros = e.profesionales.filter((p) => !p.ayudante), ayu = e.profesionales.length - pros.length;
+    const profesionales = bloque("Profesionales de la tienda", pros.map((p) => `<a class="pf-doc" href="#profesional-${p.tecnico_id}" style="color:inherit"><span class="pf-dic">🔧</span><div><b>${esc(p.nombre)}</b><small>${esc(p.codigo)} · grupo ${esc(p.grupo)} · ${p.ordenes} orden(es)${p.calificacion ? " · ★ " + p.calificacion : ""}</small></div>${chip(p.estado === "Validado" ? (p.disponible ? "ok" : "pend") : p.estado === "Pendiente" ? "pend" : "mal", p.estado === "Validado" && !p.disponible ? "Ausente hoy" : p.estado)}</a>`).join("")
+      || vacio("Todavía no tiene profesionales."), `${pros.length}${ayu ? ` + ${ayu} ayudante(s)` : ""}`);
+    const qrs = bloque("QR de la caja y retiros", (e.qrs.map((q) => fila(`▦ <b>${esc(q.nombre)}</b>${q.principal ? " " + chip("info", "Principal") : ""}`, `${q.escaneos} escaneo(s)`)).join("") || vacio("No tiene QR: créalo en «QR de las tiendas»."))
+      + `<div class="pf-sub">Retiros en la caja</div>` + fila("Autorizados · no autorizados · esperando", `${e.retiros.autorizados} · ${e.retiros.rechazados} · ${e.retiros.pendientes}`)
+      + e.retiros.ultimos.map((v) => fila(`<b>${esc(v.profesional)}</b> · ${v.ordenes} orden(es)${v.motivo ? `<br><small class="total">${esc(v.motivo)}</small>` : ""}`, `${chip(v.estado === "Autorizado" ? "ok" : v.estado === "No autorizado" ? "mal" : "pend", v.estado)} <span class="total">${fmt("", v.en)}</span>`)).join("")
+      + `<a class="total" href="#qrs">Abrir QR de las tiendas ›</a>`);
+    const dinero = d ? bloque("Cobros en la caja", `<div class="emp-ks">${kpi("Cobrado", "$" + d.cobrado, `${d.cobros} cobro(s)`)}${kpi("Últimos 30 días", "$" + d.cobrado_30)}${kpi("Ticket promedio", "$" + d.ticket)}</div>`
+      + (d.metodos.length ? `<div class="pf-sub">Por forma de pago</div>` + d.metodos.map((m) => `<div class="emp-met"><span>${esc(m.metodo)}</span><i><b style="width:${m.pct}%"></b></i><span>$${m.monto} · ${m.pct} %</span></div>`).join("") : "")
+      + (e.cierres ? `<div class="pf-sub">Cierres de caja</div>` + (e.cierres.map((c) => fila(fmt("", c.dia) + (c.nota ? `<br><small class="total">${esc(c.nota)}</small>` : ""), chip(c.abierto ? "pend" : c.cuadra ? "ok" : "mal", c.abierto ? "Reabierto" : c.cuadra ? "Cuadró" : "No cuadró"))).join("") || vacio("Sin cierres de caja todavía.")) : "")
+      + `<a class="total" href="#finanzas" id="emp-fin">Abrir Finanzas › Cierre de caja ›</a>`, "solo lo cobrado en la caja de esta tienda") : "";
+    const ordenes = bloque("Órdenes recientes", e.ordenes.map((o) => `<a class="fila" href="#${puede("finanzas") ? "orden-" + o.id : "ordenes"}" data-oc="${esc(o.codigo)}" style="color:inherit"><span><b>${esc(o.codigo)}</b> · ${esc(o.servicio)}<br><small class="total">${esc(o.cliente)} · ${fmt("", o.fecha)} ${esc(o.franja || "")} · ${esc(o.profesional)}</small></span>${chip(tonoOrden(o.clave), o.estado)}</a>`).join("")
+      || vacio("Todavía no tiene órdenes."), r.ordenes > e.ordenes.length ? `${e.ordenes.length} de ${r.ordenes} · <a href="#ordenes" id="emp-todas">ver todas</a>` : `${e.ordenes.length}`);
+    const resenas = bloque("Reseñas de sus servicios", e.resenas.map((x) => fila(`${"★".repeat(x.estrellas)}${"☆".repeat(5 - x.estrellas)} <b>${esc(x.orden)}</b> · ${esc(x.profesional)}${x.comentario ? `<br><small class="total">«${esc(x.comentario)}»</small>` : ""}`, `<span class="total">${fmt("", x.fecha)}</span>`)).join("") || vacio("Todavía no hay reseñas."));
+    const incid = e.incidencias.length ? bloque("Incidencias abiertas", e.incidencias.map((x) => fila(`<b>${esc(x.orden)}</b> · ${esc(x.texto)}`, `<span class="total">${fmt("", x.creado)}</span>`)).join("") + `<a class="total" href="#reportes">Abrir Reportes ›</a>`, `${e.incidencias.length}`) : "";
+
+    main.innerHTML = `<div class="migas"><a href="#empresas" style="color:inherit">Empresas aliadas</a> › <b>Perfil</b></div>
+      <div class="card quieta pf-cab"><span class="pf-av grande" style="background:linear-gradient(135deg,#CFD72A,#8E9418);color:#21244D">${esc(ini)}</span>
+        <div class="pf-cabt"><h2>${esc(e.nombre)} <span class="pf-id grande">${esc(e.codigo)}</span></h2>
+          <div class="pf-chips">${chip("info", "Empresa aliada")}${chip("neutro", "Zona " + e.zona)}${chip("neutro", `${r.ordenes} orden(es)`)}${r.calificacion ? chip("ok", "★ " + r.calificacion) : ""}${e.qrs.length ? "" : chip("pend", "Sin QR")}${e.incidencias.length ? chip("mal", `${e.incidencias.length} incidencia(s) abierta(s)`) : ""}</div>
+          <div class="total" style="margin-top:6px">📍 ${esc(e.direccion || "Sin dirección")}</div></div></div>
+      <p class="error" id="pf-err"></p>
+      <div class="pf-cols"><div>${resumen}${dinero}${ordenes}${resenas}</div><div>${datos}${personal}${profesionales}${qrs}${incid}</div></div>`;
+    const err = (x) => { $("#pf-err").textContent = x.message; window.scrollTo(0, 0); };
+    const todas = $("#emp-todas"); if (todas) todas.onclick = () => { S.tabla.ordenes = { q: e.nombre, pagina: 1, dir: "desc", estado: "" }; };
+    main.querySelectorAll("[data-oc]").forEach((a) => { if (!puede("finanzas")) a.onclick = () => { S.tabla.ordenes = { q: a.dataset.oc, pagina: 1, dir: "desc", estado: "" }; }; });
+    const fin = $("#emp-fin"); if (fin) fin.onclick = () => { S.finTab = "cierre"; S.finPag = 1; S.finFil = {}; };
+    const ed = $("#emp-ed");
+    if (ed) ed.onclick = () => {
+      const v = (k) => document.getElementById(k).value;
+      cajonFin(`Editar ${esc(e.nombre)}`, `<label class="flab">Nombre</label><input class="finp" id="en" value="${esc(e.nombre)}" maxlength="120">
+        <label class="flab">Zona</label><select class="finp" id="ez">${["Oeste", "Central", "Este"].map((z) => `<option ${z === e.zona ? "selected" : ""}>${z}</option>`).join("")}</select>
+        <label class="flab">Dirección</label><input class="finp" id="edir" value="${esc(e.direccion || "")}" maxlength="250">
+        <div class="fila2"><div><label class="flab">Latitud</label><input class="finp" id="ela" value="${e.lat}"></div><div><label class="flab">Longitud</label><input class="finp" id="elo" value="${e.lng}"></div></div>`,
+        () => api(`/admin/tiendas/${e.id}`, { method: "PUT", body: { nombre: v("en"), zona: v("ez"), direccion: v("edir"), lat: Number(v("ela")), lng: Number(v("elo")) } }), "Empresas aliadas");
+    };
+  }
+
   async function perfilCliente(main, id) {
     const p = await api(`/clientes/${id}`);
     const ed = p.puede_editar, dis = ed ? "" : "disabled", r = p.resumen, c = p.cuenta;
@@ -2280,6 +2342,7 @@
       else if (S.ruta === "sistemas") await pagSistemas(main);
       else if (/^profesional-\d+$/.test(S.ruta)) await perfilProfesional(main, Number(S.ruta.split("-")[1]));
       else if (/^cliente-\d+$/.test(S.ruta)) await perfilCliente(main, Number(S.ruta.split("-")[1]));
+      else if (/^empresa-\d+$/.test(S.ruta)) await perfilEmpresa(main, Number(S.ruta.split("-")[1]));
       else if (/^orden-\d+$/.test(S.ruta)) await fichaOrden(main, Number(S.ruta.split("-")[1]));
       else if (S.ruta === "liquidaciones") await pagLiquidaciones(main);
       else if (S.ruta === "mensajeria") await mensajeria(main);
