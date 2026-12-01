@@ -274,7 +274,10 @@
 
   async function tabla(main, nombre) {
     const st = (S.tabla[nombre] = S.tabla[nombre] || { q: "", pagina: 1, orden: null, dir: "desc", estado: "" });
-    const qs = new URLSearchParams({ q: st.q, pagina: st.pagina, dir: st.dir, ...(st.orden ? { orden: st.orden } : {}), ...(st.estado ? { estado: st.estado } : {}) });
+    // Filas por página: lo que eligió esta persona en esta tabla (se recuerda en este navegador); 25 si nunca eligió
+    const clavePP = `ahahome.panel.pp.${S.yo?.id || ""}.${nombre}`;
+    if (!st.porPagina) { let v = 25; try { v = Number(localStorage.getItem(clavePP)) || 25; } catch { /* sin almacenamiento */ } st.porPagina = [25, 50, 100].includes(v) ? v : 25; }
+    const qs = new URLSearchParams({ q: st.q, pagina: st.pagina, dir: st.dir, por_pagina: st.porPagina, ...(st.orden ? { orden: st.orden } : {}), ...(st.estado ? { estado: st.estado } : {}) });
     const nuevo = NUEVO_REGISTRO[nombre] && puedeHacer(NUEVO_REGISTRO[nombre][1]) ? NUEVO_REGISTRO[nombre] : null;
     main.innerHTML += `<div class="tb-barra"><input id="bq" placeholder="⌕  Buscar" value="${esc(st.q)}" style="height:40px;border-radius:20px;border:1px solid var(--borde);background:var(--panel);color:var(--texto);padding:0 16px;min-width:min(340px,100%)">${nuevo ? `<button class="btn pri" id="tb-nuevo">${nuevo[0]}</button>` : ""}</div><div class="tabla" id="tb">Cargando…</div>`;
     if (nuevo) $("#tb-nuevo").onclick = () => nuevo[2]();
@@ -288,10 +291,17 @@
       <div style="overflow:auto"><table><thead><tr>${r.columnas.map((c) => `<th data-o="${c.k}" class="${r.orden === c.k ? "on" : ""}">${esc(c.t)} ${r.orden === c.k ? (r.dir === "desc" ? "↓" : "↑") : "↕"}</th>`).join("")}<th></th></tr></thead>
       <tbody>${r.filas.map((f, i) => `<tr>${r.columnas.map((c) => c.k === "estado" ? `<td><span class="est ${ESTADO_TONO(String(f.estado))}">${esc(f.estado)}</span></td>`
         : `<td class="${c.k === nombreCol ? "nombre" : ""}">${fmt(c.k, f[c.k])}</td>`).join("")}<td><div class="acc"><button title="Ver" data-ver="${i}">👁</button>${(f._acciones || []).includes("ficha") ? `<button title="Ficha financiera" data-fi="${i}">🧾</button>` : (f._acciones || []).length ? `<button title="Editar" data-ed="${i}">✎</button>` : ""}</div></td></tr>`).join("") || `<tr><td colspan="${r.columnas.length + 1}" style="color:var(--suave)">Sin resultados.</td></tr>`}</tbody></table></div>
-      <div class="pie"><span>Página ${r.pagina} de ${r.paginas}</span><span style="display:flex;gap:8px"><button id="ant" ${r.pagina <= 1 ? "disabled" : ""}>← Anterior</button><button id="sig" ${r.pagina >= r.paginas ? "disabled" : ""}>Siguiente →</button></span></div>`;
+      <div class="pie"><span style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">Página ${r.pagina} de ${r.paginas}
+        <label class="pp" title="Filas por página">Mostrar <select class="sel" id="pp">${[25, 50, 100].map((n) => `<option value="${n}" ${st.porPagina === n ? "selected" : ""}>${n}</option>`).join("")}</select> por página</label></span><span style="display:flex;gap:8px"><button id="ant" ${r.pagina <= 1 ? "disabled" : ""}>← Anterior</button><button id="sig" ${r.pagina >= r.paginas ? "disabled" : ""}>Siguiente →</button></span></div>`;
     $("#tb").querySelectorAll("[data-o]").forEach((th) => (th.onclick = () => { st.dir = st.orden === th.dataset.o && st.dir === "desc" ? "asc" : "desc"; st.orden = th.dataset.o; pintar(); }));
     const fe = $("#fe"); if (fe) fe.onchange = () => { st.estado = fe.value; st.pagina = 1; pintar(); };
     $("#ant").onclick = () => { st.pagina--; pintar(); }; $("#sig").onclick = () => { st.pagina++; pintar(); };
+    $("#pp").onchange = (e) => {  // al cambiar el tamaño se queda en la misma zona del listado
+      const n = Number(e.target.value), primera = (st.pagina - 1) * st.porPagina;
+      st.porPagina = n; st.pagina = Math.floor(primera / n) + 1;
+      try { localStorage.setItem(clavePP, String(n)); } catch { /* sin almacenamiento */ }
+      pintar(true);
+    };
     const conPerfil = (f) => f._acciones?.includes("perfil") || f._acciones?.includes("perfil_cliente") || f._acciones?.includes("perfil_empresa");
     const aPerfil = (f) => { S.pfDesde = nombre; location.hash = f._acciones.includes("perfil_cliente") ? "cliente-" + f.id : f._acciones.includes("perfil_empresa") ? "empresa-" + f.id : "profesional-" + f.tecnico_id; };
     $("#tb").querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => conPerfil(r.filas[b.dataset.ver]) ? aPerfil(r.filas[b.dataset.ver]) : cajon(nombre, r.columnas, r.filas[b.dataset.ver], false)));

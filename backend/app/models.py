@@ -1,7 +1,7 @@
 """Tablas de AHA HOME."""
 import datetime as dt
 
-from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Table, Text
+from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Table, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -108,6 +108,7 @@ orden_ayudantes = Table(
 
 class User(Base):
     __tablename__ = "usuarios"
+    __table_args__ = (Index("ix_usuarios_rol", "rol"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     nombre: Mapped[str] = mapped_column(String(120))
     telefono: Mapped[str | None] = mapped_column(String(30), unique=True, index=True)
@@ -175,6 +176,7 @@ class VisitaRetiro(Base):
 class Tecnico(Base):
     """Datos del técnico instalador. Vive cerca de su tienda (sectorización)."""
     __tablename__ = "tecnicos"
+    __table_args__ = (Index("ix_tecnicos_tienda", "tienda_id"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), unique=True)
     tienda_id: Mapped[int] = mapped_column(ForeignKey("tiendas.id"))
@@ -258,6 +260,10 @@ class Tecnico(Base):
 
 class Orden(Base):
     __tablename__ = "ordenes"
+    # Índices para que las tablas, el buscador y los indicadores no recorran todas las órdenes
+    __table_args__ = (Index("ix_ordenes_tienda", "tienda_id"), Index("ix_ordenes_tecnico", "tecnico_id"), Index("ix_ordenes_cliente", "cliente_id"),
+                      Index("ix_ordenes_cliente_tel", "cliente_telefono"), Index("ix_ordenes_estado", "estado"), Index("ix_ordenes_creado", "creado"),
+                      Index("ix_ordenes_pagado", "pagado_en"))
     id: Mapped[int] = mapped_column(primary_key=True)
     codigo: Mapped[str] = mapped_column(String(20), unique=True, index=True)  # WO-4921
     estado: Mapped[str] = mapped_column(String(30), default="solicitud_enviada")
