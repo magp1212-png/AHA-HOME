@@ -33,8 +33,8 @@ def _cobrado(o: Orden) -> int:
 def perfil_empresa(tid: int, user: User = Depends(panel), db: Session = Depends(get_db)):
     exigir_permiso(user, "ver_empresas")
     t = db.get(Tienda, tid)
-    if not t:
-        raise HTTPException(404, "Empresa no encontrada")
+    if not t or t.eliminada_en:
+        raise HTTPException(404, "Empresa no encontrada (o fue eliminada)")
     puede = set(permisos_de(user))
     ords = db.scalars(select(Orden).where(Orden.tienda_id == t.id, Orden.es_prueba.is_(False)).order_by(Orden.id.desc())).all()
     pruebas = db.scalar(select(Orden.id).where(Orden.tienda_id == t.id, Orden.es_prueba.is_(True)).limit(1)) is not None
@@ -57,8 +57,8 @@ def perfil_empresa(tid: int, user: User = Depends(panel), db: Session = Depends(
     # Personal de la tienda en AHA HOME
     personal = [{"id": u.id, "nombre": u.nombre, "rol": ROL.get(u.rol, u.rol), "telefono": u.telefono or "", "email": u.email or "",
                  "ultimo_acceso": _iso(u.ultimo_acceso_en), "activo": u.activo}
-                for u in db.scalars(select(User).where(User.tienda_id == t.id, User.rol.in_(tuple(ROL))).order_by(User.rol, User.nombre))]
-    tecs = db.scalars(select(Tecnico).where(Tecnico.tienda_id == t.id, Tecnico.retirado_en.is_(None))).all()
+                for u in db.scalars(select(User).where(User.tienda_id == t.id, User.rol.in_(tuple(ROL)), User.eliminado_en.is_(None)).order_by(User.rol, User.nombre))]
+    tecs = db.scalars(select(Tecnico).join(User, Tecnico.user_id == User.id).where(Tecnico.tienda_id == t.id, Tecnico.retirado_en.is_(None), User.eliminado_en.is_(None))).all()
     por_tec = Counter(o.tecnico_id for o in ords if o.tecnico_id)
     cal_tec: dict[int, list[int]] = {}
     for o in ords:
@@ -84,7 +84,7 @@ def perfil_empresa(tid: int, user: User = Depends(panel), db: Session = Depends(
 
     out = {
         "id": t.id, "codigo": codigos.empresa(t), "nombre": t.nombre, "zona": t.zona, "direccion": t.direccion, "lat": t.lat, "lng": t.lng,
-        "puede_editar": bool(user.es_ceo) or user.rol == "superadmin", "con_ordenes_de_prueba": pruebas,
+        "puede_editar": "editar_empresas" in puede, "puede_eliminar": "eliminar_registros" in puede, "con_ordenes_de_prueba": pruebas,
         "resumen": {"ordenes": len(ords), "ultimos_30": sum(1 for o in ords if o.creado and o.creado >= hace30),
                     "completadas": cuenta.get("completado", 0), "en_curso": len(ords) - cerradas,
                     "canceladas": cuenta.get(ESTADO_CANCELADO, 0), "fallidas": cuenta.get(ESTADO_FALLIDA, 0),

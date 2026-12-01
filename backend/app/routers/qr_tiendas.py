@@ -57,7 +57,7 @@ def listar(user: User = Depends(_ver), db: Session = Depends(get_db)):
     sembrar(db)
     qs = db.scalars(select(TiendaQR).order_by(TiendaQR.principal.desc(), TiendaQR.id.desc())).all()
     return {"activos": [_vista(db, q) for q in qs if not q.en_papelera], "papelera": [_vista(db, q) for q in qs if q.en_papelera],
-            "tiendas": [{"id": t.id, "nombre": t.nombre} for t in db.scalars(select(Tienda).order_by(Tienda.id))]}
+            "tiendas": [{"id": t.id, "nombre": t.nombre} for t in db.scalars(select(Tienda).where(Tienda.eliminada_en.is_(None)).order_by(Tienda.id))]}
 
 
 class NuevoQR(BaseModel):

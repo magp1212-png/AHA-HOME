@@ -77,7 +77,7 @@ def resumen(fecha: dt.date | None = None, zona: str | None = None, tienda_id: in
     guardia = asignacion.grupo_de_guardia(f)
     tecs = [t for t in db.scalars(select(Tecnico).order_by(Tecnico.tienda_id, Tecnico.grupo, Tecnico.id)) if not tid or t.tienda_id == tid]
     principales = [t for t in tecs if not t.es_ayudante]
-    tiendas = [ti for ti in db.scalars(select(Tienda).order_by(Tienda.id)) if not tid or ti.id == tid]
+    tiendas = [ti for ti in db.scalars(select(Tienda).where(Tienda.eliminada_en.is_(None)).order_by(Tienda.id)) if not tid or ti.id == tid]
     incs = [i for i in db.scalars(select(Incidencia).where(Incidencia.abierta.is_(True)).order_by(Incidencia.id.desc()))
             if not tid or (i.tecnico_id and db.get(Tecnico, i.tecnico_id).tienda_id == tid)]
     por_tipo = {k: sum(1 for o in ords if o.tipo_servicio == k) for k in ("traslado", "instalacion", "traslado_instalacion")}
@@ -394,7 +394,7 @@ def mapa(user: User = Depends(control), db: Session = Depends(get_db)):
     """Tiendas, cuadrillas con su última posición GPS y destino, para el mapa en vivo."""
     tid = tienda_permitida(user, None)
     hoy = asignacion.hoy().isoformat()
-    tiendas = [t for t in db.scalars(select(Tienda)) if not tid or t.id == tid]
+    tiendas = [t for t in db.scalars(select(Tienda).where(Tienda.eliminada_en.is_(None))) if not tid or t.id == tid]
     abiertas = db.scalars(select(Orden).where(Orden.fecha == hoy, Orden.estado.in_(("tecnico_asignado", "cita_confirmada", "en_ruta", "en_progreso")))).all()
     por_tec = {}
     for o in abiertas:
@@ -742,7 +742,7 @@ def _red(db: Session) -> dict:
                      "lat": o.lat, "lng": o.lng, "zona": o.zona, "franja": o.franja, "tecnico_id": o.tecnico_id or o.sugerido_id,
                      "sugerida": bool(o.sugerido_id and not o.tecnico_id), "eta": lv.get("eta_texto"), "nivel": lv.get("nivel", "ok"),
                      "alerta": lv.get("texto") if lv.get("nivel") in ("alerta", "atencion") else None})
-    tiendas = [{"nombre": x.nombre, "lat": x.lat, "lng": x.lng} for x in db.scalars(select(Tienda)) if x.lat is not None]
+    tiendas = [{"nombre": x.nombre, "lat": x.lat, "lng": x.lng} for x in db.scalars(select(Tienda).where(Tienda.eliminada_en.is_(None))) if x.lat is not None]
     return {"activo": cerebro.activo(db), "guardia_hoy": asignacion.grupo_de_guardia(hoy_d), "pesos": pesos_, "profesionales": filas,
             "ordenes": ords, "tiendas": tiendas, "verificado_en": ahora().isoformat() + "Z", "cada_segundos": cerebro.CADA_SEGUNDOS}
 

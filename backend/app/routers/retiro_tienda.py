@@ -39,7 +39,7 @@ def vista_tienda(t: Tienda) -> dict:
 
 @router.get("/admin/tiendas-qr")
 def tiendas(user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
-    return [vista_tienda(t) for t in db.scalars(select(Tienda).order_by(Tienda.id))]
+    return [vista_tienda(t) for t in db.scalars(select(Tienda).where(Tienda.eliminada_en.is_(None)).order_by(Tienda.id))]
 
 
 @router.post("/admin/tiendas/{tienda_id}/qr")

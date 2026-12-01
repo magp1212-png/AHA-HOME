@@ -684,3 +684,8 @@ b.acento,.acento{color:var(--acento)}
 .pf-b > .emp-ks,.pf-b > .emp-barras,.pf-b > .emp-met{grid-column:1/-1}
 .emp-ks{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
 @media (max-width:520px){.emp-met{grid-template-columns:90px 1fr;}.emp-met span:last-child{grid-column:1/-1;text-align:right;margin-top:-4px}}
+/* Barra de las tablas: buscador y botón «＋ Nuevo» */
+.tb-barra{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.tb-barra #bq{flex:0 1 340px}
+.btn.rojo:disabled{opacity:.45;cursor:not-allowed}
+.emp-pin i{display:block;width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#CFD72A;border:3px solid #21244D;box-shadow:0 4px 10px rgba(0,0,0,.35)}
