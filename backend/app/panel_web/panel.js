@@ -468,7 +468,7 @@
       + `<div class="pf-sub">Documentos obligatorios para conducir</div>${oblig("conducir")}${conducir.map(fdoc).join("") || `<div class="pf-nota total">Sin licencia ni documentos del vehículo. Se agregan en Expediente.</div>`}`, tipoPerfil === "mixto" ? "perfil mixto" : "") : "";
 
     const espec = p.instala && !p.es_ayudante ? bloque("🔧 Módulo técnico instalador", `<div class="pf-sub">Especialidades</div>` + `<div class="pf-tags">${p.catalogo.especialidades.map((e) => `<label class="pf-tag"><input type="checkbox" data-esp="${esc(e)}" ${p.especialidades.includes(e) ? "checked" : ""} ${dis}>${esc(e)}</label>`).join("")}</div>`
-      + campo("Herramientas propias", "herramientas", p.herramientas, { ancho: true, ph: "Ej.: bomba de vacío, manómetros, taladro" }) + campo("Certificaciones", "certificaciones", p.certificaciones, { ancho: true }), tipoPerfil === "mixto" ? "perfil mixto" : "") : "";
+      + campo("Herramientas propias", "herramientas", p.herramientas, { ancho: true, ph: "Ej.: bomba de vacío, manómetros, taladro" }), tipoPerfil === "mixto" ? "perfil mixto" : "") : "";
 
     const cuenta = p.es_ayudante ? "" : bloque("Cuenta de pago", campo("Banco", "c.banco", c.banco) + lista("Tipo", "c.tipo", c.tipo, [["corriente", "Corriente"], ["ahorro", "Ahorro"]], { vacio: "—" })
       + campo("Número (20 dígitos)", "c.numero", c.numero, { ancho: true }) + campo("Titular", "c.titular", c.titular) + campo("Cédula del titular", "c.cedula", c.cedula)
