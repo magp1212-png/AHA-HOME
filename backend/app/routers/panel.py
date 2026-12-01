@@ -132,7 +132,7 @@ def _tabla_clientes(db):
     por_tel = Counter(o.cliente_telefono for o in ords if not o.cliente_id)
     filas = [{"id": u.id, "codigo": codigos.cliente(u), "creado": _fecha(u.creado), "nombre": u.nombre, "telefono": u.telefono, "email": u.email, "ordenes": n.get(u.id, 0) + (por_tel.get(u.telefono, 0) if u.telefono else 0),
               "estado": "Activo" if u.activo else "Inactivo", "_acciones": ["perfil_cliente", "activo"]}
-             for u in db.scalars(select(User).where(User.rol == "cliente"))]
+             for u in db.scalars(select(User).where(User.rol == "cliente", User.eliminado_en.is_(None)))]
     return cols, filas
 
 
@@ -159,7 +159,7 @@ def _profesionales(modulo: str):
         for o in db.scalars(select(Orden).where(Orden.calificacion.is_not(None))):
             cal.setdefault(o.tecnico_id, []).append(o.calificacion)
         filas = []
-        for t in db.scalars(select(Tecnico)):
+        for t in db.scalars(select(Tecnico).join(User, Tecnico.user_id == User.id).where(User.eliminado_en.is_(None))):
             if not _del_modulo(t, modulo):
                 continue
             c = cal.get(t.id)
@@ -185,11 +185,11 @@ _tabla_transportistas = _profesionales("transportistas")
 
 
 def _tabla_empresas(db):
-    cols = [("id", "N.º"), ("nombre", "Empresa / tienda"), ("zona", "Zona"), ("direccion", "Dirección"), ("ordenes", "Órdenes"), ("tecnicos", "Técnicos"), ("qr", "QR de tienda")]
+    cols = [("codigo", "Código"), ("nombre", "Empresa / tienda"), ("zona", "Zona"), ("direccion", "Dirección"), ("ordenes", "Órdenes"), ("tecnicos", "Técnicos"), ("qr", "QR de tienda")]
     no = Counter(o.tienda_id for o in db.scalars(select(Orden)))
     nt = Counter(t.tienda_id for t in db.scalars(select(Tecnico)))
     return cols, [{"id": t.id, "nombre": t.nombre, "zona": t.zona, "direccion": t.direccion, "ordenes": no.get(t.id, 0), "tecnicos": nt.get(t.id, 0),
-                   "qr": "Generado" if t.qr_token else "Sin QR"} for t in db.scalars(select(Tienda))]
+                   "codigo": codigos.empresa(t), "qr": "Generado" if t.qr_token else "Sin QR", "_acciones": ["perfil_empresa"]} for t in db.scalars(select(Tienda).where(Tienda.eliminada_en.is_(None)))]
 
 
 def _equipo(roles):
@@ -256,7 +256,7 @@ def _verificaciones(modulo: str | None):
                 ("facial", "Verificación facial"), ("documentos", "Documentos"), ("estado", "Estado"), ("aprobado", "Aprobado el")]
         fac = {"coincide": "Coincide", "no_coincide": "No coincide", "revision_manual": "Revisar a mano", "": "Pendiente"}
         filas = []
-        for t in db.scalars(select(Tecnico)):
+        for t in db.scalars(select(Tecnico).join(User, Tecnico.user_id == User.id).where(User.eliminado_en.is_(None))):
             if modulo and not _del_modulo(t, modulo):
                 continue
             tipos = {d.tipo for d in t.documentos}
@@ -387,6 +387,8 @@ def buscar(q: str, user: User = Depends(panel), db: Session = Depends(get_db)):
                 add(nombre, etiqueta, f.get("nombre"), sub, f"profesional-{f['tecnico_id']}", None, f["id"], f["tecnico_id"])
             elif nombre == "clientes":
                 add(nombre, etiqueta, f.get("nombre"), sub, f"cliente-{f['id']}", None, f["id"])
+            elif nombre == "empresas":
+                add(nombre, etiqueta, f.get("nombre"), " · ".join(str(x) for x in (f.get("codigo"), f"zona {f.get('zona')}", f.get("direccion")) if x), f"empresa-{f['id']}", None, f["id"])
             else:
                 add(nombre, etiqueta, f.get("nombre"), sub, nombre, f.get("nombre"), f["id"])
     # 2. Finanzas: cobros y pagos (por referencia, método o monto), liquidaciones, movimientos y reclamos

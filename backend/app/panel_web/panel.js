@@ -207,10 +207,77 @@
     if ((k === "codigo" || k === "solicitud") && /^[A-Z]{3}-\d{6,}$/.test(v)) return `<span class="pf-id">${esc(v)}</span>`;
     return esc(v);
   };
+  // ---------- Agregar y eliminar registros (con el permiso que da el CEO) ----------
+  const campoReg = (id, t, o = {}) => `<label class="flab">${t}${o.opc ? ' <span class="total">(opcional)</span>' : ""}</label><input class="finp" id="${id}" ${o.ph ? `placeholder="${esc(o.ph)}"` : ""} ${o.max ? `maxlength="${o.max}"` : ""} ${o.tipo ? `type="${o.tipo}" inputmode="${o.tipo === "tel" ? "tel" : "text"}"` : ""} autocomplete="off">`;
+  const valReg = (id) => (document.getElementById(id)?.value || "").trim();
+  async function guardarYAbrir(ruta, body) { const r = await api(ruta, { body }); S.cache = {}; S.pfDesde = S.ruta; if (r.ir) setTimeout(() => { location.hash = r.ir; }, 0); return r; }
+  function nuevoCliente() {
+    cajonFin("Nuevo cliente", `<p class="total">Queda registrado sin clave, como cuando lo registra la caja. Cuando entre a la app con su teléfono crea su propia clave.</p>
+      ${campoReg("rn", "Nombre y apellido", { max: 120, ph: "María González" })}${campoReg("rt", "Teléfono", { tipo: "tel", max: 30, ph: "0414-1234567" })}
+      ${campoReg("rc", "Cédula", { opc: true, max: 20, ph: "V-12345678" })}${campoReg("re", "Correo", { opc: true, max: 160, ph: "correo@ejemplo.com" })}`,
+      () => guardarYAbrir("/panel-api/registros/clientes", { nombre: valReg("rn"), telefono: valReg("rt"), cedula: valReg("rc") || null, email: valReg("re") || null }), "Clientes");
+  }
+  function formEmpresa(e, alGuardar) {
+    const c = cajonFin(e ? `Editar ${esc(e.nombre)}` : "Nueva empresa aliada", `${e ? "" : `<p class="total">La tienda donde la caja registra los servicios. Después podrás crear su QR y registrar su personal y sus profesionales.</p>`}
+      ${campoReg("en", "Nombre de la tienda", { max: 120, ph: "Damasco Los Ruices" })}
+      <label class="flab">Zona</label><select class="finp" id="ez">${["Oeste", "Central", "Este"].map((z) => `<option ${e && z === e.zona ? "selected" : ""}>${z}</option>`).join("")}</select>
+      ${campoReg("edir", "Dirección", { max: 250, ph: "Av. Principal de Los Ruices, Caracas" })}
+      <label class="flab">Ubicación <span class="total">toca el mapa para mover el punto, o pega un enlace de Google Maps</span></label>
+      <div id="emapa" style="height:220px;border-radius:14px;overflow:hidden;border:1px solid var(--borde)"></div>
+      <input class="finp" id="egm" placeholder="Pega aquí un enlace de Google Maps (opcional)" style="margin-top:8px">
+      <div class="fila2"><div><label class="flab">Latitud</label><input class="finp" id="ela" inputmode="decimal"></div><div><label class="flab">Longitud</label><input class="finp" id="elo" inputmode="decimal"></div></div>`,
+      alGuardar, "Empresas aliadas");
+    const pon = (k, v) => { c.querySelector("#" + k).value = v; };
+    if (e) { pon("en", e.nombre); pon("edir", e.direccion || ""); }
+    let lat = e ? e.lat : 10.4880, lng = e ? e.lng : -66.8792, pin = null, mapa = null;
+    const fijar = (a, b, mover = true) => { lat = Number(a.toFixed ? a.toFixed(6) : a); lng = Number(b.toFixed ? b.toFixed(6) : b); pon("ela", lat); pon("elo", lng); if (pin) pin.setLatLng([lat, lng]); if (mapa && mover) mapa.setView([lat, lng], Math.max(mapa.getZoom(), 15)); };
+    fijar(lat, lng, false);
+    c.querySelector("#egm").oninput = (ev) => { const m = ev.target.value.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/) || ev.target.value.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/); if (m) fijar(Number(m[1]), Number(m[2])); };
+    ["ela", "elo"].forEach((k) => (c.querySelector("#" + k).onchange = () => { const a = Number(valReg("ela")), b = Number(valReg("elo")); if (a && b) fijar(a, b); }));
+    cargarLeaflet().then(() => {
+      const L = window.L; mapa = L.map(c.querySelector("#emapa"), { attributionControl: false }).setView([lat, lng], e ? 16 : 12); baseMapa(L, mapa);
+      pin = L.marker([lat, lng], { draggable: true, icon: L.divIcon({ className: "emp-pin", html: "<i></i>", iconSize: [28, 38], iconAnchor: [14, 36] }), title: "Arrástrame a la tienda" }).addTo(mapa);
+      pin.on("dragend", () => { const p = pin.getLatLng(); fijar(p.lat, p.lng, false); });
+      mapa.on("click", (ev) => fijar(ev.latlng.lat, ev.latlng.lng, false));
+      setTimeout(() => mapa.invalidateSize(), 200);
+    }).catch(() => { c.querySelector("#emapa").innerHTML = `<p class="total" style="padding:12px">No se pudo cargar el mapa: escribe la latitud y la longitud.</p>`; });
+    return c;
+  }
+  const datosEmpresa = () => ({ nombre: valReg("en"), zona: document.getElementById("ez").value, direccion: valReg("edir"), lat: Number(valReg("ela")), lng: Number(valReg("elo")) });
+  const nuevaEmpresa = () => formEmpresa(null, () => guardarYAbrir("/panel-api/registros/empresas", datosEmpresa()));
+  async function nuevoProfesional(actividad) {
+    const ts = await api("/admin/tiendas").catch(() => []);
+    cajonFin(actividad === "conductor" ? "Nuevo conductor" : "Nuevo técnico instalador", `<p class="total">Queda registrado y <b>pendiente</b>: termina su registro en la app (escaneo facial, huella y datos de pago) y luego se le da el alta en Verificaciones, donde recibe su clave.</p>
+      ${campoReg("pn", "Nombre y apellido", { max: 120, ph: "José Pérez" })}${campoReg("pc", "Cédula", { max: 20, ph: "V-12345678" })}
+      ${campoReg("pt", "Teléfono", { tipo: "tel", max: 30, ph: "0414-1234567" })}${campoReg("pe", "Correo", { opc: true, max: 160 })}
+      <label class="flab">Empresa aliada (tienda)</label><select class="finp" id="pti">${ts.map((t) => `<option value="${t.id}">${esc(t.nombre)} · ${esc(t.zona)}</option>`).join("")}</select>
+      <label class="flab">Qué hace</label><select class="finp" id="pac"><option value="instalador" ${actividad === "instalador" ? "selected" : ""}>Técnico instalador</option><option value="conductor" ${actividad === "conductor" ? "selected" : ""}>Conductor (traslado)</option><option value="ambos">Conduce e instala</option></select>
+      <label class="flab">Grupo <span class="total">(opcional: se confirma en el alta)</span></label><select class="finp" id="pg"><option value="">Sin grupo todavía</option>${["A", "B", "C", "RETEN"].map((g) => `<option>${g}</option>`).join("")}</select>`,
+      () => guardarYAbrir("/panel-api/registros/profesionales", { nombre: valReg("pn"), cedula: valReg("pc"), telefono: valReg("pt"), email: valReg("pe") || null,
+        tienda_id: Number(document.getElementById("pti").value), actividad: document.getElementById("pac").value, grupo: document.getElementById("pg").value || null }),
+      actividad === "conductor" ? "Conductores" : "Técnicos instaladores");
+  }
+  const NUEVO_REGISTRO = { clientes: ["＋ Nuevo cliente", "editar_clientes", nuevoCliente], empresas: ["＋ Nueva empresa", "editar_empresas", nuevaEmpresa],
+    tecnicos: ["＋ Nuevo técnico", "editar_profesionales", () => nuevoProfesional("instalador")], transportistas: ["＋ Nuevo conductor", "editar_profesionales", () => nuevoProfesional("conductor")] };
+  // Eliminar: pide el motivo y escribir el código del registro. El registro queda archivado con su historial.
+  function eliminarRegistro(tipo, id, nombre, codigo, volver) {
+    const c = cajonFin(`Eliminar a ${esc(nombre)}`, `<div class="pf-nota" style="background:rgba(229,72,77,.1);border:1px solid rgba(229,72,77,.35);border-radius:12px;padding:10px 12px">
+        <b>Esto lo quita del panel y de la app.</b> ${tipo === "empresas" ? "La tienda deja de aparecer en la caja, en los mapas y en las listas." : "Ya no podrá entrar y se cierran sus sesiones."}
+        Su historial (órdenes, pagos y reseñas) se conserva, y queda en la auditoría quién lo eliminó y por qué.</div>
+      <label class="flab">Motivo</label><textarea class="finp" id="elm" rows="3" maxlength="200" placeholder="Ej.: se registró dos veces / pidió darse de baja / la tienda cerró"></textarea>
+      <label class="flab">Para confirmar, escribe el código <b>${esc(codigo)}</b></label><input class="finp" id="elc" autocomplete="off" placeholder="${esc(codigo)}">`,
+      async () => { await api(`/panel-api/registros/${tipo}/${id}/eliminar`, { body: { motivo: valReg("elm"), confirmacion: valReg("elc") } }); S.cache = {}; location.hash = volver; }, "Eliminar registro");
+    const b = c.querySelector("#fg"); b.textContent = "Eliminar"; b.classList.replace("pri", "rojo"); b.disabled = true;
+    const rev = () => { b.disabled = valReg("elc").toUpperCase() !== codigo || valReg("elm").length < 5; };
+    c.querySelector("#elc").oninput = rev; c.querySelector("#elm").oninput = rev;
+  }
+
   async function tabla(main, nombre) {
     const st = (S.tabla[nombre] = S.tabla[nombre] || { q: "", pagina: 1, orden: null, dir: "desc", estado: "" });
     const qs = new URLSearchParams({ q: st.q, pagina: st.pagina, dir: st.dir, ...(st.orden ? { orden: st.orden } : {}), ...(st.estado ? { estado: st.estado } : {}) });
-    main.innerHTML += `<div style="margin-bottom:16px"><input id="bq" placeholder="⌕  Buscar" value="${esc(st.q)}" style="height:40px;border-radius:20px;border:1px solid var(--borde);background:var(--panel);color:var(--texto);padding:0 16px;min-width:340px"></div><div class="tabla" id="tb">Cargando…</div>`;
+    const nuevo = NUEVO_REGISTRO[nombre] && puedeHacer(NUEVO_REGISTRO[nombre][1]) ? NUEVO_REGISTRO[nombre] : null;
+    main.innerHTML += `<div class="tb-barra"><input id="bq" placeholder="⌕  Buscar" value="${esc(st.q)}" style="height:40px;border-radius:20px;border:1px solid var(--borde);background:var(--panel);color:var(--texto);padding:0 16px;min-width:min(340px,100%)">${nuevo ? `<button class="btn pri" id="tb-nuevo">${nuevo[0]}</button>` : ""}</div><div class="tabla" id="tb">Cargando…</div>`;
+    if (nuevo) $("#tb-nuevo").onclick = () => nuevo[2]();
     const bq = $("#bq"); let t;
     bq.oninput = () => { clearTimeout(t); t = setTimeout(() => { st.q = bq.value; st.pagina = 1; S.enfocar = true; pintar(true); }, 300); };
     if (S.enfocar) { bq.focus(); bq.setSelectionRange(bq.value.length, bq.value.length); S.enfocar = false; }
@@ -225,8 +292,8 @@
     $("#tb").querySelectorAll("[data-o]").forEach((th) => (th.onclick = () => { st.dir = st.orden === th.dataset.o && st.dir === "desc" ? "asc" : "desc"; st.orden = th.dataset.o; pintar(); }));
     const fe = $("#fe"); if (fe) fe.onchange = () => { st.estado = fe.value; st.pagina = 1; pintar(); };
     $("#ant").onclick = () => { st.pagina--; pintar(); }; $("#sig").onclick = () => { st.pagina++; pintar(); };
-    const conPerfil = (f) => f._acciones?.includes("perfil") || f._acciones?.includes("perfil_cliente");
-    const aPerfil = (f) => { S.pfDesde = nombre; location.hash = f._acciones.includes("perfil_cliente") ? "cliente-" + f.id : "profesional-" + f.tecnico_id; };
+    const conPerfil = (f) => f._acciones?.includes("perfil") || f._acciones?.includes("perfil_cliente") || f._acciones?.includes("perfil_empresa");
+    const aPerfil = (f) => { S.pfDesde = nombre; location.hash = f._acciones.includes("perfil_cliente") ? "cliente-" + f.id : f._acciones.includes("perfil_empresa") ? "empresa-" + f.id : "profesional-" + f.tecnico_id; };
     $("#tb").querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => conPerfil(r.filas[b.dataset.ver]) ? aPerfil(r.filas[b.dataset.ver]) : cajon(nombre, r.columnas, r.filas[b.dataset.ver], false)));
     $("#tb").querySelectorAll("[data-fi]").forEach((b) => (b.onclick = () => { const f = r.filas[b.dataset.fi]; location.hash = "orden-" + (f.orden_id || f.id); }));
     $("#tb").querySelectorAll("[data-ed]").forEach((b) => (b.onclick = async () => {
@@ -285,6 +352,7 @@
     const p = await api(`/profesionales/${id}`);
     const ed = p.puede_editar, dis = ed ? "" : "disabled";
     const desde = S.pfDesde || (p.conduce && !p.instala ? "transportistas" : "tecnicos");
+    setTimeout(() => { const del = document.getElementById("pf-del"); if (del) del.onclick = () => eliminarRegistro("profesionales", id, p.nombre, p.codigo, desde); }, 0);
     const modulo = desde.includes("transport") ? "Conductores" : "Técnicos instaladores";
     const ini = (n) => esc(String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase());
     const campo = (t, k, v, o = {}) => `<label class="pf-c ${o.ancho ? "ancho" : ""}"><span>${t}</span><input class="finp" data-k="${k}" value="${esc(v ?? "")}" ${o.tipo ? `type="${o.tipo}"` : ""} ${o.fijo ? "readonly" : dis} ${o.ph ? `placeholder="${esc(o.ph)}"` : ""}></label>`;
@@ -394,7 +462,7 @@
       <div class="card quieta pf-cab">${p.foto_perfil ? `<img src="${esc(p.foto_perfil)}" alt="" style="width:72px;height:72px;border-radius:22px;object-fit:cover">` : `<span class="pf-av grande" style="background:linear-gradient(135deg,#7AA2FF,#3B5BDB)">${ini(p.nombre)}</span>`}
         <div class="pf-cabt"><h2>${esc(p.nombre)} <span class="pf-id grande">${esc(p.codigo)}</span><button class="pf-copiar" id="pf-cp" title="Copiar el código">⧉</button></h2>
           <div class="pf-chips">${chip("info", p.actividad)}${chip(tono, p.estado)}${p.conduce && !p.es_ayudante ? chip(p.licencia.nivel, "Licencia: " + p.licencia.texto) : ""}${pendientes ? chip("mal", `Faltan ${pendientes} documento(s)`) : chip("ok", "Expediente completo")}${p.grupo ? chip("neutro", p.grupo === "RETEN" ? "Retén" : "Grupo " + p.grupo) : ""}${sv.calificacion ? `<span class="pf-star">★ ${sv.calificacion}</span>` : ""}<span class="total">· ${esc(p.tienda)}</span></div></div>
-        <div class="pf-cabacc">${ed ? `${puedeActivar() ? `<button class="btn ${p.activo ? "rojo" : "sec"}" id="pf-act">${p.activo ? "Desactivar cuenta" : "Activar cuenta"}</button>` : ""}<button class="btn pri" id="pf-gu">Guardar cambios</button>` : `<span class="total">Solo lectura: pídele al CEO el permiso «Editar perfiles».</span>`}</div></div>
+        <div class="pf-cabacc">${ed ? `${puedeActivar() ? `<button class="btn ${p.activo ? "rojo" : "sec"}" id="pf-act">${p.activo ? "Desactivar cuenta" : "Activar cuenta"}</button>` : ""}<button class="btn pri" id="pf-gu">Guardar cambios</button>` : `<span class="total">Solo lectura: pídele al CEO el permiso «Editar perfiles».</span>`}${p.puede_eliminar ? `<button class="btn rojo" id="pf-del">Eliminar</button>` : ""}</div></div>
       ${S.claveNueva && S.claveNueva.id === id ? `<div class="card quieta pf-clave" role="alert"><div><b>Clave de acceso de ${esc(p.nombre.split(" ")[0])}</b><span class="total">Entrégasela en persona. Entra a la app con su teléfono y esta clave. No se volverá a mostrar.</span></div><span class="pf-clave-num">${esc(S.claveNueva.clave.replace(/(\d{3})(\d{3})/, "$1 $2"))}</span><button class="btn sec chico" id="pf-clave-ok">Listo, ya la entregué</button></div>` : ""}
       <p class="error" id="pf-err"></p><p class="total" id="pf-ok" style="color:var(--verde)"></p>
       <div class="pf-cols"><div>${actividades}${datos}${trabajo}${vehiculo}${espec}${cuenta}</div><div>${ubicacionB}${identidad}${formacionB}${expediente}${ayudantes}${servicios}${historial}</div></div>`;
@@ -461,6 +529,62 @@
 
   // ---------- Perfil del cliente ----------
   const puedeActivar = () => S.yo?.es_ceo || (S.yo?.rol === "superadmin" && puedeHacer("activar_cuentas"));
+  // ---------- Perfil de una empresa aliada (tienda) ----------
+  async function perfilEmpresa(main, id) {
+    const e = await api(`/panel-api/empresas/${id}`), r = e.resumen, d = e.dinero;
+    const chip = (n, t) => `<span class="est ${n}">${esc(t)}</span>`;
+    const bloque = (t, cuerpo, nota = "") => `<div class="card quieta pf-b"><div class="pf-bt"><b>${t}</b>${nota ? `<span class="total">${nota}</span>` : ""}</div>${cuerpo}</div>`;
+    const fila = (a, b) => `<div class="fila"><span>${a}</span><span>${b}</span></div>`;
+    const vacio = (t) => `<div class="pf-nota total">${t}</div>`;
+    const kpi = (t, n, sub = "") => `<div class="emp-k"><small>${t}</small><b>${n}</b>${sub ? `<em>${sub}</em>` : ""}</div>`;
+    const ini = String(e.nombre || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
+    const max = Math.max(1, ...e.por_mes.map((m) => m.n));
+    const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+    const tonoOrden = (k) => (k === "completado" ? "ok" : k === "cancelado" || k === "entrega_fallida" ? "mal" : "info");
+
+    const resumen = bloque("Actividad con AHA HOME", `<div class="emp-ks">${kpi("Órdenes", r.ordenes, `${r.ultimos_30} en 30 días`)}${kpi("Completadas", r.completadas, r.tasa_exito != null ? `${r.tasa_exito} % de las cerradas` : "")}
+        ${kpi("En curso", r.en_curso)}${kpi("Calificación", r.calificacion ? "★ " + r.calificacion : "—", r.resenas ? `${r.resenas} reseña(s)` : "sin reseñas")}</div>
+      <div class="pf-sub">Órdenes por mes</div><div class="emp-barras" role="img" aria-label="Órdenes por mes: ${e.por_mes.map((m) => `${m.mes} ${m.n}`).join(", ")}">${e.por_mes.map((m) =>
+        `<div class="emp-bar"><span style="height:${Math.round((m.n / max) * 100)}%" title="${m.n} orden(es)"></span><b>${m.n}</b><small>${MES[Number(m.mes.slice(5)) - 1]}</small></div>`).join("")}</div>
+      ${fila("Canceladas · entregas fallidas", `${r.canceladas} · ${r.fallidas}`)}${fila("Primera orden · última", `${r.desde ? fmt("", r.desde) : "—"} · ${r.ultima ? fmt("", r.ultima) : "—"}`)}
+      ${e.servicios.length ? fila("Servicios", e.servicios.map((x) => `${esc(x.servicio)} ${x.n}`).join(" · ")) : ""}
+      ${e.con_ordenes_de_prueba ? `<div class="pf-nota total">No cuenta las órdenes de prueba.</div>` : ""}`);
+    const datos = bloque("Datos de la tienda", fila("Código", `<b>${esc(e.codigo)}</b>`) + fila("Nombre", esc(e.nombre)) + fila("Zona", esc(e.zona)) + fila("Dirección", esc(e.direccion || "—"))
+      + `<div class="pf-cabacc" style="margin-top:8px"><a class="btn sec chico" href="https://www.google.com/maps?q=${e.lat},${e.lng}" target="_blank" rel="noopener">Ver en el mapa</a>${e.puede_editar ? `<button class="btn sec chico" id="emp-ed">Editar datos</button>` : ""}${e.puede_eliminar ? `<button class="btn rojo chico" id="emp-el">Eliminar</button>` : ""}</div>`);
+    const personal = bloque("Personal de la tienda en AHA HOME", e.personal.map((u) => `<div class="pf-doc"><span class="pf-dic">${u.rol === "Operador de caja" ? "🧾" : "🛠"}</span><div><b>${esc(u.nombre)}</b><small>${esc(u.rol)}${u.telefono ? " · " + esc(u.telefono) : ""} · ${u.ultimo_acceso ? "entró " + fmt("", u.ultimo_acceso) : "nunca ha entrado"}</small></div>${chip(u.activo ? "ok" : "mal", u.activo ? "Activo" : "Inactivo")}</div>`).join("")
+      || vacio("Todavía no tiene operadores de caja ni técnico supervisor."), `${e.personal.length}`);
+    const pros = e.profesionales.filter((p) => !p.ayudante), ayu = e.profesionales.length - pros.length;
+    const profesionales = bloque("Profesionales de la tienda", pros.map((p) => `<a class="pf-doc" href="#profesional-${p.tecnico_id}" style="color:inherit"><span class="pf-dic">🔧</span><div><b>${esc(p.nombre)}</b><small>${esc(p.codigo)} · grupo ${esc(p.grupo)} · ${p.ordenes} orden(es)${p.calificacion ? " · ★ " + p.calificacion : ""}</small></div>${chip(p.estado === "Validado" ? (p.disponible ? "ok" : "pend") : p.estado === "Pendiente" ? "pend" : "mal", p.estado === "Validado" && !p.disponible ? "Ausente hoy" : p.estado)}</a>`).join("")
+      || vacio("Todavía no tiene profesionales."), `${pros.length}${ayu ? ` + ${ayu} ayudante(s)` : ""}`);
+    const qrs = bloque("QR de la caja y retiros", (e.qrs.map((q) => fila(`▦ <b>${esc(q.nombre)}</b>${q.principal ? " " + chip("info", "Principal") : ""}`, `${q.escaneos} escaneo(s)`)).join("") || vacio("No tiene QR: créalo en «QR de las tiendas»."))
+      + `<div class="pf-sub">Retiros en la caja</div>` + fila("Autorizados · no autorizados · esperando", `${e.retiros.autorizados} · ${e.retiros.rechazados} · ${e.retiros.pendientes}`)
+      + e.retiros.ultimos.map((v) => fila(`<b>${esc(v.profesional)}</b> · ${v.ordenes} orden(es)${v.motivo ? `<br><small class="total">${esc(v.motivo)}</small>` : ""}`, `${chip(v.estado === "Autorizado" ? "ok" : v.estado === "No autorizado" ? "mal" : "pend", v.estado)} <span class="total">${fmt("", v.en)}</span>`)).join("")
+      + `<a class="total" href="#qrs">Abrir QR de las tiendas ›</a>`);
+    const dinero = d ? bloque("Cobros en la caja", `<div class="emp-ks">${kpi("Cobrado", "$" + d.cobrado, `${d.cobros} cobro(s)`)}${kpi("Últimos 30 días", "$" + d.cobrado_30)}${kpi("Ticket promedio", "$" + d.ticket)}</div>`
+      + (d.metodos.length ? `<div class="pf-sub">Por forma de pago</div>` + d.metodos.map((m) => `<div class="emp-met"><span>${esc(m.metodo)}</span><i><b style="width:${m.pct}%"></b></i><span>$${m.monto} · ${m.pct} %</span></div>`).join("") : "")
+      + (e.cierres ? `<div class="pf-sub">Cierres de caja</div>` + (e.cierres.map((c) => fila(fmt("", c.dia) + (c.nota ? `<br><small class="total">${esc(c.nota)}</small>` : ""), chip(c.abierto ? "pend" : c.cuadra ? "ok" : "mal", c.abierto ? "Reabierto" : c.cuadra ? "Cuadró" : "No cuadró"))).join("") || vacio("Sin cierres de caja todavía.")) : "")
+      + `<a class="total" href="#finanzas" id="emp-fin">Abrir Finanzas › Cierre de caja ›</a>`, "solo lo cobrado en la caja de esta tienda") : "";
+    const ordenes = bloque("Órdenes recientes", e.ordenes.map((o) => `<a class="fila" href="#${puede("finanzas") ? "orden-" + o.id : "ordenes"}" data-oc="${esc(o.codigo)}" style="color:inherit"><span><b>${esc(o.codigo)}</b> · ${esc(o.servicio)}<br><small class="total">${esc(o.cliente)} · ${fmt("", o.fecha)} ${esc(o.franja || "")} · ${esc(o.profesional)}</small></span>${chip(tonoOrden(o.clave), o.estado)}</a>`).join("")
+      || vacio("Todavía no tiene órdenes."), r.ordenes > e.ordenes.length ? `${e.ordenes.length} de ${r.ordenes} · <a href="#ordenes" id="emp-todas">ver todas</a>` : `${e.ordenes.length}`);
+    const resenas = bloque("Reseñas de sus servicios", e.resenas.map((x) => fila(`${"★".repeat(x.estrellas)}${"☆".repeat(5 - x.estrellas)} <b>${esc(x.orden)}</b> · ${esc(x.profesional)}${x.comentario ? `<br><small class="total">«${esc(x.comentario)}»</small>` : ""}`, `<span class="total">${fmt("", x.fecha)}</span>`)).join("") || vacio("Todavía no hay reseñas."));
+    const incid = e.incidencias.length ? bloque("Incidencias abiertas", e.incidencias.map((x) => fila(`<b>${esc(x.orden)}</b> · ${esc(x.texto)}`, `<span class="total">${fmt("", x.creado)}</span>`)).join("") + `<a class="total" href="#reportes">Abrir Reportes ›</a>`, `${e.incidencias.length}`) : "";
+
+    main.innerHTML = `<div class="migas"><a href="#empresas" style="color:inherit">Empresas aliadas</a> › <b>Perfil</b></div>
+      <div class="card quieta pf-cab"><span class="pf-av grande" style="background:linear-gradient(135deg,#CFD72A,#8E9418);color:#21244D">${esc(ini)}</span>
+        <div class="pf-cabt"><h2>${esc(e.nombre)} <span class="pf-id grande">${esc(e.codigo)}</span></h2>
+          <div class="pf-chips">${chip("info", "Empresa aliada")}${chip("neutro", "Zona " + e.zona)}${chip("neutro", `${r.ordenes} orden(es)`)}${r.calificacion ? chip("ok", "★ " + r.calificacion) : ""}${e.qrs.length ? "" : chip("pend", "Sin QR")}${e.incidencias.length ? chip("mal", `${e.incidencias.length} incidencia(s) abierta(s)`) : ""}</div>
+          <div class="total" style="margin-top:6px">📍 ${esc(e.direccion || "Sin dirección")}</div></div></div>
+      <p class="error" id="pf-err"></p>
+      <div class="pf-cols"><div>${resumen}${dinero}${ordenes}${resenas}</div><div>${datos}${personal}${profesionales}${qrs}${incid}</div></div>`;
+    const err = (x) => { $("#pf-err").textContent = x.message; window.scrollTo(0, 0); };
+    const todas = $("#emp-todas"); if (todas) todas.onclick = () => { S.tabla.ordenes = { q: e.nombre, pagina: 1, dir: "desc", estado: "" }; };
+    main.querySelectorAll("[data-oc]").forEach((a) => { if (!puede("finanzas")) a.onclick = () => { S.tabla.ordenes = { q: a.dataset.oc, pagina: 1, dir: "desc", estado: "" }; }; });
+    const fin = $("#emp-fin"); if (fin) fin.onclick = () => { S.finTab = "cierre"; S.finPag = 1; S.finFil = {}; };
+    const ed = $("#emp-ed");
+    if (ed) ed.onclick = () => formEmpresa(e, async () => { await api(`/panel-api/registros/empresas/${e.id}`, { method: "PUT", body: datosEmpresa() }); });
+    const el = $("#emp-el"); if (el) el.onclick = () => eliminarRegistro("empresas", e.id, e.nombre, e.codigo, "empresas");
+  }
+
   async function perfilCliente(main, id) {
     const p = await api(`/clientes/${id}`);
     const ed = p.puede_editar, dis = ed ? "" : "disabled", r = p.resumen, c = p.cuenta;
@@ -500,13 +624,14 @@
       <div class="card quieta pf-cab">${p.foto ? `<img src="${esc(p.foto)}" alt="" style="width:72px;height:72px;border-radius:22px;object-fit:cover">` : `<span class="pf-av grande" style="background:linear-gradient(135deg,#2BD4A4,#1F8F73)">${esc(ini)}</span>`}
         <div class="pf-cabt"><h2>${esc(p.nombre)} <span class="pf-id grande">${esc(p.codigo)}</span><button class="pf-copiar" id="pf-cp" title="Copiar el código">⧉</button></h2>
           <div class="pf-chips">${chip("info", "Cliente")}${chip(p.activo ? "ok" : "mal", p.activo ? "Activo" : "Inactivo")}${c.correo_verificado ? "" : chip("pend", "Correo sin verificar")}${chip("neutro", `${r.ordenes} orden(es)`)}${r.calificacion_dada ? `<span class="pf-star">★ ${r.calificacion_dada}</span>` : ""}<span class="total">· desde ${fecha(p.registrado)}</span></div></div>
-        <div class="pf-cabacc">${puedeActivar() ? `<button class="btn ${p.activo ? "rojo" : "sec"}" id="pf-act">${p.activo ? "Desactivar cuenta" : "Activar cuenta"}</button>` : ""}${ed ? `<button class="btn pri" id="pf-gu">Guardar cambios</button>` : `<span class="total">Solo lectura: pídele al CEO el permiso «Editar datos de clientes».</span>`}</div></div>
+        <div class="pf-cabacc">${puedeActivar() ? `<button class="btn ${p.activo ? "rojo" : "sec"}" id="pf-act">${p.activo ? "Desactivar cuenta" : "Activar cuenta"}</button>` : ""}${ed ? `<button class="btn pri" id="pf-gu">Guardar cambios</button>` : `<span class="total">Solo lectura: pídele al CEO el permiso «Agregar y editar clientes».</span>`}${p.puede_eliminar ? `<button class="btn rojo" id="pf-del">Eliminar</button>` : ""}</div></div>
       <p class="error" id="pf-err"></p><p class="total" id="pf-ok" style="color:var(--verde)"></p>
       <div class="pf-cols"><div>${datos}${cuenta}${dirs}${equipos}${historial}</div><div>${kpis}${ordenes}${pagos}${resenas}${soporte}</div></div>`;
 
     const err = (e) => { $("#pf-err").textContent = e.message; $("#pf-ok").textContent = ""; window.scrollTo(0, 0); };
     $("#pf-cp").onclick = () => { navigator.clipboard?.writeText(p.codigo); $("#pf-ok").textContent = "Código copiado: " + p.codigo; };
     const act = $("#pf-act"); if (act) act.onclick = () => api(`/admin/usuarios/${p.id}/activo`, { body: { activo: !p.activo } }).then(() => pintar(true)).catch(err);
+    const del = $("#pf-del"); if (del) del.onclick = () => eliminarRegistro("clientes", p.id, p.nombre, p.codigo, "clientes");
     if (!ed) return;
     const orig = {}; main.querySelectorAll("[data-k]").forEach((x) => x.dataset.k && (orig[x.dataset.k] = x.value));
     $("#pf-gu").onclick = async () => {
@@ -1933,6 +2058,36 @@
     if (c.rep && puede("reportes")) l.push({ n: c.rep, t: "Reportes abiertos", r: "reportes", i: "⚠" });
     return l;
   }
+  // A dónde lleva cada aviso de la campana: al módulo que lo atiende (y filtrado por la orden o la persona cuando se puede)
+  function destinoNoti(n) {
+    const t = String(n.titulo || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const cod = (String(n.titulo || "") + " " + String(n.texto || "")).match(/\b[A-Z]{2,4}-\d{3,}\b/)?.[0] || "";
+    const nombre = String(n.texto || "").split(/ \(|:/)[0].trim();
+    const orden = () => (puede("ordenes") ? { ir: "ordenes", q: cod } : { ir: "inicio" });
+    const ficha = () => (n.orden_id && puede("finanzas") ? { ir: "orden-" + n.orden_id } : orden());
+    const o = (k, extra = {}) => (puede(k) ? { ir: k, ...extra } : orden());
+    const VEN = [["nuevo servicio", "nuevo"], ["servicio cancelado", "cancelado"], ["servicio reprogramado", "reprogramado"], ["entrega fallida", "fallido"], ["servicio completado", "completado"]];
+    if (t.startsWith("sistemas ·")) return S.yo?.es_ceo || S.yo?.rol === "sistemas" ? { ir: "sistemas" } : { ir: "inicio" };
+    if (t.includes("emergencia") || t.startsWith("mensaje de soporte")) return o("mensajeria");
+    if (t.startsWith("incidencia")) return o("reportes", { q: cod || "Incidencia" });
+    if (t.includes("por dar de alta")) return o("verificaciones_tecnicos", { q: nombre });
+    if (t.startsWith("ayudante por registrar") || t.startsWith("ayudante retirado")) return o("tecnicos");
+    if (t.startsWith("documento vencido") || t.startsWith("documento por vencer")) return o("tecnicos", { q: nombre });
+    if (t.startsWith("tecnico de respaldo") || t.startsWith("falta un tecnico")) return puede("dotacion") ? { ir: "dotacion" } : o("tecnicos");
+    if (t.startsWith("gomo ia ")) return S.yo?.es_ceo ? { ir: "cerebro" } : o("asignaciones");
+    if (/^(aprobar|revisar) asignacion|sin profesional|^⚠/.test(t)) return o("asignaciones");
+    const v = VEN.find(([x]) => t.startsWith(x));
+    if (v) return puede("ventas") ? { ir: "ventas", ven: v[1] } : orden();
+    if (/^(pago|penalidad) por confirmar/.test(t)) return puede("finanzas") ? { ir: "finanzas", fin: "pendientes" } : ficha();
+    if (/presupuesto|pagar materiales|propina|inspeccion/.test(t)) return ficha();
+    return cod ? orden() : { ir: "inicio" };
+  }
+  function irA(d) {
+    if (d.fin) { S.finTab = d.fin; S.finPag = 1; S.finFil = {}; }
+    if (d.ven) S.venTab = d.ven;
+    if (d.q !== undefined && S.tabla) S.tabla[d.ir] = { q: d.q, pagina: 1, dir: "desc", estado: "" };
+    if (location.hash.slice(1) === d.ir) pintar(true); else location.hash = d.ir;
+  }
   // Cierra la bandeja deslizándola de izquierda a derecha (la misma animación con la que entra, al revés)
   function cerrarCampana() {
     const m = document.getElementById("camm");
@@ -1959,7 +2114,9 @@
     m.querySelectorAll("a.cm-i").forEach((a) => (a.onclick = () => cerrarCampana()));
     $("#cmx").onclick = (e) => { e.stopPropagation(); cerrarCampana(); };
     const t = $("#cmtodas"); if (t) t.onclick = async (e) => { e.stopPropagation(); await api("/notificaciones/leer", { body: {} }); revisarCampana(true); };
-    m.querySelectorAll("[data-n]").forEach((x) => (x.onclick = async () => { await api(`/notificaciones/${x.dataset.n}/leer`, { body: {} }).catch(() => {}); cerrarCampana(); if (puede("ventas")) location.hash = "ventas"; revisarCampana(true); }));
+    m.querySelectorAll("[data-n]").forEach((x) => (x.onclick = async () => {
+      const n = (S.notis || []).find((y) => String(y.id) === x.dataset.n) || {};
+      await api(`/notificaciones/${x.dataset.n}/leer`, { body: {} }).catch(() => {}); cerrarCampana(); irA(destinoNoti(n)); revisarCampana(true); }));
   }
   document.addEventListener("click", (e) => { const m = document.getElementById("camm"); if (m && !m.hidden && !e.target.closest(".campana, .cam-menu")) cerrarCampana(); });
   document.addEventListener("keydown", (e) => { const m = document.getElementById("camm"); if (e.key === "Escape" && m && !m.hidden) cerrarCampana(); });
@@ -2248,6 +2405,7 @@
       else if (S.ruta === "sistemas") await pagSistemas(main);
       else if (/^profesional-\d+$/.test(S.ruta)) await perfilProfesional(main, Number(S.ruta.split("-")[1]));
       else if (/^cliente-\d+$/.test(S.ruta)) await perfilCliente(main, Number(S.ruta.split("-")[1]));
+      else if (/^empresa-\d+$/.test(S.ruta)) await perfilEmpresa(main, Number(S.ruta.split("-")[1]));
       else if (/^orden-\d+$/.test(S.ruta)) await fichaOrden(main, Number(S.ruta.split("-")[1]));
       else if (S.ruta === "liquidaciones") await pagLiquidaciones(main);
       else if (S.ruta === "mensajeria") await mensajeria(main);

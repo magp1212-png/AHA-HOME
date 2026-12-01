@@ -42,3 +42,8 @@ def actividad_texto(t) -> str:
     if t.es_ayudante:
         return "Ayudante"
     return "Mixto" if t.conduce and t.instala else "Conductor" if t.conduce else "Técnico instalador"
+
+
+def empresa(t) -> str:
+    """Empresa aliada (tienda): EMP."""
+    return _c("EMP", t.id)

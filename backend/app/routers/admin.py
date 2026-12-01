@@ -75,7 +75,7 @@ class NuevaTienda(BaseModel):
 @router.get("/tiendas")
 def tiendas(user: User = Depends(seguimiento_roles), db: Session = Depends(get_db)):
     return [{"id": t.id, "nombre": t.nombre, "zona": t.zona, "direccion": t.direccion, "lat": t.lat, "lng": t.lng}
-            for t in db.scalars(select(Tienda).order_by(Tienda.id))]
+            for t in db.scalars(select(Tienda).where(Tienda.eliminada_en.is_(None)).order_by(Tienda.id))]
 
 
 @router.post("/tiendas")

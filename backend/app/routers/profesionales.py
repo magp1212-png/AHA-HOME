@@ -36,8 +36,8 @@ def _iso(x):
 
 def _tec(db: Session, user: User, tid: int) -> Tecnico:
     t = db.get(Tecnico, tid)
-    if not t or (user.rol == "tecnico_supervisor" and t.tienda_id != user.tienda_id):
-        raise HTTPException(404, "Profesional no encontrado")
+    if not t or t.user.eliminado_en or (user.rol == "tecnico_supervisor" and t.tienda_id != user.tienda_id):
+        raise HTTPException(404, "Profesional no encontrado (o fue eliminado)")
     return t
 
 
@@ -126,7 +126,7 @@ def vista(db: Session, t: Tecnico, user: User) -> dict:
                      "municipios": municipios.catalogo(),
                      "tipos_documento": TIPOS_DOCUMENTO, "formacion_tipos": formacion.TIPOS, "formacion_areas": formacion.AREAS,
                      "jefes": [{"id": x.id, "nombre": x.user.nombre, "codigo": codigos.profesional(x)} for x in db.scalars(select(Tecnico).where(Tecnico.es_ayudante.is_(False), Tecnico.tienda_id == t.tienda_id))]},
-        "puede_editar": "editar_profesionales" in permisos_de(user),
+        "puede_editar": "editar_profesionales" in permisos_de(user), "puede_eliminar": "eliminar_registros" in permisos_de(user),
     }
 
 
