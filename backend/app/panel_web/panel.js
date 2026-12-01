@@ -1933,6 +1933,36 @@
     if (c.rep && puede("reportes")) l.push({ n: c.rep, t: "Reportes abiertos", r: "reportes", i: "⚠" });
     return l;
   }
+  // A dónde lleva cada aviso de la campana: al módulo que lo atiende (y filtrado por la orden o la persona cuando se puede)
+  function destinoNoti(n) {
+    const t = String(n.titulo || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const cod = (String(n.titulo || "") + " " + String(n.texto || "")).match(/\b[A-Z]{2,4}-\d{3,}\b/)?.[0] || "";
+    const nombre = String(n.texto || "").split(/ \(|:/)[0].trim();
+    const orden = () => (puede("ordenes") ? { ir: "ordenes", q: cod } : { ir: "inicio" });
+    const ficha = () => (n.orden_id && puede("finanzas") ? { ir: "orden-" + n.orden_id } : orden());
+    const o = (k, extra = {}) => (puede(k) ? { ir: k, ...extra } : orden());
+    const VEN = [["nuevo servicio", "nuevo"], ["servicio cancelado", "cancelado"], ["servicio reprogramado", "reprogramado"], ["entrega fallida", "fallido"], ["servicio completado", "completado"]];
+    if (t.startsWith("sistemas ·")) return S.yo?.es_ceo || S.yo?.rol === "sistemas" ? { ir: "sistemas" } : { ir: "inicio" };
+    if (t.includes("emergencia") || t.startsWith("mensaje de soporte")) return o("mensajeria");
+    if (t.startsWith("incidencia")) return o("reportes", { q: cod || "Incidencia" });
+    if (t.includes("por dar de alta")) return o("verificaciones_tecnicos", { q: nombre });
+    if (t.startsWith("ayudante por registrar") || t.startsWith("ayudante retirado")) return o("tecnicos");
+    if (t.startsWith("documento vencido") || t.startsWith("documento por vencer")) return o("tecnicos", { q: nombre });
+    if (t.startsWith("tecnico de respaldo") || t.startsWith("falta un tecnico")) return puede("dotacion") ? { ir: "dotacion" } : o("tecnicos");
+    if (t.startsWith("gomo ia ")) return S.yo?.es_ceo ? { ir: "cerebro" } : o("asignaciones");
+    if (/^(aprobar|revisar) asignacion|sin profesional|^⚠/.test(t)) return o("asignaciones");
+    const v = VEN.find(([x]) => t.startsWith(x));
+    if (v) return puede("ventas") ? { ir: "ventas", ven: v[1] } : orden();
+    if (/^(pago|penalidad) por confirmar/.test(t)) return puede("finanzas") ? { ir: "finanzas", fin: "pendientes" } : ficha();
+    if (/presupuesto|pagar materiales|propina|inspeccion/.test(t)) return ficha();
+    return cod ? orden() : { ir: "inicio" };
+  }
+  function irA(d) {
+    if (d.fin) { S.finTab = d.fin; S.finPag = 1; S.finFil = {}; }
+    if (d.ven) S.venTab = d.ven;
+    if (d.q !== undefined && S.tabla) S.tabla[d.ir] = { q: d.q, pagina: 1, dir: "desc", estado: "" };
+    if (location.hash.slice(1) === d.ir) pintar(true); else location.hash = d.ir;
+  }
   // Cierra la bandeja deslizándola de izquierda a derecha (la misma animación con la que entra, al revés)
   function cerrarCampana() {
     const m = document.getElementById("camm");
@@ -1959,7 +1989,9 @@
     m.querySelectorAll("a.cm-i").forEach((a) => (a.onclick = () => cerrarCampana()));
     $("#cmx").onclick = (e) => { e.stopPropagation(); cerrarCampana(); };
     const t = $("#cmtodas"); if (t) t.onclick = async (e) => { e.stopPropagation(); await api("/notificaciones/leer", { body: {} }); revisarCampana(true); };
-    m.querySelectorAll("[data-n]").forEach((x) => (x.onclick = async () => { await api(`/notificaciones/${x.dataset.n}/leer`, { body: {} }).catch(() => {}); cerrarCampana(); if (puede("ventas")) location.hash = "ventas"; revisarCampana(true); }));
+    m.querySelectorAll("[data-n]").forEach((x) => (x.onclick = async () => {
+      const n = (S.notis || []).find((y) => String(y.id) === x.dataset.n) || {};
+      await api(`/notificaciones/${x.dataset.n}/leer`, { body: {} }).catch(() => {}); cerrarCampana(); irA(destinoNoti(n)); revisarCampana(true); }));
   }
   document.addEventListener("click", (e) => { const m = document.getElementById("camm"); if (m && !m.hidden && !e.target.closest(".campana, .cam-menu")) cerrarCampana(); });
   document.addEventListener("keydown", (e) => { const m = document.getElementById("camm"); if (e.key === "Escape" && m && !m.hidden) cerrarCampana(); });
