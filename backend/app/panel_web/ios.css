@@ -665,3 +665,8 @@ b.acento,.acento{color:var(--acento)}
 
 /* Los mapas (Leaflet) quedan debajo de la barra superior y de la bandeja: sus capas internas (z-index 400-1000) ya no se salen */
 .leaflet-container{isolation:isolate;z-index:0}
+/* Lista del buscador: casi opaca. Va dentro de la barra de vidrio, donde el desenfoque no alcanza el contenido de atrás,
+   así que con el vidrio normal se veía la pantalla a través y se confundía */
+.top .resultados{background:#14172E;-webkit-backdrop-filter:none;backdrop-filter:none;z-index:50;box-shadow:0 22px 48px rgba(0,0,0,.5)}
+[data-tema="claro"] .top .resultados{background:#FFFFFF;box-shadow:0 22px 48px rgba(33,36,77,.22)}
+.top .resultados a:hover,.top .resultados a:focus-visible{background:rgba(207,215,42,.12)}
