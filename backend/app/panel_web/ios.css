@@ -734,3 +734,19 @@ b.acento,.acento{color:var(--acento)}
 .vs-flecha:hover{background:rgba(11,13,32,.85)}.vs-ant{left:8px}.vs-sig{right:8px}.vs-flecha[hidden]{display:none}
 @media (max-width:640px){.visor{top:8px!important;left:8px!important;right:8px!important;width:auto!important;height:calc(100vh - 16px)!important;resize:none}}
 @media (prefers-reduced-motion:reduce){.visor{animation:none}.vs-lienzo img{transition:none}}
+/* ---------- Tablas que caben sin desplazarse de lado ----------
+   Las tablas anchas (8 columnas o más) se compactan: menos relleno, títulos de columna en dos líneas
+   y textos largos que bajan de línea. Los códigos, fechas y montos nunca se parten. */
+.main table th{white-space:normal;line-height:1.25;vertical-align:bottom}
+.main table td{overflow-wrap:break-word}
+.main table:has(thead th:nth-child(8)) th{padding:9px 8px;font-size:10.5px;letter-spacing:.03em}
+.main table:has(thead th:nth-child(8)) td{padding:9px 8px;font-size:13px}
+.main table:has(thead th:nth-child(8)) th:first-child,.main table:has(thead th:nth-child(8)) td:first-child{padding-left:14px}
+.main table:has(thead th:nth-child(8)) th:last-child,.main table:has(thead th:nth-child(8)) td:last-child{padding-right:14px}
+.main table:has(thead th:nth-child(11)) td{font-size:12.5px}
+.main td .pf-id,.main td .est,.main td a[href^="#orden-"],.main td[style*="text-align:right"],.main td.num{white-space:nowrap}
+.main td:has(> .pf-id:only-child){width:1%}
+/* Códigos de orden, cédulas y referencias: no se cortan en el guion */
+.nb{white-space:nowrap}
+.main td.num .total{white-space:normal;font-size:11.5px}
+.main td.num .total .nb{white-space:nowrap}
