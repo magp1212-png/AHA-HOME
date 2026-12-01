@@ -27,7 +27,7 @@ def _iso(x):
 
 def _movimientos(db: Session, desde: dt.datetime) -> list[dict]:
     filas, usuarios = [], {}
-    q = select(Evento).where(Evento.creado >= desde).order_by(Evento.id.desc())
+    q = select(Evento).join(Orden, Evento.orden_id == Orden.id).where(Orden.es_prueba.is_(False), Evento.creado >= desde).order_by(Evento.id.desc())
     for e in db.scalars(q):
         tipo = tipo_de(e.estado, e.nota)
         if not tipo:
@@ -68,7 +68,7 @@ def resumen(dias: int = 30, user: User = Depends(ventas), db: Session = Depends(
         por_tienda[m["tienda"]] += 1
         por_cajero[m["cajero"]]["servicios"] += 1
         por_cajero[m["cajero"]]["monto"] += m["_monto"]
-    en_curso = db.query(Orden).filter(Orden.estado.in_(("solicitud_enviada", "tecnico_asignado", "cita_confirmada", "en_ruta", "en_progreso"))).count()
+    en_curso = db.query(Orden).filter(Orden.es_prueba.is_(False), Orden.estado.in_(("solicitud_enviada", "tecnico_asignado", "cita_confirmada", "en_ruta", "en_progreso"))).count()
     return {"dias": dias, "nuevos": cuenta["nuevo"], "cancelados": cuenta["cancelado"], "reprogramados": cuenta["reprogramado"],
             "fallidos": cuenta["fallido"], "completados": cuenta["completado"], "en_curso": en_curso,
             "vendido_usd": svc.dinero(vendido), "ticket_usd": svc.dinero(round(vendido / len(nuevos)) if nuevos else 0),

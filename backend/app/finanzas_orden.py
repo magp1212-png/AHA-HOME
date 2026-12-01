@@ -126,7 +126,7 @@ def ficha(db: Session, o: Orden, puede_editar: bool = False) -> dict:
     cobrado = bool(ls) and all(x["estado"] == "cobrado" for x in ls)
     pendiente_liq = o.estado == "completado" and cobrado and o.liq_estado != "pagada" and tec is not None
     return {
-        "id": o.id, "codigo": o.codigo, "estado": o.estado, "estado_texto": ESTADO_TEXTO.get(o.estado, o.estado), "tipo_servicio": TIPO_SERVICIO_TEXTO.get(o.tipo_servicio, o.tipo_servicio),
+        "id": o.id, "codigo": o.codigo, "estado": o.estado, "estado_texto": ESTADO_TEXTO.get(o.estado, o.estado), "es_prueba": bool(o.es_prueba), "tipo_servicio": TIPO_SERVICIO_TEXTO.get(o.tipo_servicio, o.tipo_servicio),
         "fecha_cita": f"{o.fecha} {o.franja}", "creado": dia_caracas(o.creado), "completado": dia_caracas(o.completado_en) if o.completado_en else "",
         "tienda": o.tienda.nombre if o.tienda else "", "zona": o.zona, "municipio": getattr(o, "municipio", "") or "",
         "factura_tienda": o.numero_factura,

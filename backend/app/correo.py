@@ -26,7 +26,8 @@ def _settings() -> dict | None:
     if not ENABLED or not KEY.exists():
         return None
     try:
-        return json.loads(KEY.read_text(encoding="utf-8"))
+        # utf-8-sig: el instalador de Windows a veces deja una marca invisible (BOM) al inicio del archivo
+        return json.loads(KEY.read_text(encoding="utf-8-sig").strip())
     except (OSError, ValueError):
         log.exception("correo.key no se pudo leer")
         return None

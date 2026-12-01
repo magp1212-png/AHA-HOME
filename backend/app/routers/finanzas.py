@@ -80,19 +80,19 @@ def _vista_mov(m: MovimientoFinanciero, medios: dict, cuentas: dict) -> dict:
 def _pagos_automaticos(db: Session) -> list[dict]:
     """Lo que ya cobró el sistema: caja (servicio e inspección), presupuestos y penalidades."""
     filas = []
-    for o in db.scalars(select(Orden).where(Orden.pagado_en.is_not(None))):
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.pagado_en.is_not(None))):
         usd = o.monto_instalacion_centavos + o.inspeccion_centavos
         filas.append({"id": f"c{o.id}", "fecha": dia_caracas(o.pagado_en), "categoria_texto": "Cobro en caja", "descripcion": f"Servicio {o.codigo} · {o.cliente_nombre}",
                       "metodo": o.pago_metodo, "medio": METODO_PAGO_TEXTO.get(o.pago_metodo or "", "—"), "moneda": o.pago_moneda or moneda_de(o.pago_metodo) or "USD",
                       "monto_usd": _d(usd), "monto_bs": _d(round(usd * o.pago_tasa)) if o.pago_tasa else None, "referencia": o.pago_referencia or "",
                       "orden": o.codigo, "estado": "cobrado", "origen": "caja", "_usd": usd, "_cat": "servicio"})
-    for p in db.scalars(select(Presupuesto).where(Presupuesto.pago_registrado_en.is_not(None))):
+    for p in db.scalars(select(Presupuesto).join(Orden, Presupuesto.orden_id == Orden.id).where(Orden.es_prueba.is_(False), Presupuesto.pago_registrado_en.is_not(None))):
         filas.append({"id": f"p{p.id}", "fecha": dia_caracas(p.pago_registrado_en), "categoria_texto": "Presupuesto", "descripcion": f"Presupuesto de {p.orden.codigo}",
                       "metodo": p.pago_metodo, "medio": METODO_PAGO_TEXTO.get(p.pago_metodo or "", "—"), "moneda": p.pago_moneda or "USD",
                       "monto_usd": _d(p.a_pagar_centavos), "monto_bs": _d(round(p.a_pagar_centavos * p.pago_tasa)) if p.pago_tasa else None,
                       "referencia": p.pago_referencia or "", "orden": p.orden.codigo, "estado": "confirmado" if p.pago_confirmado_en else "por confirmar",
                       "origen": "presupuesto", "_usd": p.a_pagar_centavos, "_cat": "presupuesto"})
-    for o in db.scalars(select(Orden).where(Orden.penalidad_pagada_en.is_not(None))):
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.penalidad_pagada_en.is_not(None))):
         filas.append({"id": f"n{o.id}", "fecha": dia_caracas(o.penalidad_pagada_en), "categoria_texto": "Penalidad", "descripcion": f"Entrega fallida {o.codigo}",
                       "metodo": o.penalidad_metodo, "medio": METODO_PAGO_TEXTO.get(o.penalidad_metodo or "", "—"), "moneda": moneda_de(o.penalidad_metodo) or "USD",
                       "monto_usd": _d(o.penalidad_centavos or 0), "monto_bs": None, "referencia": o.penalidad_referencia or "", "orden": o.codigo,
@@ -219,7 +219,7 @@ def crear_movimiento(body: NuevoMovimiento, user: User = Depends(editar), db: Se
         _validar_pago(db, medio, body.cuenta_id, body.moneda, body.referencia)
     orden = body.orden.strip().upper()
     if body.tipo == "ingreso" and body.categoria in ("servicio", "inspeccion"):
-        o = db.scalar(select(Orden).where(Orden.codigo == orden)) if orden else None
+        o = db.scalar(select(Orden).where(Orden.es_prueba.is_(False), Orden.codigo == orden)) if orden else None
         if not o:
             raise HTTPException(422, "Los cobros de servicio e inspección llegan solos desde la caja. Para otro ingreso elige otra categoría.")
         if o.pagado_en:
@@ -293,7 +293,7 @@ class NuevoReclamo(BaseModel):
 
 
 def _tope_reclamo(db: Session, codigo: str, centavos: int) -> None:
-    o = db.scalar(select(Orden).where(Orden.codigo == codigo)) if codigo else None
+    o = db.scalar(select(Orden).where(Orden.es_prueba.is_(False), Orden.codigo == codigo)) if codigo else None
     if o and o.pagado_en:
         pagado = o.monto_instalacion_centavos + o.inspeccion_centavos
         if centavos > pagado:

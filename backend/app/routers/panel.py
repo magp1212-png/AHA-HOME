@@ -51,8 +51,8 @@ def resumen(dias: int = 30, user: User = Depends(panel), db: Session = Depends(g
     desde, previo = hoy - dt.timedelta(days=dias), hoy - dt.timedelta(days=2 * dias)
     us = db.scalars(select(User)).all()
     tecs = db.scalars(select(Tecnico)).all()
-    ords = db.scalars(select(Orden)).all()
-    pres = db.scalars(select(Presupuesto)).all()
+    ords = db.scalars(select(Orden).where(Orden.es_prueba.is_(False))).all()  # las órdenes de prueba no cuentan
+    pres = db.scalars(select(Presupuesto).join(Orden, Presupuesto.orden_id == Orden.id).where(Orden.es_prueba.is_(False))).all()
 
     def bloque(fechas, total):
         act = sum(1 for f in fechas if f and f >= desde)
@@ -214,24 +214,24 @@ def _tabla_ordenes(db):
             ("fecha", "Cita"), ("estado", "Estado")]
     return cols, [{"id": o.id, "creado": _fecha(o.creado), "codigo": o.codigo, "cliente": o.cliente_nombre, "servicio": TIPO_SERVICIO_TEXTO.get(o.tipo_servicio),
                    "tienda": o.tienda.nombre, "tecnico": o.tecnico.user.nombre if o.tecnico else "Sin técnico", "fecha": f"{o.fecha} {o.franja}",
-                   "estado": ESTADO_TEXTO.get(o.estado, o.estado), "_acciones": ["ficha"]} for o in db.scalars(select(Orden))]
+                   "estado": ("PRUEBA · " if o.es_prueba else "") + ESTADO_TEXTO.get(o.estado, o.estado), "_acciones": ["ficha"]} for o in db.scalars(select(Orden))]
 
 
 def _tabla_transacciones(db):
     cols = [("en", "Fecha"), ("concepto", "Concepto"), ("orden", "Orden"), ("metodo", "Método"), ("moneda", "Moneda"), ("monto_usd", "Monto USD"), ("monto_bs", "Monto Bs"),
             ("referencia", "Referencia"), ("estado", "Estado")]
     filas = []
-    for o in db.scalars(select(Orden).where(Orden.pagado_en.is_not(None))):
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.pagado_en.is_not(None))):
         usd = o.monto_instalacion_centavos + o.inspeccion_centavos
         filas.append({"id": f"c{o.id}", "en": _iso(o.pagado_en), "concepto": "Cobro en caja (instalación e inspección)", "orden": o.codigo,
                       "metodo": METODO_PAGO_TEXTO.get(o.pago_metodo or "", ""), "moneda": o.pago_moneda or "USD", "monto_usd": svc.dinero(usd),
                       "monto_bs": f"{round(usd * o.pago_tasa) / 100:.2f}" if o.pago_tasa else "—", "referencia": o.pago_referencia or "—", "estado": "Cobrado", "orden_id": o.id, "_acciones": ["ficha"]})
-    for p in db.scalars(select(Presupuesto).where(Presupuesto.pago_registrado_en.is_not(None))):
+    for p in db.scalars(select(Presupuesto).join(Orden, Presupuesto.orden_id == Orden.id).where(Orden.es_prueba.is_(False), Presupuesto.pago_registrado_en.is_not(None))):
         filas.append({"id": f"p{p.id}", "en": _iso(p.pago_registrado_en), "concepto": "Pago de presupuesto", "orden": p.orden.codigo,
                       "metodo": METODO_PAGO_TEXTO.get(p.pago_metodo or "", ""), "moneda": p.pago_moneda or "USD", "monto_usd": svc.dinero(p.a_pagar_centavos),
                       "monto_bs": f"{round(p.a_pagar_centavos * p.pago_tasa) / 100:.2f}" if p.pago_tasa else "—", "referencia": p.pago_referencia or "—",
                       "estado": "Confirmado" if p.pago_confirmado_en else "Por confirmar", "orden_id": p.orden_id, "_acciones": ["ficha"]})
-    for o in db.scalars(select(Orden).where(Orden.penalidad_pagada_en.is_not(None))):
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.penalidad_pagada_en.is_not(None))):
         filas.append({"id": f"n{o.id}", "en": _iso(o.penalidad_pagada_en), "concepto": "Penalidad por entrega fallida", "orden": o.codigo,
                       "metodo": METODO_PAGO_TEXTO.get(o.penalidad_metodo or "", ""), "moneda": "", "monto_usd": svc.dinero(o.penalidad_centavos or 0), "monto_bs": "—",
                       "referencia": o.penalidad_referencia or "—", "estado": "Pagada", "orden_id": o.id, "_acciones": ["ficha"]})
@@ -343,20 +343,86 @@ def tabla(nombre: str, q: str = "", orden: str | None = None, dir: str = "desc",
 
 @router.get("/buscar")
 def buscar(q: str, user: User = Depends(panel), db: Session = Depends(get_db)):
-    """Buscador global de la barra superior: personas, órdenes y tiendas."""
+    """Buscador global de la barra superior: personas, órdenes, pagos y referencias, movimientos de Finanzas,
+    reclamos, reportes, reseñas, mensajería, precios, QR de las tiendas y banners. Solo busca en lo que el usuario
+    tiene permiso de ver. Cada resultado trae «ir» (la pantalla a abrir) y, si aplica, «q» (el filtro a aplicar)."""
+    import unicodedata
+    from ..models import Banner, MovimientoFinanciero, PrecioItem, ReclamoFinanciero, Tienda, TiendaQR
+    norm = lambda t: unicodedata.normalize("NFD", str(t or "")).encode("ascii", "ignore").decode().lower()
+    palabras = norm(q).split()
+    if len(norm(q).strip()) < 2:
+        return []
+    coincide = lambda *campos: all(p in norm(" ".join(str(c or "") for c in campos)) for p in palabras)
     out = []
     puede = set(permisos_de(user))
+    ve_fin = "ver_finanzas" in puede
+
+    def add(tabla_, tipo, titulo, sub, ir, q_=None, id_=None, tecnico_id=None, fin=None):
+        out.append({"tabla": tabla_, "tipo": tipo, "id": id_, "tecnico_id": tecnico_id, "titulo": titulo, "sub": sub, "ir": ir, "q": q_, "fin": fin})
+
+    def hasta5(filas, cond):
+        n = 0
+        for f in filas:
+            if n >= 5:
+                return
+            if cond(f):
+                n += 1
+                yield f
+
+    # 1. Personas y órdenes (las mismas tablas del panel)
     vistos = set()
     for nombre, etiqueta in (("ordenes", "Orden"), ("clientes", "Cliente"), ("tecnicos", "Técnico instalador"), ("transportistas", "Conductor"), ("empresas", "Empresa"),
                              ("equipo", "Personal AHA HOME")):
         if PERMISO_TABLA.get(nombre) not in puede:
             continue
-        r = tabla(nombre, q=q, por_pagina=5, user=user, db=db)
-        for f in r["filas"]:
+        for f in tabla(nombre, q=q, por_pagina=5, user=user, db=db)["filas"]:
             if f.get("tecnico_id") and f["tecnico_id"] in vistos:
                 continue
             vistos.add(f.get("tecnico_id"))
-            titulo = f.get("codigo") if nombre == "ordenes" else f.get("nombre")
-            sub = f.get("cliente") if nombre == "ordenes" else " · ".join(x for x in (f.get("codigo") if nombre != "ordenes" else "", f.get("email") or f.get("tienda") or "") if x)
-            out.append({"tabla": nombre, "tipo": etiqueta, "id": f["id"], "tecnico_id": f.get("tecnico_id"), "titulo": titulo, "sub": sub})
-    return out[:20]
+            sub = " · ".join(x for x in (f.get("codigo"), f.get("email") or f.get("tienda") or "") if x)
+            if nombre == "ordenes":
+                add(nombre, etiqueta, f.get("codigo"), " · ".join(str(x) for x in (f.get("cliente"), f.get("estado")) if x),
+                    f"orden-{f['id']}" if ve_fin else "ordenes", None if ve_fin else f.get("codigo"), f["id"])
+            elif f.get("tecnico_id"):
+                add(nombre, etiqueta, f.get("nombre"), sub, f"profesional-{f['tecnico_id']}", None, f["id"], f["tecnico_id"])
+            elif nombre == "clientes":
+                add(nombre, etiqueta, f.get("nombre"), sub, f"cliente-{f['id']}", None, f["id"])
+            else:
+                add(nombre, etiqueta, f.get("nombre"), sub, nombre, f.get("nombre"), f["id"])
+    # 2. Finanzas: cobros y pagos (por referencia, método o monto), liquidaciones, movimientos y reclamos
+    if ve_fin:
+        for nombre, etiqueta in (("transacciones", "Pago"), ("liquidaciones", "Liquidación")):
+            for f in tabla(nombre, q=q, por_pagina=5, user=user, db=db)["filas"]:
+                ref = f.get("referencia") if f.get("referencia") not in (None, "—") else ""
+                add(nombre, etiqueta, f"{f.get('concepto')} · {f.get('orden')}",
+                    " · ".join(str(x) for x in (f"US$ {f.get('monto_usd')}", f.get("metodo") or f.get("tecnico"), f"Ref. {ref}" if ref else "", f.get("estado")) if x),
+                    f"orden-{f['orden_id']}" if f.get("orden_id") else nombre, None if f.get("orden_id") else f.get("orden"))
+        movs = db.scalars(select(MovimientoFinanciero).order_by(MovimientoFinanciero.id.desc()).limit(3000))
+        for m in hasta5(movs, lambda m: coincide(m.descripcion, m.referencia, m.orden_codigo, m.beneficiario, m.categoria, m.tipo, f"{m.monto_usd_centavos / 100:.2f}")):
+            add("movimientos", "Ingreso" if m.tipo == "ingreso" else "Gasto", m.descripcion or m.categoria,
+                " · ".join(x for x in (m.fecha, f"US$ {m.monto_usd_centavos / 100:.2f}", f"Ref. {m.referencia}" if m.referencia else "", m.beneficiario, m.estado) if x),
+                "finanzas", m.referencia or m.orden_codigo or m.descripcion, m.id, fin="movimientos")
+        recl = db.scalars(select(ReclamoFinanciero).order_by(ReclamoFinanciero.id.desc()).limit(1000))
+        for r in hasta5(recl, lambda r: coincide(r.cliente, r.orden_codigo, r.motivo, r.resolucion, r.estado)):
+            add("reclamos", "Reclamo", r.cliente, " · ".join(x for x in (r.orden_codigo, r.motivo[:60], r.estado) if x), "finanzas", None, r.id, fin="reclamos")
+    # 3. Centro de soporte
+    for nombre, etiqueta, campo in (("reportes", "Reporte", "texto"), ("resenas", "Reseña", "comentario"), ("mensajeria", "Mensajería", "tema")):
+        if PERMISO_TABLA.get(nombre) not in puede:
+            continue
+        for f in tabla(nombre, q=q, por_pagina=5, user=user, db=db)["filas"][:3]:
+            titulo = f.get(campo) or f.get("orden") or f.get("quien") or etiqueta
+            sub = " · ".join(str(x) for x in (f.get("orden"), f.get("quien") or f.get("cliente"), f.get("estado")) if x)
+            add(nombre, etiqueta, str(titulo)[:80], sub, nombre, q)
+    # 4. Negocio: precios, QR de las tiendas y banners
+    if "ver_tablero" in puede:
+        precios = db.scalars(select(PrecioItem).where(PrecioItem.activo.is_(True)).order_by(PrecioItem.orden))
+        for p in hasta5(precios, lambda p: coincide(p.nombre, p.categoria, p.clave, p.tipo_equipo)):
+            add("precios", "Precio", p.nombre, f"{p.categoria} · traslado US$ {p.traslado_centavos / 100:.2f} · instalación US$ {p.instalacion_centavos / 100:.2f}", "precios", None, p.id)
+    if "qr_tiendas" in puede:
+        qrs = db.execute(select(TiendaQR, Tienda).join(Tienda, TiendaQR.tienda_id == Tienda.id).where(TiendaQR.en_papelera.is_(False)))
+        for qr, t in hasta5(qrs, lambda x: coincide(x[0].nombre, x[1].nombre, x[1].zona, x[1].direccion)):
+            add("qrs", "QR de tienda", f"{t.nombre} · {qr.nombre}", f"{t.zona} · {qr.escaneos} escaneo(s)" + (" · principal" if qr.principal else ""), "qrs", None, qr.id)
+    if "banners" in puede:
+        for b in hasta5(db.scalars(select(Banner).order_by(Banner.orden)), lambda b: coincide(b.titulo, b.etiqueta, b.texto, b.boton, b.enlace)):
+            add("anuncios", "Banner", b.titulo, " · ".join(x for x in (b.etiqueta, "activo" if b.activo else "apagado") if x), "anuncios", None, b.id)
+    return out[:30]

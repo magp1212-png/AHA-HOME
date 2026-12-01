@@ -318,3 +318,43 @@ def editar_correo(cid: int, body: DatosCorreo, user: User = Depends(solo_ceo), d
     c.descripcion, c.reenviar_a, c.activo = body.descripcion.strip(), _reenvios(body.reenviar_a), body.activo
     db.commit()
     return _vista_correo(db, c)
+
+
+# ---------- Cuentas de prueba: pueden entrar aunque esté el modo equipo (pruebas reales del piloto) ----------
+from pydantic import BaseModel, Field  # noqa: E402
+
+from .. import config  # noqa: E402
+from ..models import ConfigSistema  # noqa: E402
+
+
+class CuentasPrueba(BaseModel):
+    lista: list[str] = Field(default_factory=list, max_length=50)
+
+
+@router.get("/cuentas-prueba")
+def ver_cuentas_prueba(user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+    c = db.get(ConfigSistema, "cuentas_prueba")
+    return {"lista": [x for x in (c.valor if c else "").splitlines() if x.strip()], "modo_equipo": config.SOLO_EQUIPO}
+
+
+@router.put("/cuentas-prueba")
+def guardar_cuentas_prueba(body: CuentasPrueba, user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+    """Correos o teléfonos de clientes y profesionales de prueba. Solo ellos entran mientras siga el modo equipo."""
+    import re
+    limpias = []
+    for x in body.lista:
+        x = x.strip().lower()
+        if not x:
+            continue
+        if "@" in x:
+            if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", x):
+                raise HTTPException(422, f"Correo no válido: {x}")
+        elif len(config._tel(x)) < 10:
+            raise HTTPException(422, f"Teléfono no válido: {x} (escríbelo completo, por ejemplo 0414-1234567)")
+        if x not in limpias:
+            limpias.append(x)
+    c = db.get(ConfigSistema, "cuentas_prueba") or ConfigSistema(clave="cuentas_prueba")
+    c.valor = "\n".join(limpias)
+    db.add(c)
+    db.commit()
+    return {"lista": limpias, "modo_equipo": config.SOLO_EQUIPO}

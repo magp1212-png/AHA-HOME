@@ -41,7 +41,7 @@ def libro(db: Session) -> list[dict]:
     conc = {c.clave: c.conciliado for c in db.scalars(select(Conciliacion))}
     cat_medio = lambda metodo: (por_clave[metodo].categoria if metodo in por_clave else "otro")  # noqa: E731
     filas = []
-    for o in db.scalars(select(Orden).where(Orden.pagado_en.is_not(None))):
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.pagado_en.is_not(None))):
         usd = o.monto_instalacion_centavos + o.inspeccion_centavos
         bs = round(usd * o.pago_tasa) if o.pago_tasa and (o.pago_moneda == "Bs" or moneda_de(o.pago_metodo) == "Bs") else None
         filas.append(_fila(clave=f"c{o.id}", origen="caja", fecha=dia_caracas(o.pagado_en), tipo="ingreso", concepto="Cobro en caja (servicio e inspección)",
@@ -64,7 +64,7 @@ def libro(db: Session) -> list[dict]:
                                medio=METODO_PAGO_TEXTO.get(o.penalidad_metodo or "", "—"), medio_cat=cat_medio(o.penalidad_metodo), referencia=o.penalidad_referencia,
                                usd=o.penalidad_centavos, estado="confirmado" if o.penalidad_estado == "pagada" else "por confirmar",
                                tienda=o.tienda.nombre if o.tienda else "Sin tienda", conciliado=conc.get(f"n{o.id}", False)))
-    for p in db.scalars(select(Presupuesto).where(Presupuesto.pago_registrado_en.is_not(None))):
+    for p in db.scalars(select(Presupuesto).join(Orden, Presupuesto.orden_id == Orden.id).where(Orden.es_prueba.is_(False), Presupuesto.pago_registrado_en.is_not(None))):
         o = p.orden
         usd = p.a_pagar_centavos
         bs = round(usd * p.pago_tasa) if p.pago_tasa and p.pago_moneda == "Bs" else None
@@ -145,7 +145,7 @@ def _pendientes(db: Session) -> dict:
     hoy = dt.date.fromisoformat(dia_caracas())
     dias = lambda t: (hoy - dt.date.fromisoformat(dia_caracas(t))).days if t else 0  # noqa: E731
     confirmar, cobrar, pagar = [], [], []
-    for p in db.scalars(select(Presupuesto).where(Presupuesto.estado.in_(("aprobado", "pago_registrado", "pagado")))):
+    for p in db.scalars(select(Presupuesto).join(Orden, Presupuesto.orden_id == Orden.id).where(Orden.es_prueba.is_(False), Presupuesto.estado.in_(("aprobado", "pago_registrado", "pagado")))):
         o = p.orden
         if p.estado == "pago_registrado":
             confirmar.append({"concepto": "Pago de presupuesto", "orden": o.codigo, "cliente": o.cliente_nombre,
@@ -156,18 +156,18 @@ def _pendientes(db: Session) -> dict:
         if p.estado == "pagado" and not p.compra_cliente and p.materiales_centavos:
             pagar.append({"clave": f"m{p.id}", "concepto": "Materiales del presupuesto", "orden": o.codigo, "quien": p.tecnico.user.nombre if p.tecnico else "—",
                           "dias": dias(p.pago_confirmado_en or p.pago_registrado_en), "monto_usd": _d(p.materiales_centavos), "_c": p.materiales_centavos})
-    for o in db.scalars(select(Orden).where(Orden.penalidad_estado.in_(("pendiente", "pago_registrado")))):
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.penalidad_estado.in_(("pendiente", "pago_registrado")))):
         if o.penalidad_estado == "pago_registrado":
             confirmar.append({"concepto": "Penalidad por entrega fallida", "orden": o.codigo, "cliente": o.cliente_nombre,
                               "pago": f"{METODO_PAGO_TEXTO.get(o.penalidad_metodo or '', '—')} · {o.penalidad_referencia}", "dias": dias(o.penalidad_en), "monto_usd": _d(o.penalidad_centavos)})
         elif o.penalidad_centavos:
             cobrar.append({"concepto": "Penalidad por entrega fallida", "orden": o.codigo, "cliente": o.cliente_nombre, "dias": dias(o.penalidad_en),
                            "monto_usd": _d(o.penalidad_centavos), "_c": o.penalidad_centavos})
-    for o in db.scalars(select(Orden).where(Orden.propina_en.is_not(None), Orden.propina_entregada_en.is_(None), Orden.propina_centavos > 0)):
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.propina_en.is_not(None), Orden.propina_entregada_en.is_(None), Orden.propina_centavos > 0)):
         pagar.append({"clave": f"t{o.id}", "concepto": "Propina por transferir", "orden": o.codigo, "quien": _nombre_tec(o), "dias": dias(o.propina_en),
                       "monto_usd": _d(o.propina_centavos), "_c": o.propina_centavos, "propina": True})
     reembolsadas = {m.orden_codigo for m in db.scalars(select(MovimientoFinanciero).where(MovimientoFinanciero.categoria == "reembolsos")) if m.orden_codigo}
-    for o in db.scalars(select(Orden).where(Orden.estado == "cancelado", Orden.pagado_en.is_not(None))):
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.estado == "cancelado", Orden.pagado_en.is_not(None))):
         if o.codigo not in reembolsadas:
             pagar.append({"clave": f"c{o.id}", "concepto": "Reembolso por orden cancelada", "orden": o.codigo, "quien": o.cliente_nombre,
                           "dias": dias(o.pagado_en), "monto_usd": _d(o.monto_instalacion_centavos), "_c": o.monto_instalacion_centavos})  # sin la inspección
@@ -308,7 +308,7 @@ def tablero(desde: str | None = None, hasta: str | None = None, user: User = Dep
 
 def _sistema(db: Session, tienda_id: int, dia: str) -> list[dict]:
     filas = {k: {"metodo": k, "texto": t, "moneda": mon, "cobros": 0, "sistema": 0} for k, t, mon in METODOS_CAJA}
-    for o in db.scalars(select(Orden).where(Orden.tienda_id == tienda_id, Orden.pagado_en.is_not(None))):
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.tienda_id == tienda_id, Orden.pagado_en.is_not(None))):
         if dia_caracas(o.pagado_en) != dia or o.pago_metodo not in filas:
             continue
         f = filas[o.pago_metodo]
