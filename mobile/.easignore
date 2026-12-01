@@ -1,0 +1,11 @@
+# Lo que NO se sube a Expo al compilar la app (Expo instala las librerías por su cuenta en la nube).
+# Sin este archivo se subían ~200 MB por compilación.
+node_modules/
+.expo/
+dist/
+web-build/
+*.log
+*.tmp
+# Llaves y tokens nunca van a Expo ni al repositorio
+.expo-token.txt
+*.key
