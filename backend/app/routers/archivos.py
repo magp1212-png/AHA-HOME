@@ -17,12 +17,15 @@ TIPOS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "imag
 
 @router.post("/archivos")
 async def subir(archivo: UploadFile = File(...), user: User = Depends(current_user)):
-    ext = TIPOS.get(archivo.content_type or "")
+    es_pdf = (archivo.content_type or "") == "application/pdf"
+    ext = ".pdf" if es_pdf else TIPOS.get(archivo.content_type or "")
     if not ext:
-        raise HTTPException(415, "Solo se aceptan fotos (JPG, PNG, WEBP o HEIC)")
+        raise HTTPException(415, "Solo se aceptan fotos (JPG, PNG, WEBP o HEIC) o documentos PDF")
     data = await archivo.read(config.MAX_IMAGE_BYTES + 1)
     if len(data) > config.MAX_IMAGE_BYTES:
-        raise HTTPException(413, "La foto pesa demasiado (máximo 6 MB)")
+        raise HTTPException(413, "El archivo pesa demasiado (máximo 6 MB)")
+    if es_pdf and not data.startswith(b"%PDF-"):  # que sea de verdad un PDF, no otra cosa con ese nombre
+        raise HTTPException(415, "El archivo no es un PDF válido")
     nombre = secrets.token_urlsafe(18) + ext  # nombre imposible de adivinar
     almacen.guardar(nombre, data)
     return {"url": f"/archivos/{nombre}"}

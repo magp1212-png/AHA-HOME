@@ -18,6 +18,9 @@ from .routers import admin, archivos, auth, banners, chat, empresas, registros, 
 log = logging.getLogger("ahahome")
 app = FastAPI(title="AHA HOME API", version=config.APP_VERSION)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+# Respuestas comprimidas (el panel.js pasa de ~340 KB a ~80 KB; las tablas y el buscador también viajan más livianos)
+from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -96,6 +99,9 @@ async def security_headers(request: Request, call_next):
         pass
     for k, v in SECURITY_HEADERS.items():
         response.headers.setdefault(k, v)
+    # Archivos del panel con versión (panel.js?v=…): el navegador los guarda un año, porque cada versión nueva cambia el «v»
+    if response.status_code == 200 and request.url.path.startswith("/panel/") and "v=" in request.url.query:
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
 
 
@@ -210,13 +216,21 @@ def salud():
 _PANEL = pathlib.Path(__file__).resolve().parent / "panel_web"
 
 
+_HUELLA: dict = {}
+
+
 def _version_panel() -> str:
-    """Huella de los archivos del panel: cambia con cada publicación, así nadie se queda con una versión vieja guardada."""
+    """Huella de los archivos del panel: cambia con cada publicación, así nadie se queda con una versión vieja guardada.
+    Se recalcula solo si algún archivo cambió (antes se leían todos en cada visita)."""
     import hashlib
-    h = hashlib.sha256()
-    for f in sorted(_PANEL.glob("*.*")):
-        h.update(f.read_bytes())
-    return h.hexdigest()[:10]
+    archivos = sorted(_PANEL.glob("*.*"))
+    marca = tuple((f.name, f.stat().st_mtime_ns, f.stat().st_size) for f in archivos)
+    if _HUELLA.get("marca") != marca:
+        h = hashlib.sha256()
+        for f in archivos:
+            h.update(f.read_bytes())
+        _HUELLA.update(marca=marca, v=h.hexdigest()[:10])
+    return _HUELLA["v"]
 
 
 @app.get("/panel", include_in_schema=False)

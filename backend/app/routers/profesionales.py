@@ -77,9 +77,10 @@ def _obligatorios(t: Tecnico) -> list[dict]:
     out = [{"tipo": k, "texto": TIPOS_DOCUMENTO[k], "para": "conducir" if k in OBLIGATORIOS_CONDUCTOR else "comun",
             "estado": pend.get(k, "ok")} for k in obligatorios_de(t)]
     if not t.es_ayudante:  # todo profesional: foto con la cédula y verificación facial (biometría) desde la app
-        out[2:2] = [{"tipo": "selfie_cedula", "texto": "Foto con la cédula", "para": "comun", "estado": "ok" if t.selfie_cedula else "falta"},
-                    {"tipo": "verificacion_facial", "texto": "Verificación facial", "para": "comun",
-                     "estado": "ok" if t.foto_rostro and t.rostro_resultado in ("coincide", "revision_manual") else "vencido" if t.rostro_resultado == "no_coincide" else "falta"}]
+        oficina = t.rostro_resultado == "oficina"
+        out[2:2] = [{"tipo": "selfie_cedula", "texto": "Foto con la cédula", "para": "comun", "estado": "ok" if t.selfie_cedula or oficina else "falta"},
+                    {"tipo": "verificacion_facial", "texto": "Verificación facial" + (" · en persona" if oficina else ""), "para": "comun",
+                     "estado": "ok" if oficina or (t.foto_rostro and t.rostro_resultado != "no_coincide") else "vencido" if t.rostro_resultado == "no_coincide" else "falta"}]
     return out
 
 
@@ -108,6 +109,8 @@ def vista(db: Session, t: Tecnico, user: User) -> dict:
                       "intentos": t.rostro_intentos, "huella": t.huella_registrada, "alta_en": _iso(t.alta_en), "alta_por": alta_por.nombre if alta_por else None},
         "documentos": [_doc(d) for d in sorted(t.documentos, key=lambda d: d.id)], "licencia": estado_licencia(t),
         "obligatorios": _obligatorios(t),
+        "requisitos_alta": [] if t.verificado else __import__("app.routers.supervisor", fromlist=["requisitos_faltantes"]).requisitos_faltantes(t), "alta_excepciones": t.alta_excepciones or [],
+        "puede_alta_sin_requisitos": "alta_sin_requisitos" in permisos_de(user),
         "jefe": {"id": jefe.id, "nombre": jefe.user.nombre, "codigo": codigos.profesional(jefe)} if jefe else None,
         "clausula_aceptada_en": _iso(t.clausula_aceptada_en),
         "ayudantes": [{"id": a.id, "nombre": a.user.nombre, "codigo": codigos.profesional(a), "cedula": a.user.cedula or "", "verificado": a.verificado}
@@ -124,7 +127,7 @@ def vista(db: Session, t: Tecnico, user: User) -> dict:
         "catalogo": {"especialidades": list(ESPECIALIDADES), "vehiculos": list(TIPOS_VEHICULO), "grupos": list(GRUPOS),
                      "tiendas": [{"id": x.id, "nombre": x.nombre} for x in db.scalars(select(Tienda).order_by(Tienda.id))],
                      "municipios": municipios.catalogo(),
-                     "tipos_documento": TIPOS_DOCUMENTO, "formacion_tipos": formacion.TIPOS, "formacion_areas": formacion.AREAS,
+                     "tipos_documento": ({} if t.es_ayudante else {"selfie_cedula": "Foto con la cédula (verificación de identidad)", "foto_rostro": "Foto del rostro (verificación de identidad)"}) | TIPOS_DOCUMENTO, "formacion_tipos": formacion.TIPOS, "formacion_areas": formacion.AREAS,
                      "jefes": [{"id": x.id, "nombre": x.user.nombre, "codigo": codigos.profesional(x)} for x in db.scalars(select(Tecnico).where(Tecnico.es_ayudante.is_(False), Tecnico.tienda_id == t.tienda_id))]},
         "puede_editar": "editar_profesionales" in permisos_de(user), "puede_eliminar": "eliminar_registros" in permisos_de(user),
     }
@@ -344,6 +347,24 @@ def nuevo_pin(tid: int, user: User = Depends(_EQUIPO), db: Session = Depends(get
     notificar(db, t.user_id, "Nueva clave de acceso", "La oficina te asignó una clave nueva. Pídela en persona.")
     db.commit()
     return {"pin": clave, "clave": clave}
+
+
+class VerificacionOficina(BaseModel):
+    nota: str = Field(default="", max_length=200)
+
+
+@router.post("/{tid}/verificacion-oficina")
+def verificar_en_persona(tid: int, body: VerificacionOficina, user: User = Depends(_EQUIPO), db: Session = Depends(get_db)):
+    """La oficina comprobó en persona que es quien dice ser (cara y cédula): reemplaza el escaneo facial y la foto con la cédula de la app."""
+    exigir_permiso(user, "altas_tecnicos")
+    t = _tec(db, user, tid)
+    if t.es_ayudante:
+        raise HTTPException(422, "El ayudante se verifica con su foto de perfil y su cédula")
+    t.rostro_resultado = "oficina"
+    db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="verificó su identidad en persona en la oficina (cara y cédula)",
+                        despues=body.nota.strip()[:200]))
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/{tid}/reescaneo")

@@ -42,6 +42,8 @@ UTC_OFFSET_HOURS = -4
 # El cliente puede reprogramar sin costo hasta estas horas antes del inicio de su franja (y antes del retiro).
 REPROGRAMAR_HORAS_ANTES = int(os.environ.get("AHAHOME_REPROGRAMAR_HORAS", "3"))
 PAUSA_INSPECCION_HORAS = int(os.environ.get("AHAHOME_PAUSA_INSPECCION_HORAS", "48"))
+# Segundos que se reutilizan los indicadores del Panel principal (0 = recalcular siempre)
+RESUMEN_CACHE_SEG = int(os.environ.get("AHAHOME_RESUMEN_CACHE_SEG", "30"))
 # Costo de la visita de inspección (USD); se suma al pago del presupuesto cuando el cliente la pidió.
 # Teléfono del centro de control (si está vacío, se usa el del técnico supervisor de la tienda o el del supervisor)
 TELEFONO_CONTROL = os.environ.get("AHAHOME_TELEFONO_CONTROL", "").strip()
