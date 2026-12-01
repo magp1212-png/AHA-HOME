@@ -6,14 +6,14 @@ module.exports = () => ({
     name: "AHA HOME",
     slug: "aha-home",
     scheme: "ahahome",
-    version: "1.2.1",
+    version: "1.2.4",
     orientation: "portrait",
     userInterfaceStyle: "light",
     icon: "./assets/icon.png",
     splash: { image: "./assets/splash.png", resizeMode: "cover", backgroundColor: "#21244D" },
     ios: {
       bundleIdentifier: "com.ahahome.app",
-      buildNumber: "2",
+      buildNumber: "3",
       appleTeamId: "RBX8RRR6ZU",  // el mismo equipo de Apple de anunciate
       supportsTablet: true,  // la caja Damasco usa tablet
       config: { usesNonExemptEncryption: false },
@@ -24,7 +24,7 @@ module.exports = () => ({
     },
     android: {
       package: "com.ahahome.app",
-      versionCode: 2,
+      versionCode: 3,
       adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#21244D" },
       permissions: ["CAMERA", "USE_BIOMETRIC", "USE_FINGERPRINT", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
       // Firebase (FCM) para el push en Android, igual que anunciate: en EAS viene de la variable de archivo
