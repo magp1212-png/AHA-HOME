@@ -670,3 +670,22 @@ b.acento,.acento{color:var(--acento)}
 .top .resultados{background:#14172E;-webkit-backdrop-filter:none;backdrop-filter:none;z-index:50;box-shadow:0 22px 48px rgba(0,0,0,.5)}
 [data-tema="claro"] .top .resultados{background:#FFFFFF;box-shadow:0 22px 48px rgba(33,36,77,.22)}
 .top .resultados a:hover,.top .resultados a:focus-visible{background:rgba(207,215,42,.12)}
+/* Perfil de empresa aliada */
+.emp-ks{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:6px}
+.emp-k{padding:10px 12px;border-radius:14px;background:var(--vidrio2);border:1px solid var(--filo);display:flex;flex-direction:column;gap:2px;min-width:0}
+.emp-k small{color:var(--suave);font-size:12px}.emp-k b{font-size:20px;letter-spacing:-.02em}.emp-k em{font-style:normal;font-size:11.5px;color:var(--suave)}
+.emp-barras{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;height:120px;align-items:end;margin:4px 0 10px}
+.emp-bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px;font-size:11.5px}
+.emp-bar span{width:70%;max-width:34px;min-height:3px;border-radius:7px 7px 3px 3px;background:linear-gradient(180deg,#E6EC7A,#CFD72A)}
+.emp-bar b{font-size:12px}.emp-bar small{color:var(--suave)}
+.emp-met{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;font-size:13px;margin:5px 0}
+.emp-met i{height:8px;border-radius:4px;background:var(--vidrio2);overflow:hidden}.emp-met i b{display:block;height:100%;background:#CFD72A;border-radius:4px}
+.emp-met span:last-child{color:var(--suave);white-space:nowrap}
+.pf-b > .emp-ks,.pf-b > .emp-barras,.pf-b > .emp-met{grid-column:1/-1}
+.emp-ks{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+@media (max-width:520px){.emp-met{grid-template-columns:90px 1fr;}.emp-met span:last-child{grid-column:1/-1;text-align:right;margin-top:-4px}}
+/* Barra de las tablas: buscador y botón «＋ Nuevo» */
+.tb-barra{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.tb-barra #bq{flex:0 1 340px}
+.btn.rojo:disabled{opacity:.45;cursor:not-allowed}
+.emp-pin i{display:block;width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#CFD72A;border:3px solid #21244D;box-shadow:0 4px 10px rgba(0,0,0,.35)}

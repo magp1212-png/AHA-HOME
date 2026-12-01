@@ -56,8 +56,10 @@ PERMISOS = [
     ("activar_cuentas", "Editar", "Activar o desactivar cuentas"),
     ("finanzas", "Editar", "Finanzas: pagos, gastos, reclamos, bancos y tipos de pago"),
     ("diseno", "Editar", "Diseño de la app: colores, textos, menús y avisos"),
-    ("editar_profesionales", "Editar", "Editar perfiles de técnicos, transportistas y ayudantes"),
-    ("editar_clientes", "Editar", "Editar datos de clientes"),
+    ("editar_profesionales", "Editar", "Agregar y editar técnicos, conductores y ayudantes"),
+    ("editar_clientes", "Editar", "Agregar y editar clientes"),
+    ("editar_empresas", "Editar", "Agregar y editar empresas aliadas"),
+    ("eliminar_registros", "Editar", "Eliminar clientes, empresas aliadas, conductores y técnicos (quedan archivados con su historial)"),
 ]
 CLAVES_PERMISO = [p[0] for p in PERMISOS]
 TEXTO_PERMISO = {p[0]: p[2] for p in PERMISOS}

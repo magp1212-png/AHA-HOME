@@ -133,6 +133,10 @@ class User(Base):
     push_token: Mapped[str | None] = mapped_column(String(200))
     tienda_id: Mapped[int | None] = mapped_column(ForeignKey("tiendas.id"))  # agentes y supervisores
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    # Eliminado desde el panel (con permiso «eliminar_registros»): queda archivado con su historial, no entra y no aparece en las tablas
+    eliminado_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    eliminado_por: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    eliminado_motivo: Mapped[str] = mapped_column(String(200), default="")
 
     tecnico: Mapped["Tecnico | None"] = relationship(back_populates="user", uselist=False, foreign_keys="Tecnico.user_id")
 
@@ -146,6 +150,9 @@ class Tienda(Base):
     lat: Mapped[float] = mapped_column(Float)
     lng: Mapped[float] = mapped_column(Float)
     qr_token: Mapped[str] = mapped_column(String(40), default="")  # QR fijo de la tienda (lo genera el superadmin)
+    eliminada_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)  # archivada desde el panel; conserva su historial
+    eliminada_por: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    eliminada_motivo: Mapped[str] = mapped_column(String(200), default="")
 
 
 class VisitaRetiro(Base):

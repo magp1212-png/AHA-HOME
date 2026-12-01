@@ -34,7 +34,7 @@ def normalizar_franja(v: str) -> str:
 @router.get("/tiendas")
 def tiendas(db: Session = Depends(get_db)):
     return [{"id": t.id, "nombre": t.nombre, "zona": t.zona, "direccion": t.direccion, "lat": t.lat, "lng": t.lng}
-            for t in db.scalars(select(Tienda).order_by(Tienda.id))]
+            for t in db.scalars(select(Tienda).where(Tienda.eliminada_en.is_(None)).order_by(Tienda.id))]
 
 
 class ArticuloIn(BaseModel):

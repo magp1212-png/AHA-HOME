@@ -26,8 +26,8 @@ def _iso(x):
 
 def _cliente(db: Session, cid: int) -> User:
     u = db.get(User, cid)
-    if not u or u.rol != "cliente":
-        raise HTTPException(404, "Cliente no encontrado")
+    if not u or u.rol != "cliente" or u.eliminado_en:
+        raise HTTPException(404, "Cliente no encontrado (o fue eliminado)")
     return u
 
 
@@ -90,7 +90,7 @@ def vista(db: Session, u: User, user: User) -> dict:
                     "incidencias": [{"en": _iso(i.creado), "texto": i.texto, "abierta": i.abierta} for i in incid],
                     "reclamos": [{"en": _iso(r.creado), "orden": r.orden_codigo, "motivo": r.motivo, "monto": svc.dinero(r.monto_centavos), "estado": r.estado} for r in reclamos]},
         "cambios": [{"en": _iso(c.creado), "quien": quien.get(c.user_id, "—"), "texto": c.texto, "antes": c.antes, "despues": c.despues} for c in cambios],
-        "puede_editar": "editar_clientes" in permisos_de(user),
+        "puede_editar": "editar_clientes" in permisos_de(user), "puede_eliminar": "eliminar_registros" in permisos_de(user),
     }
 
 
