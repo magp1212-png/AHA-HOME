@@ -106,6 +106,9 @@ def liquidar(oid: int, body: PagoLiquidacion, user: User = Depends(editar), db: 
     o.liq_referencia, o.liq_banco, o.liq_medio_id, o.liq_cuenta_id = body.referencia.strip(), body.banco.strip(), body.medio_id, body.cuenta_id
     o.liq_en, o.liq_por = ahora(), user.id
     nombre = o.tecnico.user.nombre if o.tecnico and o.tecnico.user else "profesional"
+    if o.es_prueba:  # orden de prueba: la ficha queda pagada, pero no entra a la contabilidad
+        db.commit()
+        return fo.ficha(db, o, True)
     db.add(MovimientoFinanciero(fecha=(body.fecha.isoformat() if body.fecha else dia_caracas()), tipo="gasto", categoria="pago_tecnicos",
                                 descripcion=f"Liquidación de {o.codigo} · desde {body.banco.strip()}", monto_centavos=monto, moneda=body.moneda, tasa=tasa,
                                 monto_usd_centavos=usd, medio_id=body.medio_id, cuenta_id=body.cuenta_id, referencia=body.referencia.strip(),
@@ -120,12 +123,25 @@ def _rango(desde: str | None, hasta: str | None) -> tuple[str, str]:
     return desde, hasta
 
 
+class MarcaPrueba(BaseModel):
+    es_prueba: bool
+
+
+@router.put("/ordenes/{oid}/prueba")
+def marcar_prueba(oid: int, body: MarcaPrueba, user: User = Depends(editar), db: Session = Depends(get_db)):
+    """Marca o desmarca una orden como de prueba: las de prueba no cuentan en Finanzas, Ventas ni indicadores."""
+    o = _orden(db, oid)
+    o.es_prueba = body.es_prueba
+    db.commit()
+    return fo.ficha(db, o, True)
+
+
 @router.get("/liquidaciones-servicio")
 def informe_liquidaciones(desde: str | None = None, hasta: str | None = None, estado: str = "", user: User = Depends(ver), db: Session = Depends(get_db)):
     """Informe de liquidaciones con las columnas del Excel «Informe_Campos_Liquidacion»: órdenes completadas del período."""
     desde, hasta = _rango(desde, hasta)
     filas = []
-    for o in db.scalars(select(Orden).where(Orden.estado == "completado", Orden.tecnico_id.is_not(None)).order_by(Orden.id.desc())):
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.estado == "completado", Orden.tecnico_id.is_not(None)).order_by(Orden.id.desc())):
         dia = dia_caracas(o.completado_en or o.creado)
         if not desde <= dia <= hasta:
             continue
@@ -141,7 +157,7 @@ def lista_ordenes(desde: str | None = None, hasta: str | None = None, user: User
     """Lista de órdenes cobradas con descuentos (columnas del Excel «Informe_Super_Administrador_Lista»)."""
     desde, hasta = _rango(desde, hasta)
     filas = []
-    for o in db.scalars(select(Orden).where(Orden.pagado_en.is_not(None)).order_by(Orden.id.desc())):
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.pagado_en.is_not(None)).order_by(Orden.id.desc())):
         dia = dia_caracas(o.pagado_en)
         if not desde <= dia <= hasta:
             continue
@@ -167,7 +183,7 @@ def exportar_odoo(desde: str | None = None, hasta: str | None = None, user: User
     Una fila por concepto; el número fiscal queda vacío mientras no se defina quién lo emite."""
     desde, hasta = _rango(desde, hasta)
     filas = []
-    for o in db.scalars(select(Orden).where(Orden.pagado_en.is_not(None)).order_by(Orden.id)):
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.pagado_en.is_not(None)).order_by(Orden.id)):
         dia = dia_caracas(o.pagado_en)
         if not desde <= dia <= hasta:
             continue

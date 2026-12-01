@@ -1826,9 +1826,18 @@
     if (S.disSec === "marca") {
       f.innerHTML = inp("marca.nombre", "Nombre de la app", D.marca.nombre, 'maxlength="30"') + inp("marca.eslogan", "Eslogan", D.marca.eslogan, 'maxlength="60"') + `<div class="total" style="margin:-4px 0 8px">Por ahora la app no muestra el eslogan en ninguna pantalla.</div>` +
         `<label class="flab">Colores</label><div class="colores">${[["marino", "Principal (azul marino)"], ["lima", "Acento (lima)"], ["naranja", "Botones de acción (naranja)"], ["fondo", "Fondo de pantallas"]]
-          .map(([k, t]) => `<label class="color"><input type="color" data-c="${k}" value="${D.marca.colores[k]}"><span><b>${t}</b><small>${D.marca.colores[k]}</small></span></label>`).join("")}</div>
+          .map(([k, t]) => `<div class="color"><input type="color" data-c="${k}" value="${D.marca.colores[k]}" title="Elegir el color en la paleta" aria-label="${t}: elegir en la paleta"><span><b>${t}</b><input class="hex" data-hex="${k}" value="${D.marca.colores[k]}" maxlength="7" spellcheck="false" autocomplete="off" aria-label="${t}: código del color" placeholder="#RRGGBB"></span></div>`).join("")}</div>
+        <div class="total" style="margin:2px 0 6px">Toca el cuadro para elegir en la paleta o escribe el código (por ejemplo #21244D).</div>
         <button class="enlace" id="dfab" style="align-self:flex-start">Volver a los colores de fábrica</button>`;
-      f.querySelectorAll("[data-c]").forEach((x) => (x.oninput = () => { D.marca.colores[x.dataset.c] = x.value.toUpperCase(); x.nextElementSibling.querySelector("small").textContent = x.value.toUpperCase(); cambio(); }));
+      f.querySelectorAll("[data-c]").forEach((x) => (x.oninput = () => { const v = x.value.toUpperCase(), h = f.querySelector(`[data-hex="${x.dataset.c}"]`); D.marca.colores[x.dataset.c] = v; h.value = v; h.classList.remove("malo"); cambio(); }));
+      // Código escrito a mano: acepta «21244d», «#21244D» o la forma corta «#abc»; se aplica apenas es válido
+      const hexValido = (t) => { let v = t.trim().replace(/^#?/, "#").toUpperCase(); if (/^#[0-9A-F]{3}$/.test(v)) v = "#" + [...v.slice(1)].map((c) => c + c).join(""); return /^#[0-9A-F]{6}$/.test(v) ? v : null; };
+      f.querySelectorAll("[data-hex]").forEach((h) => {
+        const k = h.dataset.hex, paleta = f.querySelector(`[data-c="${k}"]`);
+        h.oninput = () => { const v = hexValido(h.value); h.classList.toggle("malo", !v && h.value.trim() !== ""); if (v && /^#?[0-9A-Fa-f]{6}$/.test(h.value.trim())) { D.marca.colores[k] = v; paleta.value = v; cambio(); } };
+        h.onchange = h.onblur = () => { const v = hexValido(h.value); if (v) { D.marca.colores[k] = v; paleta.value = v; h.value = v; cambio(); } else h.value = D.marca.colores[k]; h.classList.remove("malo"); };
+        h.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); h.blur(); } };
+      });
       $("#dfab").onclick = () => { D.marca.colores = { ...S.dis.defecto.marca.colores }; formDiseno(D, cambio); cambio(); };
     } else if (S.disSec === "portada") {
       f.innerHTML = inp("portada.titulo", "Título", D.portada.titulo, 'maxlength="60"') + `<label class="flab">Texto debajo del título</label><textarea class="finp" rows="3" data-r="portada.subtitulo" maxlength="180">${esc(D.portada.subtitulo)}</textarea>` +
@@ -1924,6 +1933,17 @@
     if (c.rep && puede("reportes")) l.push({ n: c.rep, t: "Reportes abiertos", r: "reportes", i: "⚠" });
     return l;
   }
+  // Cierra la bandeja deslizándola de izquierda a derecha (la misma animación con la que entra, al revés)
+  function cerrarCampana() {
+    const m = document.getElementById("camm");
+    if (!m || m.hidden || m.classList.contains("saliendo")) return;
+    const v = m.nextElementSibling && m.nextElementSibling.classList.contains("cam-velo") ? m.nextElementSibling : null;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || m.parentElement !== document.body) { m.hidden = true; return; }
+    m.classList.add("saliendo"); if (v) v.classList.add("saliendo");
+    let hecho = false;
+    const fin = () => { if (hecho) return; hecho = true; m.classList.remove("saliendo"); if (v) v.classList.remove("saliendo"); m.hidden = true; };
+    m.addEventListener("animationend", fin, { once: true }); setTimeout(fin, 450);
+  }
   function pintarCampana() {
     const m = $("#camm"), ns = S.notis || [], tab = S.camTab || "nuevas";
     const nuevas = ns.filter((n) => !n.leida), leidas = ns.filter((n) => n.leida), lista = tab === "nuevas" ? nuevas : leidas, pend = pendientesCampana();
@@ -1936,13 +1956,13 @@
           : tab === "nuevas" && pend.length ? "" : `<div class="fin-vacio">${tab === "nuevas" ? "Estás al día: no hay avisos nuevos." : "Todavía no hay avisos leídos."}</div>`}</div>
       ${puede("ventas") ? `<a class="cm-pie" href="#ventas">Ver todo en Ventas ›</a>` : ""}`;
     m.querySelectorAll("[data-ct]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); S.camTab = b.dataset.ct; pintarCampana(); }));
-    m.querySelectorAll("a.cm-i").forEach((a) => (a.onclick = () => { m.hidden = true; }));
-    $("#cmx").onclick = (e) => { e.stopPropagation(); m.hidden = true; };
+    m.querySelectorAll("a.cm-i").forEach((a) => (a.onclick = () => cerrarCampana()));
+    $("#cmx").onclick = (e) => { e.stopPropagation(); cerrarCampana(); };
     const t = $("#cmtodas"); if (t) t.onclick = async (e) => { e.stopPropagation(); await api("/notificaciones/leer", { body: {} }); revisarCampana(true); };
-    m.querySelectorAll("[data-n]").forEach((x) => (x.onclick = async () => { await api(`/notificaciones/${x.dataset.n}/leer`, { body: {} }).catch(() => {}); m.hidden = true; if (puede("ventas")) location.hash = "ventas"; revisarCampana(true); }));
+    m.querySelectorAll("[data-n]").forEach((x) => (x.onclick = async () => { await api(`/notificaciones/${x.dataset.n}/leer`, { body: {} }).catch(() => {}); cerrarCampana(); if (puede("ventas")) location.hash = "ventas"; revisarCampana(true); }));
   }
-  document.addEventListener("click", (e) => { const m = document.getElementById("camm"); if (m && !m.hidden && !e.target.closest(".campana, .cam-menu")) m.hidden = true; });
-  document.addEventListener("keydown", (e) => { const m = document.getElementById("camm"); if (e.key === "Escape" && m && !m.hidden) m.hidden = true; });
+  document.addEventListener("click", (e) => { const m = document.getElementById("camm"); if (m && !m.hidden && !e.target.closest(".campana, .cam-menu")) cerrarCampana(); });
+  document.addEventListener("keydown", (e) => { const m = document.getElementById("camm"); if (e.key === "Escape" && m && !m.hidden) cerrarCampana(); });
 
   // ---------- Departamento de ventas ----------
   const VEN_TABS = [["resumen", "Resumen"], ["nuevo", "Nuevos"], ["cancelado", "Cancelados"], ["reprogramado", "Reprogramados"], ["fallido", "Entregas fallidas"], ["completado", "Completados"]];
@@ -2001,6 +2021,21 @@
     $("#nu").onclick = () => fichaUsuario(cat, ts, null);
     $("#nceo").onclick = () => fichaUsuario(cat, ts, null, "ceo");
     main.querySelectorAll("[data-u]").forEach((b) => (b.onclick = () => fichaUsuario(cat, ts, us[b.dataset.u])));
+    // Cuentas de prueba: clientes y profesionales que pueden entrar aunque siga el modo equipo
+    const cp = await api("/ceo/cuentas-prueba").catch(() => null);
+    if (!cp) return;
+    main.insertAdjacentHTML("beforeend", `<div class="card quieta" style="margin-top:16px;padding:18px 20px">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:16px">Cuentas de prueba</b>
+        <span class="est ${cp.modo_equipo ? "pend" : "ok"}">${cp.modo_equipo ? "Modo equipo activo" : "App abierta a todos"}</span></div>
+      <p class="total" style="margin:6px 0 10px">Mientras siga el modo equipo, solo estos clientes y profesionales pueden registrarse y entrar a la app, para hacer pruebas reales con teléfonos. Escribe un correo o un teléfono por línea.</p>
+      <textarea id="cp-lista" class="finp" rows="5" style="width:100%;font-family:inherit" placeholder="cliente.prueba@gmail.com&#10;0414-1234567">${esc(cp.lista.join("\n"))}</textarea>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:10px"><button class="btn pri" id="cp-g">Guardar cuentas de prueba</button><span class="total" id="cp-m"></span></div></div>`);
+    $("#cp-g").onclick = async () => {
+      try {
+        const r = await api("/ceo/cuentas-prueba", { method: "PUT", body: { lista: $("#cp-lista").value.split("\n") } });
+        $("#cp-lista").value = r.lista.join("\n"); $("#cp-m").textContent = `Guardado: ${r.lista.length} cuenta(s) de prueba.`;
+      } catch (e) { $("#cp-m").textContent = e.message; }
+    };
   }
   function fichaUsuario(cat, ts, u, rolPedido) {
     document.querySelector(".cajon")?.remove();
@@ -2127,7 +2162,7 @@
     const [g, t] = TITULOS[S.ruta] || ["", S.ruta];
     if (!soloContenido || !$(".main")) {
       app.innerHTML = `<div class="top"><button class="hamb" id="hamb">☰</button><div class="marca"><svg><use href="#logo"/></svg>AHA HOME</div>
-        <div class="buscar"><input id="bg" placeholder="Presiona / para buscar"><div class="resultados" id="rg" style="display:none"></div></div><div class="esp"></div>
+        <div class="buscar"><input id="bg" placeholder="Busca lo que sea · presiona /" autocomplete="off" aria-label="Buscar en todo el panel"><div class="resultados" id="rg" style="display:none"></div></div><div class="esp"></div>
         <button class="ico-btn" id="tema" title="Tema claro u oscuro">${document.documentElement.dataset.tema === "oscuro" ? "☀" : "☾"}</button>
         <div class="campana"><button class="ico-btn" id="cam" title="Notificaciones">🔔<span class="badge" id="camn" hidden></span></button><div class="cam-menu" id="camm" hidden></div></div>
         <div class="usuario"><button class="ico-btn usr-btn" id="um" title="${esc(S.yo.nombre)}" aria-haspopup="menu" aria-expanded="false"><span class="usr-ini">${esc(String(S.yo.nombre || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase())}</span><span class="usr-nom">${esc(S.yo.nombre)}</span><span class="usr-fl">${CHEV}</span></button><div class="menu" id="umm" style="display:none"><button disabled>${S.yo.es_ceo ? "CEO" : S.yo.rol === "superadmin" ? "Superadministrador" : S.yo.rol === "ventas" ? "Departamento de ventas" : "Centro de control"}</button><button id="mic">🔑 Cambiar mi clave</button><button id="sal">Cerrar sesión</button></div></div></div>
@@ -2139,23 +2174,53 @@
         // La bandeja se desliza desde el borde: va directo en <body> para que la barra superior (vidrio) no la recorte
         if (m.parentElement !== document.body) {
           document.querySelectorAll("body > .cam-menu, body > .cam-velo").forEach((x) => x.remove());
-          const v = document.createElement("div"); v.className = "cam-velo"; v.onclick = () => { m.hidden = true; };
+          const v = document.createElement("div"); v.className = "cam-velo"; v.onclick = () => cerrarCampana();
           document.body.append(m, v);
         }
-        m.hidden = !m.hidden; if (!m.hidden) pintarCampana();
+        if (!m.hidden) { cerrarCampana(); return; }
+        m.classList.remove("saliendo"); m.hidden = false; pintarCampana();
       };
       revisarCampana(true);
       $("#um").onclick = (e) => { e.stopPropagation(); const m = $("#umm"), abre = m.style.display === "none"; m.style.display = abre ? "block" : "none"; $("#um").setAttribute("aria-expanded", abre); $("#um").classList.toggle("abierto", abre); };
       $("#sal").onclick = () => salir(true);
       $("#mic").onclick = () => { $("#umm").style.display = "none"; miClave(); };
       const bg = $("#bg"), rg = $("#rg"); let tm;
-      bg.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => {
-        if (bg.value.trim().length < 2) { rg.style.display = "none"; return; }
-        const rs = await api(`/panel-api/buscar?q=${encodeURIComponent(bg.value)}`);
-        rg.innerHTML = rs.length ? rs.map((x) => `<a href="#${x.tecnico_id ? "profesional-" + x.tecnico_id : x.tabla === "clientes" ? "cliente-" + x.id : x.tabla}" ${x.tecnico_id || x.tabla === "clientes" ? "" : `data-q="${esc(x.titulo)}"`}><span class="est neutro">${x.tipo}</span><span>${esc(x.titulo)}<br><small>${esc(x.sub)}</small></span></a>`).join("") : `<a>Sin resultados</a>`;
+      // Buscador: primero las pantallas del panel (al instante), luego todo lo que hay dentro (servidor)
+      const sinAc = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const pantallas = () => {
+        const l = [];
+        for (const m of MENU) {
+          if (m.sec) continue;
+          if (m.k) { if (m.ceo ? S.yo?.es_ceo : m.sis ? S.yo?.es_ceo || S.yo?.rol === "sistemas" : puede(m.k)) l.push([m.k, m.t, (TITULOS[m.k] || [""])[0], m.i]); }
+          else m.hijos.filter(([k]) => puede(k)).forEach(([k, t]) => l.push([k, t, m.g, m.i]));
+        }
+        if (puede("finanzas")) FIN_TABS.forEach(([k, t]) => l.push(["finanzas", t, "Finanzas y contabilidad", "💼", k]));
+        return l;
+      };
+      const cerrarRg = () => { rg.style.display = "none"; bg.value = ""; bg.blur(); };
+      const pinta = (pant, rs) => {
+        const filas = pant.map(([k, t, g, i, ft]) => ({ tipo: "Pantalla", titulo: `${i} ${t}`, sub: g, ir: k, fin: ft }))
+          .concat(rs.map((x) => ({ ...x, ir: x.ir || (x.tecnico_id ? "profesional-" + x.tecnico_id : x.tabla === "clientes" ? "cliente-" + x.id : x.tabla), q: x.q === undefined && !x.tecnico_id && x.tabla !== "clientes" ? x.titulo : x.q })));
+        rg.innerHTML = filas.length ? filas.map((x, n) => `<a href="#${esc(x.ir)}" data-r="${n}"><span class="est neutro">${esc(x.tipo)}</span><span>${esc(x.titulo)}<br><small>${esc(x.sub || "")}</small></span></a>`).join("") : `<a>Sin resultados</a>`;
         rg.style.display = "block";
-        rg.querySelectorAll("a[data-q]").forEach((a) => (a.onclick = () => { S.tabla[a.getAttribute("href").slice(1)] = { q: a.dataset.q, pagina: 1, dir: "desc", estado: "" }; rg.style.display = "none"; bg.value = ""; }));
+        rg.querySelectorAll("a[data-r]").forEach((a) => (a.onclick = () => {
+          const x = filas[a.dataset.r];
+          if (x.fin) { S.finTab = x.fin; S.finPag = 1; S.finFil = x.q ? { q: x.q } : {}; }
+          else if (x.q && S.tabla) S.tabla[x.ir] = { q: x.q, pagina: 1, dir: "desc", estado: "" };
+          cerrarRg();
+          if (location.hash.slice(1) === x.ir) pintar(true);
+        }));
+      };
+      bg.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => {
+        const q = bg.value.trim();
+        if (q.length < 2) { rg.style.display = "none"; return; }
+        const palabras = sinAc(q).split(/\s+/);
+        const pant = pantallas().filter(([k, t, g]) => palabras.every((p) => sinAc(`${t} ${g} ${k}`).includes(p))).slice(0, 6);
+        pinta(pant, []);
+        const rs = await api(`/panel-api/buscar?q=${encodeURIComponent(q)}`).catch(() => []);
+        if (bg.value.trim() === q) pinta(pant, Array.isArray(rs) ? rs : []);
       }, 250); };
+      bg.onkeydown = (e) => { if (e.key === "Escape") cerrarRg(); else if (e.key === "Enter") { const a = rg.querySelector("a[data-r]"); if (a) { e.preventDefault(); a.click(); } } };
     } else {
       $(".lat").innerHTML = menuHTML();
     }
@@ -2205,7 +2270,7 @@
     const chip = (tono, txt) => `<span class="est ${tono}">${esc(txt)}</span>`;
     const fila = (a, b) => `<div class="fila"><span>${a}</span><span>${b}</span></div>`;
     main.innerHTML = `<div class="migas">Finanzas › <a href="#liquidaciones">Liquidaciones</a> › <b>${esc(f.codigo)}</b></div>
-      <div class="fo-tit"><h1>Ficha financiera · ${esc(f.codigo)}</h1>${chip(ESTADO_TONO(f.estado), f.estado_texto)}
+      <div class="fo-tit"><h1>Ficha financiera · ${esc(f.codigo)}</h1>${chip(ESTADO_TONO(f.estado), f.estado_texto)}${f.es_prueba ? chip("pend", "Orden de prueba · no cuenta en Finanzas") : ""}
         <span class="esp"></span><button class="btn sec" id="fo-volver">‹ Volver</button></div>
       <p class="total" style="margin:-4px 0 12px">${esc(f.tipo_servicio)} · cita ${esc(f.fecha_cita)} · ${esc(f.tienda)}${f.factura_tienda ? " · factura de la tienda " + esc(f.factura_tienda) : ""}</p>
       <div class="fo-grid">
@@ -2249,7 +2314,7 @@
           <p class="total" style="margin:6px 0 10px">${esc(f.factura.nota)}</p>
           <div class="fo-docs"><button class="btn sec" data-doc="cliente">🧾 Factura al cliente</button><button class="btn sec" data-doc="liquidacion">📄 Nota de liquidación</button>
             <button class="btn sec" data-doc="comision">💼 Comisión AHA HOME</button></div>
-          ${ed ? `<div class="fo-docs" style="margin-top:8px"><button class="enlace" id="fo-fact">Editar cédula o RIF y números de factura</button>${L.estado !== "pagada" ? `<button class="enlace" id="fo-desc">${Number(t.descuento) ? "Cambiar descuento" : "Aplicar descuento o código promocional"}</button>` : ""}</div>` : ""}</div>
+          ${ed ? `<div class="fo-docs" style="margin-top:8px"><button class="enlace" id="fo-fact">Editar cédula o RIF y números de factura</button><button class="enlace" id="fo-prueba">${f.es_prueba ? "Quitar la marca de prueba" : "Marcar como orden de prueba"}</button>${L.estado !== "pagada" ? `<button class="enlace" id="fo-desc">${Number(t.descuento) ? "Cambiar descuento" : "Aplicar descuento o código promocional"}</button>` : ""}</div>` : ""}</div>
       </div>
       <div class="card quieta fo-b fo-reglas"><div class="fo-bt">Reglas aplicadas</div><ul>${f.reglas.texto.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
         <div class="total">Para Odoo: cliente ${esc(f.odoo.cliente_ref)}${f.odoo.cliente_vat ? " (" + esc(f.odoo.cliente_vat) + ")" : ""} · referencia ${esc(f.odoo.factura_ref)} · ${esc(f.odoo.impuesto)}${f.odoo.profesional_ref ? " · proveedor " + esc(f.odoo.profesional_ref) : ""}</div></div>`;
@@ -2263,6 +2328,8 @@
         || `<p class="total">El profesional todavía no cargó sus datos de pago.</p>`;
     };
     main.querySelectorAll("[data-doc]").forEach((b) => (b.onclick = () => documentoOrden(f, b.dataset.doc)));
+    const bpr = $("#fo-prueba");
+    if (bpr) bpr.onclick = async () => { await api(`/finanzas/ordenes/${id}/prueba`, { method: "PUT", body: { es_prueba: !f.es_prueba } }); pintar(true); };
     const bf = $("#fo-fact");
     if (bf) bf.onclick = () => cajonFin("Datos de la factura", finCampo("fd-doc", "Cédula o RIF del cliente", f.cliente.documento, "text", 'placeholder="V-12345678 o J-123456789"')
       + finCampo("fd-num", "Número de factura fiscal", f.factura.numero, "text", 'placeholder="Cuando se defina quién lo emite"') + finCampo("fd-ctl", "Número de control fiscal", f.factura.control),
