@@ -278,7 +278,7 @@ def onboarding(body: Onboarding, user: User = Depends(campo), db: Session = Depe
     t = mi_tecnico(user)
     if not body.huella_registrada:
         raise HTTPException(422, "Registra tu huella en el teléfono para continuar")
-    if t.rostro_resultado not in ("coincide", "revision_manual") or t.foto_rostro != body.foto_rostro or t.selfie_cedula != body.selfie_cedula:
+    if t.rostro_resultado not in ("coincide", "revision_manual", "oficina") or t.foto_rostro != body.foto_rostro or t.selfie_cedula != body.selfie_cedula:
         raise HTTPException(422, "Primero verifica tu cara: la foto con la cédula y el escaneo tienen que coincidir")
     t.foto_rostro, t.selfie_cedula, t.huella_registrada = body.foto_rostro, body.selfie_cedula, True
     t.verificado = False  # el alta (y la clave de acceso) se dan en la oficina, con el expediente completo

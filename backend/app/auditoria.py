@@ -44,6 +44,7 @@ ACCIONES = [
     ("POST", r"^/supervisor/ordenes/(\d+)/penalidad/monto$", "Fijó o exoneró la penalidad de la orden #{0}"),
     ("POST", r"^/supervisor/ordenes/(\d+)/penalidad/confirmar$", "Confirmó el pago de la penalidad de la orden #{0}"),
     ("POST", r"^/supervisor/tecnicos/(\d+)/alta$", "Dio de alta al técnico #{0}"),
+    ("POST", r"^/profesionales/(\d+)/verificacion-oficina$", "Verificó en persona la identidad del profesional #{0}"),
     ("POST", r"^/supervisor/tecnicos/(\d+)/documentos$", "Cargó un documento al expediente del técnico #{0}"),
     ("PUT", r"^/supervisor/tecnicos/(\d+)/cuenta-bancaria$", "Registró la cuenta de pago del técnico #{0}"),
     ("POST", r"^/supervisor/soporte/(\d+)$", "Respondió en soporte al usuario #{0}"),

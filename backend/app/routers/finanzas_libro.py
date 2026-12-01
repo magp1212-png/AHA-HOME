@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import (CATEGORIAS_GASTO, CATEGORIAS_INGRESO, CATEGORIAS_MEDIO, METODO_PAGO_TEXTO, CierreCaja, Conciliacion, CuentaFinanciera,
-                      MedioPago, MovimientoFinanciero, Orden, Presupuesto, Tienda, User, ahora, dia_caracas, moneda_de)
+                      MedioPago, MovimientoFinanciero, Orden, Presupuesto, Tecnico, Tienda, User, ahora, dia_caracas, moneda_de)
 from .finanzas import _d, _tasa, _validar_pago, editar, sembrar_medios, ver
 
 router = APIRouter(prefix="/finanzas", tags=["finanzas"])
@@ -41,7 +41,10 @@ def libro(db: Session) -> list[dict]:
     conc = {c.clave: c.conciliado for c in db.scalars(select(Conciliacion))}
     cat_medio = lambda metodo: (por_clave[metodo].categoria if metodo in por_clave else "otro")  # noqa: E731
     filas = []
-    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.pagado_en.is_not(None))):
+    from sqlalchemy.orm import joinedload
+    # La tienda y el técnico de cada orden se cargan en la misma consulta (antes, una consulta por orden)
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.pagado_en.is_not(None))
+                        .options(joinedload(Orden.tienda), joinedload(Orden.tecnico).joinedload(Tecnico.user))).unique():
         usd = o.monto_instalacion_centavos + o.inspeccion_centavos
         bs = round(usd * o.pago_tasa) if o.pago_tasa and (o.pago_moneda == "Bs" or moneda_de(o.pago_metodo) == "Bs") else None
         filas.append(_fila(clave=f"c{o.id}", origen="caja", fecha=dia_caracas(o.pagado_en), tipo="ingreso", concepto="Cobro en caja (servicio e inspección)",
@@ -64,7 +67,8 @@ def libro(db: Session) -> list[dict]:
                                medio=METODO_PAGO_TEXTO.get(o.penalidad_metodo or "", "—"), medio_cat=cat_medio(o.penalidad_metodo), referencia=o.penalidad_referencia,
                                usd=o.penalidad_centavos, estado="confirmado" if o.penalidad_estado == "pagada" else "por confirmar",
                                tienda=o.tienda.nombre if o.tienda else "Sin tienda", conciliado=conc.get(f"n{o.id}", False)))
-    for p in db.scalars(select(Presupuesto).join(Orden, Presupuesto.orden_id == Orden.id).where(Orden.es_prueba.is_(False), Presupuesto.pago_registrado_en.is_not(None))):
+    for p in db.scalars(select(Presupuesto).join(Orden, Presupuesto.orden_id == Orden.id).where(Orden.es_prueba.is_(False), Presupuesto.pago_registrado_en.is_not(None))
+                        .options(joinedload(Presupuesto.orden).joinedload(Orden.tienda), joinedload(Presupuesto.tecnico).joinedload(Tecnico.user))).unique():
         o = p.orden
         usd = p.a_pagar_centavos
         bs = round(usd * p.pago_tasa) if p.pago_tasa and p.pago_moneda == "Bs" else None

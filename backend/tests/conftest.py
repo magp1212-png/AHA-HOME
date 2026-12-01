@@ -10,6 +10,7 @@ os.environ["AHAHOME_PUSH"] = "0"
 os.environ["AHAHOME_EMAIL"] = "0"
 os.environ["AHAHOME_PURGA"] = "0"
 os.environ["AHAHOME_MONITOR"] = "0"
+os.environ["AHAHOME_RESUMEN_CACHE_SEG"] = "0"  # en las pruebas los indicadores siempre se recalculan
 os.environ["AHAHOME_PBKDF2_ITER"] = "1000"
 os.environ["AHAHOME_CEREBRO_MODO"] = "automatico"  # las pruebas de siempre: el cerebro asigna solo
 os.environ["AHAHOME_GEOCODIFICAR"] = "0"

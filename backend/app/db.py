@@ -60,4 +60,15 @@ def agregar_columnas_nuevas(eng) -> list[str]:
                     defecto = " DEFAULT '" + d.replace("'", "''") + "'"
                 c.execute(text(f'ALTER TABLE {tabla.name} ADD COLUMN {col.name} {tipo}{defecto}'))
                 hechas.append(f"{tabla.name}.{col.name}")
+    # Índices nuevos del modelo en tablas que ya existían (create_all no los agrega)
+    insp = inspect(eng)
+    for tabla in Base.metadata.sorted_tables:
+        if not insp.has_table(tabla.name):
+            continue
+        tiene = {i["name"] for i in insp.get_indexes(tabla.name)}
+        for idx in tabla.indexes:
+            if idx.name and idx.name not in tiene:
+                idx.create(bind=eng, checkfirst=True)
+                hechas.append(f"índice {idx.name}")
     return hechas
+

@@ -13,7 +13,7 @@
       body: opts.body ? JSON.stringify(opts.body) : undefined });
     if (r.status === 401) { salir(); throw new Error("Inicia sesión de nuevo"); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error(typeof j.detail === "string" ? j.detail : j.detail?.mensaje || "No se pudo completar"); e.api = true; throw e; }
+    if (!r.ok) { const e = new Error(typeof j.detail === "string" ? j.detail : j.detail?.mensaje || "No se pudo completar"); e.api = true; e.detalle = typeof j.detail === "object" ? j.detail : null; throw e; }
     return j;
   }
   function salir(voluntario) {
@@ -274,7 +274,10 @@
 
   async function tabla(main, nombre) {
     const st = (S.tabla[nombre] = S.tabla[nombre] || { q: "", pagina: 1, orden: null, dir: "desc", estado: "" });
-    const qs = new URLSearchParams({ q: st.q, pagina: st.pagina, dir: st.dir, ...(st.orden ? { orden: st.orden } : {}), ...(st.estado ? { estado: st.estado } : {}) });
+    // Filas por página: lo que eligió esta persona en esta tabla (se recuerda en este navegador); 25 si nunca eligió
+    const clavePP = `ahahome.panel.pp.${S.yo?.id || ""}.${nombre}`;
+    if (!st.porPagina) { let v = 25; try { v = Number(localStorage.getItem(clavePP)) || 25; } catch { /* sin almacenamiento */ } st.porPagina = [25, 50, 100].includes(v) ? v : 25; }
+    const qs = new URLSearchParams({ q: st.q, pagina: st.pagina, dir: st.dir, por_pagina: st.porPagina, ...(st.orden ? { orden: st.orden } : {}), ...(st.estado ? { estado: st.estado } : {}) });
     const nuevo = NUEVO_REGISTRO[nombre] && puedeHacer(NUEVO_REGISTRO[nombre][1]) ? NUEVO_REGISTRO[nombre] : null;
     main.innerHTML += `<div class="tb-barra"><input id="bq" placeholder="⌕  Buscar" value="${esc(st.q)}" style="height:40px;border-radius:20px;border:1px solid var(--borde);background:var(--panel);color:var(--texto);padding:0 16px;min-width:min(340px,100%)">${nuevo ? `<button class="btn pri" id="tb-nuevo">${nuevo[0]}</button>` : ""}</div><div class="tabla" id="tb">Cargando…</div>`;
     if (nuevo) $("#tb-nuevo").onclick = () => nuevo[2]();
@@ -288,10 +291,17 @@
       <div style="overflow:auto"><table><thead><tr>${r.columnas.map((c) => `<th data-o="${c.k}" class="${r.orden === c.k ? "on" : ""}">${esc(c.t)} ${r.orden === c.k ? (r.dir === "desc" ? "↓" : "↑") : "↕"}</th>`).join("")}<th></th></tr></thead>
       <tbody>${r.filas.map((f, i) => `<tr>${r.columnas.map((c) => c.k === "estado" ? `<td><span class="est ${ESTADO_TONO(String(f.estado))}">${esc(f.estado)}</span></td>`
         : `<td class="${c.k === nombreCol ? "nombre" : ""}">${fmt(c.k, f[c.k])}</td>`).join("")}<td><div class="acc"><button title="Ver" data-ver="${i}">👁</button>${(f._acciones || []).includes("ficha") ? `<button title="Ficha financiera" data-fi="${i}">🧾</button>` : (f._acciones || []).length ? `<button title="Editar" data-ed="${i}">✎</button>` : ""}</div></td></tr>`).join("") || `<tr><td colspan="${r.columnas.length + 1}" style="color:var(--suave)">Sin resultados.</td></tr>`}</tbody></table></div>
-      <div class="pie"><span>Página ${r.pagina} de ${r.paginas}</span><span style="display:flex;gap:8px"><button id="ant" ${r.pagina <= 1 ? "disabled" : ""}>← Anterior</button><button id="sig" ${r.pagina >= r.paginas ? "disabled" : ""}>Siguiente →</button></span></div>`;
+      <div class="pie"><span style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">Página ${r.pagina} de ${r.paginas}
+        <label class="pp" title="Filas por página">Mostrar <select class="sel" id="pp">${[25, 50, 100].map((n) => `<option value="${n}" ${st.porPagina === n ? "selected" : ""}>${n}</option>`).join("")}</select> por página</label></span><span style="display:flex;gap:8px"><button id="ant" ${r.pagina <= 1 ? "disabled" : ""}>← Anterior</button><button id="sig" ${r.pagina >= r.paginas ? "disabled" : ""}>Siguiente →</button></span></div>`;
     $("#tb").querySelectorAll("[data-o]").forEach((th) => (th.onclick = () => { st.dir = st.orden === th.dataset.o && st.dir === "desc" ? "asc" : "desc"; st.orden = th.dataset.o; pintar(); }));
     const fe = $("#fe"); if (fe) fe.onchange = () => { st.estado = fe.value; st.pagina = 1; pintar(); };
     $("#ant").onclick = () => { st.pagina--; pintar(); }; $("#sig").onclick = () => { st.pagina++; pintar(); };
+    $("#pp").onchange = (e) => {  // al cambiar el tamaño se queda en la misma zona del listado
+      const n = Number(e.target.value), primera = (st.pagina - 1) * st.porPagina;
+      st.porPagina = n; st.pagina = Math.floor(primera / n) + 1;
+      try { localStorage.setItem(clavePP, String(n)); } catch { /* sin almacenamiento */ }
+      pintar(true);
+    };
     const conPerfil = (f) => f._acciones?.includes("perfil") || f._acciones?.includes("perfil_cliente") || f._acciones?.includes("perfil_empresa");
     const aPerfil = (f) => { S.pfDesde = nombre; location.hash = f._acciones.includes("perfil_cliente") ? "cliente-" + f.id : f._acciones.includes("perfil_empresa") ? "empresa-" + f.id : "profesional-" + f.tecnico_id; };
     $("#tb").querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => conPerfil(r.filas[b.dataset.ver]) ? aPerfil(r.filas[b.dataset.ver]) : cajon(nombre, r.columnas, r.filas[b.dataset.ver], false)));
@@ -332,7 +342,7 @@
       ${cols.map((k) => `<div class="fila"><span>${esc(k.t)}</span><span>${fmt(k.k, f[k.k])}</span></div>`).join("")}${extra}${activo}${resolver}<p class="error" id="err"></p>`;
     document.body.appendChild(c);
     $("#cer").onclick = () => c.remove();
-    const err = (e) => ($("#err").textContent = e.message);
+    const err = (e) => avisoError($("#err"), e);
     const act = $("#act"); if (act) act.onclick = () => api(`/admin/usuarios/${f.id}/activo`, { body: { activo: /inactiv|suspend/i.test(f.estado) } }).then(() => { c.remove(); pintar(); }).catch(err);
     const res = $("#res"); if (res) res.onclick = () => api(`/supervisor/incidencias/${f.id}/resolver`, { body: {} }).then(() => { c.remove(); pintar(); }).catch(err);
     const alta = $("#alta"); if (alta) alta.onclick = () => api(`/supervisor/tecnicos/${f.tecnico_id}/alta`, { body: { grupo: $("#grp").value } }).then((r) => { c.remove(); S.cache = {}; if (r.clave) S.claveNueva = { id: f.tecnico_id, clave: r.clave }; location.hash = "profesional-" + f.tecnico_id; }).catch(err);
@@ -348,6 +358,91 @@
     if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "No se pudo subir el archivo");
     return j.url;
   }
+  // ---------- Tablas: los códigos, cédulas, órdenes y fechas no se parten en el guion ----------
+  // (WO-4929, V-12.345.678, PRO-000003, 2026-11-30). Se marca cada uno al pintar cualquier tabla del panel.
+  const NO_CORTAR = /\b(?:[A-Z]{1,4}-[\d.]+(?:-\d)?|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})\b/g;
+  const NO_CORTAR_1 = new RegExp(NO_CORTAR.source);  // sin «g»: .test() no guarda posición entre llamadas
+  function noCortar(raiz) {
+    raiz.querySelectorAll("td").forEach((td) => {
+      if (td.dataset.nc) return; td.dataset.nc = "1";
+      const w = document.createTreeWalker(td, NodeFilter.SHOW_TEXT), nodos = [];
+      while (w.nextNode()) if (NO_CORTAR_1.test(w.currentNode.nodeValue) && !w.currentNode.parentElement.closest(".nb,.pf-id,input,textarea,select")) nodos.push(w.currentNode);
+      nodos.forEach((n) => { const f = document.createElement("span"); f.innerHTML = esc(n.nodeValue).replace(NO_CORTAR, (m) => `<span class="nb">${m}</span>`); n.replaceWith(...f.childNodes); });
+    });
+  }
+  new MutationObserver(() => { const m = document.querySelector(".main"); if (m && m.querySelector("td:not([data-nc])")) noCortar(m); })
+    .observe(document.getElementById("app") || document.body, { childList: true, subtree: true });
+
+  // ---------- Visor flotante de archivos (fotos y PDF) sin salir del panel ----------
+  // Ventana que se puede mover (arrastrando la barra), cambiar de tamaño y maximizar; con zoom, giro y paso entre archivos.
+  function enlazarVisor(raiz) {
+    const lista = () => [...raiz.querySelectorAll("a[data-visor]")].filter((a, k, t) => t.findIndex((b) => b.getAttribute("href") === a.getAttribute("href")) === k);
+    raiz.querySelectorAll("a[data-visor]").forEach((a) => (a.onclick = (ev) => {
+      if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button === 1) return;  // con Ctrl/clic medio se abre en otra pestaña, como siempre
+      ev.preventDefault();
+      const l = lista(); abrirVisor(l.map((x) => ({ url: x.getAttribute("href"), titulo: x.dataset.visor })), l.findIndex((x) => x.getAttribute("href") === a.getAttribute("href")));
+    }));
+  }
+  function abrirVisor(items, inicio = 0) {
+    document.querySelector(".visor")?.remove();
+    let k = Math.max(0, inicio), zoom = 1, giro = 0, dx = 0, dy = 0;
+    const v = document.createElement("div"); v.className = "visor"; v.setAttribute("role", "dialog"); v.setAttribute("aria-label", "Visor de archivos");
+    v.innerHTML = `<div class="vs-bar"><b class="vs-tit"></b><span class="vs-n total"></span><span class="vs-esp"></span>
+        <button class="vs-b" data-a="menos" title="Alejar (−)">−</button><button class="vs-b" data-a="mas" title="Acercar (+)">+</button><button class="vs-b" data-a="girar" title="Girar">⟳</button>
+        <a class="vs-b" data-a="abrir" target="_blank" rel="noopener" title="Abrir en otra pestaña">↗</a><a class="vs-b" data-a="bajar" download title="Descargar">⬇</a>
+        <button class="vs-b" data-a="max" title="Maximizar">⛶</button><button class="vs-b vs-x" data-a="cerrar" title="Cerrar (Esc)" aria-label="Cerrar">✕</button></div>
+      <div class="vs-cuerpo"><button class="vs-flecha vs-ant" data-a="ant" aria-label="Anterior">‹</button><div class="vs-lienzo"></div><button class="vs-flecha vs-sig" data-a="sig" aria-label="Siguiente">›</button></div>`;
+    document.body.appendChild(v);
+    const lienzo = v.querySelector(".vs-lienzo");
+    const esPdf = (u) => /\.pdf($|\?)/i.test(u);
+    const aplicar = () => { const im = lienzo.querySelector("img"); if (im) im.style.transform = `translate(${dx}px,${dy}px) scale(${zoom}) rotate(${giro}deg)`; };
+    const pinta = () => {
+      const it = items[k]; zoom = 1; giro = 0; dx = 0; dy = 0;
+      v.querySelector(".vs-tit").textContent = it.titulo || "Archivo";
+      v.querySelector(".vs-n").textContent = items.length > 1 ? `${k + 1} de ${items.length}` : "";
+      v.querySelector('[data-a="abrir"]').href = it.url; v.querySelector('[data-a="bajar"]').href = it.url;
+      v.querySelectorAll(".vs-flecha").forEach((b) => (b.hidden = items.length < 2));
+      ["menos", "mas", "girar"].forEach((a) => (v.querySelector(`[data-a="${a}"]`).hidden = esPdf(it.url)));
+      lienzo.innerHTML = esPdf(it.url) ? `<iframe src="${esc(it.url)}" title="${esc(it.titulo || "Documento")}"></iframe>`
+        : `<img src="${esc(it.url)}" alt="${esc(it.titulo || "")}" draggable="false">`;
+      const im = lienzo.querySelector("img");
+      if (im) im.onerror = () => { lienzo.innerHTML = `<div class="vs-vacio">No se pudo mostrar este archivo aquí.<br><a href="${esc(it.url)}" target="_blank" rel="noopener">Abrirlo en otra pestaña ↗</a></div>`; };
+    };
+    const cerrar = () => { v.remove(); document.removeEventListener("keydown", teclas); };
+    const mover = (d) => { k = (k + d + items.length) % items.length; pinta(); };
+    const acc = { cerrar, ant: () => mover(-1), sig: () => mover(1), mas: () => { zoom = Math.min(6, zoom * 1.25); aplicar(); }, menos: () => { zoom = Math.max(.4, zoom / 1.25); if (zoom <= 1) { dx = dy = 0; } aplicar(); },
+      girar: () => { giro = (giro + 90) % 360; aplicar(); }, max: () => v.classList.toggle("vs-grande") };
+    v.querySelectorAll("button[data-a]").forEach((b) => (b.onclick = () => acc[b.dataset.a]()));
+    const teclas = (e) => { if (e.key === "Escape") cerrar(); else if (e.key === "ArrowLeft") acc.ant(); else if (e.key === "ArrowRight") acc.sig(); else if (e.key === "+") acc.mas(); else if (e.key === "-") acc.menos(); };
+    document.addEventListener("keydown", teclas);
+    // Zoom con la rueda y arrastre de la imagen cuando está ampliada
+    lienzo.addEventListener("wheel", (e) => { if (!lienzo.querySelector("img")) return; e.preventDefault(); e.deltaY < 0 ? acc.mas() : acc.menos(); }, { passive: false });
+    let arr = null;
+    lienzo.addEventListener("pointerdown", (e) => { if (!lienzo.querySelector("img") || zoom <= 1) return; arr = { x: e.clientX - dx, y: e.clientY - dy }; lienzo.setPointerCapture(e.pointerId); lienzo.classList.add("arrastra"); });
+    lienzo.addEventListener("pointermove", (e) => { if (!arr) return; dx = e.clientX - arr.x; dy = e.clientY - arr.y; aplicar(); });
+    lienzo.addEventListener("pointerup", () => { arr = null; lienzo.classList.remove("arrastra"); });
+    lienzo.addEventListener("dblclick", () => { if (zoom > 1) { zoom = 1; dx = dy = 0; } else zoom = 2.5; aplicar(); });
+    // Mover la ventana arrastrando su barra
+    const bar = v.querySelector(".vs-bar"); let mv = null;
+    bar.addEventListener("pointerdown", (e) => { if (e.target.closest(".vs-b") || v.classList.contains("vs-grande")) return; const r = v.getBoundingClientRect(); mv = { x: e.clientX - r.left, y: e.clientY - r.top }; bar.setPointerCapture(e.pointerId); });
+    bar.addEventListener("pointermove", (e) => { if (!mv) return; v.style.left = Math.min(innerWidth - 120, Math.max(0, e.clientX - mv.x)) + "px"; v.style.top = Math.min(innerHeight - 60, Math.max(0, e.clientY - mv.y)) + "px"; v.style.right = "auto"; });
+    bar.addEventListener("pointerup", () => { mv = null; });
+    bar.addEventListener("dblclick", (e) => { if (!e.target.closest(".vs-b")) acc.max(); });
+    pinta(); v.querySelector(".vs-x").focus();
+  }
+
+  // Aviso de error visible: título grande, lista de lo que falta y una animación para que no pase desapercibido
+  function avisoError(el, e) {
+    if (!el) return;
+    const faltan = e?.detalle?.faltan || [];
+    el.className = "aviso-err"; el.hidden = false;
+    el.innerHTML = `<span class="ae-ic" aria-hidden="true">!</span><div><b>${esc(e.message || "No se pudo completar")}</b>${faltan.length ? `<ul>${faltan.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div><button class="ae-x" aria-label="Cerrar aviso">✕</button>`;
+    el.setAttribute("role", "alert");
+    el.querySelector(".ae-x").onclick = () => { el.hidden = true; };
+    el.classList.remove("sacude"); void el.offsetWidth; el.classList.add("sacude");
+    el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+  }
+
   async function perfilProfesional(main, id) {
     const p = await api(`/profesionales/${id}`);
     const ed = p.puede_editar, dis = ed ? "" : "disabled";
@@ -384,7 +479,7 @@
       + lista("Disponible", "disponible", String(p.disponible), [["true", "Sí, recibe servicios"], ["false", "No (ausente)"]], { ancho: true }));
 
     const fdoc = (d) => `<div class="pf-doc"><span class="pf-dic">${d.tipo === "foto_perfil" || d.tipo === "vehiculo_foto" ? "🖼" : "📄"}</span><div><b>${esc(d.tipo_texto)}</b><small><span class="pf-id chico">${esc(d.codigo)}</span> · subido ${fecha(d.subido)}${d.vence ? ` · vence ${fmt("", d.vence)}` : ""}${d.descripcion ? " · " + esc(d.descripcion) : ""}</small></div>
-      ${d.vence ? chip(d.nivel, d.estado) : ""}<a class="btn sec chico" href="${esc(d.url)}" target="_blank">Ver</a>${ed ? `<button class="btn rojo chico" data-qd="${d.id}">Quitar</button>` : ""}</div>`;
+      ${d.vence ? chip(d.nivel, d.estado) : ""}<a class="btn sec chico" href="${esc(d.url)}" target="_blank" data-visor="${esc(d.tipo_texto)} · ${esc(d.codigo)}">Ver</a>${ed ? `<button class="btn rojo chico" data-qd="${d.id}">Quitar</button>` : ""}</div>`;
     const comunes = p.documentos.filter((d) => d.para === "comun"), conducir = p.documentos.filter((d) => d.para === "conducir");
     const oblig = (para) => {
       const l = p.obligatorios.filter((o) => o.para === para);
@@ -398,14 +493,14 @@
       + `<div class="pf-sub">Documentos obligatorios para conducir</div>${oblig("conducir")}${conducir.map(fdoc).join("") || `<div class="pf-nota total">Sin licencia ni documentos del vehículo. Se agregan en Expediente.</div>`}`, tipoPerfil === "mixto" ? "perfil mixto" : "") : "";
 
     const espec = p.instala && !p.es_ayudante ? bloque("🔧 Módulo técnico instalador", `<div class="pf-sub">Especialidades</div>` + `<div class="pf-tags">${p.catalogo.especialidades.map((e) => `<label class="pf-tag"><input type="checkbox" data-esp="${esc(e)}" ${p.especialidades.includes(e) ? "checked" : ""} ${dis}>${esc(e)}</label>`).join("")}</div>`
-      + campo("Herramientas propias", "herramientas", p.herramientas, { ancho: true, ph: "Ej.: bomba de vacío, manómetros, taladro" }) + campo("Certificaciones", "certificaciones", p.certificaciones, { ancho: true }), tipoPerfil === "mixto" ? "perfil mixto" : "") : "";
+      + campo("Herramientas propias", "herramientas", p.herramientas, { ancho: true, ph: "Ej.: bomba de vacío, manómetros, taladro" }), tipoPerfil === "mixto" ? "perfil mixto" : "") : "";
 
     const cuenta = p.es_ayudante ? "" : bloque("Cuenta de pago", campo("Banco", "c.banco", c.banco) + lista("Tipo", "c.tipo", c.tipo, [["corriente", "Corriente"], ["ahorro", "Ahorro"]], { vacio: "—" })
       + campo("Número (20 dígitos)", "c.numero", c.numero, { ancho: true }) + campo("Titular", "c.titular", c.titular) + campo("Cédula del titular", "c.cedula", c.cedula)
       + campo("Pago móvil: teléfono", "c.pago_movil_telefono", c.pago_movil_telefono) + campo("Pago móvil: banco", "c.pago_movil_banco", c.pago_movil_banco), c.registrada ? "✓ registrada" : "sin registrar");
 
-    const img = (u, t) => `<div class="pf-foto">${u ? `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" alt="" style="width:96px;height:96px;border-radius:18px;object-fit:cover"></a>` : `<div class="pf-cedimg">—</div>`}<small>${t}</small></div>`;
-    const res = { coincide: ["ok", "Coincide"], no_coincide: ["mal", "No coincide"], revision_manual: ["pend", "Revisar a mano"] }[idn.resultado] || ["neutro", "Pendiente"];
+    const img = (u, t) => `<div class="pf-foto">${u ? `<a href="${esc(u)}" target="_blank" data-visor="${esc(t)}"><img src="${esc(u)}" alt="" style="width:96px;height:96px;border-radius:18px;object-fit:cover"></a>` : `<div class="pf-cedimg">—</div>`}<small>${t}</small></div>`;
+    const res = { coincide: ["ok", "Coincide"], no_coincide: ["mal", "No coincide"], revision_manual: ["pend", "Revisar a mano"], oficina: ["ok", "Verificado en persona"] }[idn.resultado] || ["neutro", "Pendiente"];
     const identidad = p.es_ayudante ? bloque("Verificación en la oficina", `<div class="pf-nota total">El ayudante no usa la app: la oficina revisa su foto de perfil y su cédula y le da el alta.${p.retirado_en ? ` Su profesional lo retiró del equipo el ${fecha(p.retirado_en)}.` : ""}</div>
         <div class="pf-verd" style="grid-column:1/-1"><div class="fila"><span>Alta</span><span>${idn.alta_en ? `${fecha(idn.alta_en)}${idn.alta_por ? " · " + esc(idn.alta_por) : ""}` : "Todavía no"}</span></div></div>
         ${ed && !p.verificado && !p.retirado_en && puedeHacer("altas_tecnicos") ? `<div class="pf-cabacc" style="grid-column:1/-1"><button class="btn pri chico" id="pf-alta">Aprobar y dar de alta</button></div>` : ""}`)
@@ -414,7 +509,7 @@
         <div class="fila"><span>Resultado</span><span>${chip(res[0], res[1])}${idn.similitud ? ` ${idn.similitud}%` : ""}</span></div>
         <div class="fila"><span>Intentos</span><span>${idn.intentos}</span></div><div class="fila"><span>Huella</span><span>${idn.huella ? "✓ Registrada" : "Sin registrar"}</span></div>
         <div class="fila"><span>Alta</span><span>${idn.alta_en ? `${fecha(idn.alta_en)}${idn.alta_por ? " · " + esc(idn.alta_por) : ""}` : "Todavía no"}</span></div></div></div>
-      ${ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px"><button class="btn sec chico" id="pf-scan">Pedir nuevo escaneo</button>${p.es_ayudante ? "" : `<button class="btn sec chico" id="pf-pin">Asignar nueva clave de acceso</button>`}
+      ${ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px"><button class="btn sec chico" id="pf-scan">Pedir nuevo escaneo</button>${!p.es_ayudante && idn.resultado !== "oficina" && puedeHacer("altas_tecnicos") ? `<button class="btn sec chico" data-req-persona>Verificar en persona</button>` : ""}${p.es_ayudante ? "" : `<button class="btn sec chico" id="pf-pin">Asignar nueva clave de acceso</button>`}
         ${!p.verificado && puedeHacer("altas_tecnicos") ? `${p.es_ayudante ? "" : `<select class="sel" id="pf-gr" style="height:32px">${p.catalogo.grupos.map((g) => `<option>${g}</option>`).join("")}</select>`}<button class="btn pri chico" id="pf-alta">Aprobar y dar de alta</button>` : ""}</div>` : ""}`);
 
     const tiposDoc = Object.entries(p.catalogo.tipos_documento).filter(([k]) => p.conduce || !DOCS_CONDUCIR.includes(k));
@@ -433,7 +528,7 @@
       ${uv.lat && uv.lng ? `<a class="btn sec chico" href="https://www.google.com/maps?q=${uv.lat},${uv.lng}" target="_blank" rel="noopener" style="justify-self:start">Ver en el mapa</a>` : ""}
       <div class="pf-nota total">El profesional la prende y la apaga en su perfil de la app. Si está de guardia es obligatoria y no la puede apagar.</div>`);
     const ffor = (f) => `<div class="pf-doc"><span class="pf-dic">${f.tipo === "titulo" ? "🎓" : "📜"}</span><div><b>${esc(f.nombre)}</b><small><span class="pf-id chico">${esc(f.codigo)}</span> · ${esc(f.tipo_texto)}${f.institucion ? " · " + esc(f.institucion) : ""}${f.anio ? " · " + esc(f.anio) : ""}</small></div>
-      ${chip("neutro", f.area_texto)}${f.url ? `<a class="btn sec chico" href="${esc(f.url)}" target="_blank">Ver</a>` : ""}${ed ? `<button class="btn rojo chico" data-qf="${f.id}">Quitar</button>` : ""}</div>`;
+      ${chip("neutro", f.area_texto)}${f.url ? `<a class="btn sec chico" href="${esc(f.url)}" target="_blank" data-visor="${esc(f.nombre || "Título o curso")}">Ver</a>` : ""}${ed ? `<button class="btn rojo chico" data-qf="${f.id}">Quitar</button>` : ""}</div>`;
     const formacionB = p.es_ayudante ? "" : bloque("🎓 Títulos y cursos", (p.formacion.map(ffor).join("") || `<div class="pf-nota total">Todavía no ha subido títulos ni cursos. Los sube él mismo desde su app (Mi perfil › Títulos y cursos).</div>`)
       + (ed ? `<div class="pf-sub">Agregar</div><div class="pf-grupo" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
           <select class="sel" id="pf-ft" style="height:38px">${Object.entries(p.catalogo.formacion_tipos).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("")}</select>
@@ -457,19 +552,37 @@
     const historial = bloque("Historial de cambios", p.cambios.map((x) => `<div class="fila"><span><b>${esc(x.quien)}</b> ${esc(x.texto)}${x.antes || x.despues ? `<br><small class="total">${esc(x.antes || "—")} → ${esc(x.despues || "—")}</small>` : ""}</span><span class="total">${fecha(x.en)}</span></div>`).join("")
       || `<div class="pf-nota total">Sin cambios registrados.</div>`);
 
+    // Lo que le falta para el alta, cada cosa con un botón para resolverla aquí mismo
+    const puedeAlta = ed && !p.verificado && !p.retirado_en && puedeHacer("altas_tecnicos");
+    const accionReq = (r) => {
+      if (!ed) return "";
+      if (r.clave === "selfie_cedula") return `<button class="btn sec chico" data-req-doc="selfie_cedula">Subir la foto</button>${puedeAlta ? `<button class="btn sec chico" data-req-persona>Verificar en persona</button>` : ""}`;
+      if (r.clave === "verificacion_facial") return `${puedeAlta ? `<button class="btn sec chico" data-req-persona>Verificar en persona</button>` : ""}<button class="btn sec chico" data-req-doc="foto_rostro">Subir foto del rostro</button>`;
+      if (r.clave === "cuenta") return `<button class="btn sec chico" data-req-ir="Cuenta de pago">Completar</button>`;
+      if (r.clave.startsWith("doc:")) return `<button class="btn sec chico" data-req-doc="${esc(r.clave.slice(4))}">Subir</button>`;
+      return `<span class="total">${r.clave === "huella" ? "La activa él en la app" : ""}</span>`;
+    };
+    const req = p.requisitos_alta || [];
+    const requisitos = !p.verificado && !p.retirado_en && req.length ? `<div class="card quieta req-alta" id="pf-req"><div class="req-cab"><span class="req-ic" aria-hidden="true">${req.length}</span>
+        <div><b>Para darle el alta le falta${req.length > 1 ? "n" : ""} ${req.length} requisito${req.length > 1 ? "s" : ""}</b><small>Resuélvelos aquí mismo${p.puede_alta_sin_requisitos ? " o, para una prueba, dale el alta igual" : ""}.</small></div>
+        ${puedeAlta && p.puede_alta_sin_requisitos ? `<button class="btn pri chico" data-req-forzar>Dar el alta igual…</button>` : ""}</div>
+      <ol class="req-lista">${req.map((r, k) => `<li style="--k:${k}"><span>${esc(r.texto)}</span><span class="req-acc">${accionReq(r)}</span></li>`).join("")}</ol></div>`
+      : (p.alta_excepciones || []).length ? `<div class="card quieta req-alta req-exc"><div class="req-cab"><span class="req-ic" aria-hidden="true">!</span><div><b>Tiene el alta, pero se le dio con ${p.alta_excepciones.length} requisito(s) pendiente(s)</b><small>${esc(p.alta_excepciones.join(" · "))}</small></div></div></div>` : "";
+
     const tono = p.estado === "Validado" ? "ok" : p.estado === "Pendiente" ? "pend" : "mal";
     main.innerHTML = `<div class="migas"><a href="#${desde}" style="color:inherit">${modulo}</a> › <b>Perfil</b></div>
-      <div class="card quieta pf-cab">${p.foto_perfil ? `<img src="${esc(p.foto_perfil)}" alt="" style="width:72px;height:72px;border-radius:22px;object-fit:cover">` : `<span class="pf-av grande" style="background:linear-gradient(135deg,#7AA2FF,#3B5BDB)">${ini(p.nombre)}</span>`}
+      <div class="card quieta pf-cab">${p.foto_perfil ? `<a href="${esc(p.foto_perfil)}" data-visor="Foto de perfil" title="Ver la foto"><img src="${esc(p.foto_perfil)}" alt="" style="width:72px;height:72px;border-radius:22px;object-fit:cover"></a>` : `<span class="pf-av grande" style="background:linear-gradient(135deg,#7AA2FF,#3B5BDB)">${ini(p.nombre)}</span>`}
         <div class="pf-cabt"><h2>${esc(p.nombre)} <span class="pf-id grande">${esc(p.codigo)}</span><button class="pf-copiar" id="pf-cp" title="Copiar el código">⧉</button></h2>
-          <div class="pf-chips">${chip("info", p.actividad)}${chip(tono, p.estado)}${p.conduce && !p.es_ayudante ? chip(p.licencia.nivel, "Licencia: " + p.licencia.texto) : ""}${pendientes ? chip("mal", `Faltan ${pendientes} documento(s)`) : chip("ok", "Expediente completo")}${p.grupo ? chip("neutro", p.grupo === "RETEN" ? "Retén" : "Grupo " + p.grupo) : ""}${sv.calificacion ? `<span class="pf-star">★ ${sv.calificacion}</span>` : ""}<span class="total">· ${esc(p.tienda)}</span></div></div>
+          <div class="pf-chips">${chip("info", p.actividad)}${chip(tono, p.estado)}${p.conduce && !p.es_ayudante ? chip(p.licencia.nivel, "Licencia: " + p.licencia.texto) : ""}${(p.alta_excepciones || []).length ? chip("pend", `Alta con ${p.alta_excepciones.length} pendiente(s)`) : ""}${pendientes ? chip("mal", `Faltan ${pendientes} documento(s)`) : chip("ok", "Expediente completo")}${p.grupo ? chip("neutro", p.grupo === "RETEN" ? "Retén" : "Grupo " + p.grupo) : ""}${sv.calificacion ? `<span class="pf-star">★ ${sv.calificacion}</span>` : ""}<span class="total">· ${esc(p.tienda)}</span></div></div>
         <div class="pf-cabacc">${ed ? `${puedeActivar() ? `<button class="btn ${p.activo ? "rojo" : "sec"}" id="pf-act">${p.activo ? "Desactivar cuenta" : "Activar cuenta"}</button>` : ""}<button class="btn pri" id="pf-gu">Guardar cambios</button>` : `<span class="total">Solo lectura: pídele al CEO el permiso «Editar perfiles».</span>`}${p.puede_eliminar ? `<button class="btn rojo" id="pf-del">Eliminar</button>` : ""}</div></div>
       ${S.claveNueva && S.claveNueva.id === id ? `<div class="card quieta pf-clave" role="alert"><div><b>Clave de acceso de ${esc(p.nombre.split(" ")[0])}</b><span class="total">Entrégasela en persona. Entra a la app con su teléfono y esta clave. No se volverá a mostrar.</span></div><span class="pf-clave-num">${esc(S.claveNueva.clave.replace(/(\d{3})(\d{3})/, "$1 $2"))}</span><button class="btn sec chico" id="pf-clave-ok">Listo, ya la entregué</button></div>` : ""}
-      <p class="error" id="pf-err"></p><p class="total" id="pf-ok" style="color:var(--verde)"></p>
+      <div id="pf-err" hidden></div><p class="total" id="pf-ok" style="color:var(--verde)"></p>${requisitos}
       <div class="pf-cols"><div>${actividades}${datos}${trabajo}${vehiculo}${espec}${cuenta}</div><div>${ubicacionB}${identidad}${formacionB}${expediente}${ayudantes}${servicios}${historial}</div></div>`;
 
-    const err = (e) => { $("#pf-err").textContent = e.message; $("#pf-ok").textContent = ""; window.scrollTo(0, 0); };
-    const ok = (t) => { $("#pf-ok").textContent = t; $("#pf-err").textContent = ""; };
+    const err = (e) => { avisoError($("#pf-err"), e); $("#pf-ok").textContent = ""; };
+    const ok = (t) => { $("#pf-ok").textContent = t; $("#pf-err").hidden = true; };
     $("#pf-cp").onclick = () => { navigator.clipboard?.writeText(p.codigo); ok("Código copiado: " + p.codigo); };
+    enlazarVisor(main);
     if (!ed) return;
     const orig = {};
     main.querySelectorAll("[data-k]").forEach((x) => x.dataset.k && (orig[x.dataset.k] = x.value));
@@ -502,7 +615,36 @@
       try { const r = await api(`/profesionales/${id}/pin`, { body: {} }); S.claveNueva = { id, clave: r.clave || r.pin }; pintar(true); } catch (e) { err(e); }
     };
     const okc = $("#pf-clave-ok"); if (okc) okc.onclick = () => { S.claveNueva = null; pintar(true); };
-    const alta = $("#pf-alta"); if (alta) alta.onclick = () => api(`/supervisor/tecnicos/${id}/alta`, { body: p.es_ayudante ? { jefe_id: p.jefe?.id } : { grupo: $("#pf-gr").value } }).then((r) => { S.cache = {}; if (r.clave) S.claveNueva = { id, clave: r.clave }; pintar(true); }).catch(err);
+    const darAlta = (extra = {}) => api(`/supervisor/tecnicos/${id}/alta`, { body: { ...(p.es_ayudante ? { jefe_id: p.jefe?.id } : { grupo: ($("#pf-gr") || $("#fz-gr"))?.value }), ...extra } })
+      .then((r) => { S.cache = {}; if (r.clave) S.claveNueva = { id, clave: r.clave }; pintar(true); });
+    const alta = $("#pf-alta"); if (alta) alta.onclick = () => darAlta().catch((e) => {
+      const caja = $("#pf-req"); if (caja && e.detalle?.faltan) { caja.classList.remove("sacude"); void caja.offsetWidth; caja.classList.add("sacude"); caja.scrollIntoView({ behavior: "smooth", block: "center" }); }
+      else err(e);
+    });
+    main.querySelectorAll("[data-req-doc]").forEach((b) => (b.onclick = () => {
+      const sel = $("#pf-dt"); if (!sel) return;
+      sel.value = b.dataset.reqDoc; const caja = sel.closest(".pf-b"); caja.scrollIntoView({ behavior: "smooth", block: "center" });
+      caja.classList.remove("resalta"); void caja.offsetWidth; caja.classList.add("resalta"); setTimeout(() => $("#pf-df")?.focus(), 450);
+    }));
+    main.querySelectorAll("[data-req-ir]").forEach((b) => (b.onclick = () => {
+      const caja = [...main.querySelectorAll(".pf-b")].find((x) => x.querySelector(".pf-bt b")?.textContent === b.dataset.reqIr); if (!caja) return;
+      caja.scrollIntoView({ behavior: "smooth", block: "center" }); caja.classList.remove("resalta"); void caja.offsetWidth; caja.classList.add("resalta"); setTimeout(() => caja.querySelector("input")?.focus(), 450);
+    }));
+    main.querySelectorAll("[data-req-persona]").forEach((b) => (b.onclick = () => cajonFin(`Verificar en persona a ${esc(p.nombre)}`,
+      `<p class="total">Confírmalo solo si lo tienes enfrente y comprobaste que su cara coincide con la de su cédula original. Reemplaza el escaneo facial, la foto con la cédula y la huella de la app, y queda en su historial con tu nombre.</p>
+       <label class="flab">Nota <span class="total">(opcional)</span></label><input class="finp" id="vp-n" maxlength="200" placeholder="Ej.: cédula original V-12.345.678 revisada en la tienda">`,
+      () => api(`/profesionales/${id}/verificacion-oficina`, { body: { nota: valReg("vp-n") } }), "Verificación de identidad")));
+    const fz = main.querySelector("[data-req-forzar]");
+    if (fz) fz.onclick = () => {
+      const c = cajonFin(`Dar el alta igual a ${esc(p.nombre)}`, `<div class="pf-nota" style="background:rgba(242,173,35,.12);border:1px solid rgba(242,173,35,.4);border-radius:12px;padding:10px 12px">
+          Va a quedar <b>dado de alta y recibiendo servicios</b> aunque le falte:<ul style="margin:6px 0 0 18px">${req.map((r) => `<li>${esc(r.texto)}</li>`).join("")}</ul>
+          Su perfil mostrará «Alta con pendientes» y queda en su historial y en la auditoría.</div>
+        ${p.es_ayudante ? "" : `<label class="flab">Grupo</label><select class="finp" id="fz-gr">${p.catalogo.grupos.map((g) => `<option ${g === p.grupo ? "selected" : ""}>${g}</option>`).join("")}</select>`}
+        <label class="flab">Motivo</label><textarea class="finp" id="fz-m" rows="3" maxlength="200" placeholder="Ej.: prueba del piloto con la APK; completa su registro esta semana"></textarea>`,
+        () => darAlta({ forzar: true, motivo: valReg("fz-m") }), "Alta del profesional");
+      const b = c.querySelector("#fg"); b.textContent = "Dar el alta"; b.disabled = true;
+      c.querySelector("#fz-m").oninput = () => { b.disabled = valReg("fz-m").length < 5; };
+    };
     main.querySelectorAll("[data-qd]").forEach((b) => (b.onclick = () => confirm("¿Quitar este documento del expediente?") && api(`/supervisor/tecnicos/${id}/documentos/${b.dataset.qd}`, { method: "DELETE" }).then(() => pintar(true)).catch(err)));
     main.querySelectorAll("[data-qf]").forEach((b) => (b.onclick = () => confirm("¿Quitar este título o curso?") && api(`/profesionales/${id}/formacion/${b.dataset.qf}`, { method: "DELETE" }).then(() => pintar(true)).catch(err)));
     main.querySelectorAll("[data-qa]").forEach((b) => (b.onclick = () => confirm(`¿Quitar a ${b.dataset.na} del equipo? Ya no saldrá en sus órdenes.`) && api(`/profesionales/${id}/ayudantes/${b.dataset.qa}`, { method: "DELETE" }).then(() => pintar(true)).catch(err)));
@@ -2416,7 +2558,7 @@
   }
 
   // ---------- Finanzas por orden: ficha financiera, documentos, liquidación e informes ----------
-  const bsv = (x) => (x == null ? "—" : "Bs " + m2(x));
+  const bsv = (x) => (x == null ? "—" : "Bs\u00A0" + m2(x));
   function descargarCSV(nombre, filas) {
     const csv = filas.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })); a.download = nombre; a.click();
@@ -2587,12 +2729,12 @@
           <div class="fin-kpi"><div class="fk-t">Descuentos asumidos</div><div class="fk-v">${usd(suma(r.filas, "descuento"))}</div><div class="fk-n">salen de la comisión</div></div></div>
         <div class="tabla"><div class="barra"><b style="flex:1">${filas.length} liquidación(es)</b><select id="lest" class="finp" style="width:auto"><option value="">Todas</option><option ${S.liqEstado === "Por pagar" ? "selected" : ""}>Por pagar</option><option ${S.liqEstado === "Pagada" ? "selected" : ""}>Pagada</option></select></div>
         <div class="fo-scroll"><table><thead><tr><th>Completada</th><th>Orden</th><th>Cliente</th><th>Profesional</th><th>Servicio</th><th>Pago del cliente</th><th class="num">Total servicio</th>
-          <th class="num">Comisión AHA</th><th class="num">Neto profesional</th><th class="num">Neto Bs</th><th>Pagada</th><th>Estado</th></tr></thead>
+          <th class="num">Comisión AHA</th><th class="num">Neto profesional</th><th>Pagada</th><th>Estado</th></tr></thead>
         <tbody>${filas.map((x) => `<tr class="clic" data-o="${x.id}"><td>${esc(x.completado)}</td><td class="nombre">${esc(x.orden)}</td><td>${esc(x.cliente)}<div class="total">${esc(x.documento || "sin cédula/RIF")}</div></td>
           <td>${esc(x.profesional)}<div class="total">${esc(x.profesional_codigo)}</div></td><td>${esc(x.servicio)}</td><td>${esc(x.metodo)}<div class="total">${esc(x.referencia || "—")} · tasa ${x.tasa ? m2(x.tasa) : "—"}</div></td>
-          <td class="num">${usd(x.total_servicio)}</td><td class="num">${usd(x.comision_base)}</td><td class="num"><b>${usd(x.neto_profesional)}</b></td><td class="num">${bsv(x.neto_profesional_bs)}</td>
+          <td class="num">${usd(x.total_servicio)}</td><td class="num">${usd(x.comision_base)}</td><td class="num"><b>${usd(x.neto_profesional)}</b><div class="total">${bsv(x.neto_profesional_bs)}</div></td>
           <td>${x.fecha_liquidacion ? esc(x.fecha_liquidacion) + `<div class="total">${esc(x.pago_banco)} · ${esc(x.pago_referencia)}</div>` : "—"}</td><td><span class="est ${ESTADO_TONO(x.estado)}">${esc(x.estado)}</span></td></tr>`).join("")
-          || `<tr><td colspan="12" class="total">No hay órdenes completadas en este período.</td></tr>`}</tbody></table></div></div>`;
+          || `<tr><td colspan="11" class="total">No hay órdenes completadas en este período.</td></tr>`}</tbody></table></div></div>`;
       $("#lest").onchange = (e) => { S.liqEstado = e.target.value; pintar(true); };
       $("#lcsv").onclick = () => descargarCSV(`aha-home-liquidaciones-${S.finDesde}-a-${S.finHasta}.csv`, [["Fecha de liquidación", "Orden", "Cédula o RIF", "Cliente", "Correo del cliente", "Profesional", "Código", "Servicio", "Localidad", "Método de pago", "Referencia", "Tasa de cambio",
         "% comisión", "Total servicio (IVA incluido)", "Base imponible", "Base profesional USD", "Deducciones USD", "IVA profesional USD", "Neto profesional USD", "Base profesional Bs", "Neto profesional Bs",
@@ -2603,22 +2745,22 @@
     } else if (S.liqTab === "lista") {
       const r = await api(`/finanzas/lista-ordenes?${q}`);
       box.innerHTML = `<div class="tabla"><div class="barra"><b style="flex:1">${r.filas.length} orden(es) cobradas</b></div><div class="fo-scroll"><table><thead><tr><th>Orden</th><th>Servicio</th><th>Cita</th><th>Cliente</th><th>Moroso</th><th>Profesional</th>
-        <th class="num">Base</th><th class="num">IVA</th><th class="num">Total</th><th>Código</th><th class="num">Descuento</th><th class="num">Neto</th><th class="num">Comisión AHA</th><th class="num">Profesional</th><th class="num">Neto Bs</th><th>Pago</th></tr></thead>
+        <th class="num">Total <span class="total">(base + IVA)</span></th><th class="num">Descuento</th><th class="num">Neto</th><th class="num">Comisión AHA</th><th class="num">Profesional</th><th>Pago</th></tr></thead>
         <tbody>${r.filas.map((x) => `<tr class="clic" data-o="${x.id}"><td class="nombre">${esc(x.orden)}</td><td>${esc(x.servicio)}</td><td>${esc(x.fecha_cita)}</td><td>${esc(x.cliente)}</td><td>${esc(x.moroso)}</td><td>${esc(x.profesional)}</td>
-          <td class="num">${usd(x.base)}</td><td class="num">${usd(x.iva)}</td><td class="num">${usd(x.total)}</td><td>${esc(x.codigo || "—")}${x.porcentaje ? ` <span class="total">${m2(x.porcentaje)} %</span>` : ""}</td><td class="num">${Number(x.descuento) ? "−" + usd(x.descuento) : "—"}</td>
-          <td class="num"><b>${usd(x.neto)}</b></td><td class="num">${usd(x.comision)}</td><td class="num">${usd(x.profesional_monto)}</td><td class="num">${bsv(x.neto_bs)}</td><td>${esc(x.metodo)}</td></tr>`).join("")
-          || `<tr><td colspan="16" class="total">No hay órdenes cobradas en este período.</td></tr>`}</tbody></table></div></div>`;
+          <td class="num">${usd(x.total)}<div class="total">${usd(x.base)} + ${usd(x.iva)}</div></td><td class="num">${Number(x.descuento) ? "−" + usd(x.descuento) : "—"}${x.codigo ? `<div class="total">${esc(x.codigo)}${x.porcentaje ? ` · ${m2(x.porcentaje)} %` : ""}</div>` : ""}</td>
+          <td class="num"><b>${usd(x.neto)}</b><div class="total">${bsv(x.neto_bs)}</div></td><td class="num">${usd(x.comision)}</td><td class="num">${usd(x.profesional_monto)}</td><td>${esc(x.metodo)}</td></tr>`).join("")
+          || `<tr><td colspan="12" class="total">No hay órdenes cobradas en este período.</td></tr>`}</tbody></table></div></div>`;
       $("#lcsv").onclick = () => descargarCSV(`aha-home-ordenes-descuentos-${S.finDesde}-a-${S.finHasta}.csv`, [["Orden", "Servicio", "Fecha de cita", "Cliente", "Moroso", "Profesional", "Base USD", "IVA USD", "Total USD", "Código promocional", "% descuento",
         "Monto descuento USD", "Total neto USD", "Comisión AHA USD", "Profesional USD", "Tasa", "Base Bs", "IVA Bs", "Total Bs", "Descuento Bs", "Neto Bs", "Comisión AHA Bs", "Profesional Bs", "Método de pago"]]
         .concat(r.filas.map((x) => [x.orden, x.servicio, x.fecha_cita, x.cliente, x.moroso, x.profesional, x.base, x.iva, x.total, x.codigo, x.porcentaje, x.descuento, x.neto, x.comision, x.profesional_monto, x.tasa,
           x.base_bs, x.iva_bs, x.total_bs, x.descuento_bs, x.neto_bs, x.comision_bs, x.profesional_bs, x.metodo])));
     } else {
       const r = await api(`/finanzas/exportar-odoo?${q}`);
-      box.innerHTML = `<div class="tabla"><div class="barra"><b style="flex:1">${r.filas.length} línea(s) de factura</b><span class="total">una fila por concepto · precios con IVA incluido</span></div><div class="fo-scroll"><table><thead><tr><th>Factura</th><th>Referencia</th><th>Fecha</th>
-        <th>Cliente (ref.)</th><th>Cédula o RIF</th><th>Producto</th><th>Descripción</th><th class="num">Precio con IVA</th><th>Impuesto</th><th class="num">Comisión AHA</th><th class="num">Profesional</th><th>Proveedor (ref.)</th></tr></thead>
-        <tbody>${r.filas.map((x) => `<tr class="${x.primera ? "fo-nueva" : ""}"><td>${esc(x.factura)}</td><td class="nombre">${esc(x.referencia)}</td><td>${esc(x.fecha)}</td><td>${esc(x.cliente_ref)}<div class="total">${esc(x.cliente)}</div></td><td>${esc(x.cliente_vat || "falta")}</td>
+      box.innerHTML = `<div class="tabla"><div class="barra"><b style="flex:1">${r.filas.length} línea(s) de factura</b><span class="total">una fila por concepto · precios con IVA incluido</span></div><div class="fo-scroll"><table><thead><tr><th>Referencia <span class="total">· factura y fecha</span></th>
+        <th>Cliente <span class="total">· cédula o RIF</span></th><th>Producto</th><th>Descripción</th><th class="num">Precio con IVA</th><th>Impuesto</th><th class="num">Comisión AHA</th><th class="num">Profesional</th><th>Proveedor (ref.)</th></tr></thead>
+        <tbody>${r.filas.map((x) => `<tr class="${x.primera ? "fo-nueva" : ""}"><td><span class="nombre">${esc(x.referencia)}</span><div class="total">${esc(x.factura || "sin n.º fiscal")} · ${esc(x.fecha)}</div></td><td>${esc(x.cliente_ref)} · ${esc(x.cliente)}<div class="total">${x.cliente_vat ? esc(x.cliente_vat) : `<span style="color:#E5484D">falta la cédula o RIF</span>`}</div></td>
           <td><code>${esc(x.producto)}</code></td><td>${esc(x.descripcion)}</td><td class="num">${usd(x.precio_con_iva)}</td><td>${esc(x.impuesto)}</td><td class="num">${usd(x.comision_aha)}</td><td class="num">${usd(x.parte_profesional)}</td><td>${esc(x.profesional_ref || "—")}</td></tr>`).join("")
-          || `<tr><td colspan="12" class="total">No hay facturas en este período.</td></tr>`}</tbody></table></div></div>`;
+          || `<tr><td colspan="9" class="total">No hay facturas en este período.</td></tr>`}</tbody></table></div></div>`;
       $("#lcsv").onclick = () => descargarCSV(`aha-home-odoo-facturas-${S.finDesde}-a-${S.finHasta}.csv`, [["name", "ref", "invoice_date", "partner_id/ref", "partner_id/name", "partner_id/vat", "invoice_line_ids/product_id/default_code",
         "invoice_line_ids/name", "invoice_line_ids/quantity", "invoice_line_ids/price_unit", "invoice_line_ids/tax_ids", "currency_id", "x_tasa_bcv", "x_comision_aha", "x_parte_profesional", "x_profesional_ref"]]
         .concat(r.filas.map((x) => [x.primera ? x.factura : "", x.primera ? x.referencia : "", x.primera ? x.fecha : "", x.primera ? x.cliente_ref : "", x.primera ? x.cliente : "", x.primera ? x.cliente_vat : "",

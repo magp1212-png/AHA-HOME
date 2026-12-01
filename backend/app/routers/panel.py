@@ -8,7 +8,7 @@ from collections import Counter
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import codigos
 from .. import ordenes as svc
@@ -42,16 +42,34 @@ def _pct(actual: int, previo: int) -> float | None:
     return round((actual - previo) * 100 / previo, 2)
 
 
+# Indicadores ya calculados: se reutilizan unos segundos (config.RESUMEN_CACHE_SEG) para que varias personas
+# o varias visitas seguidas no recalculen todo; los contadores que cambian a cada rato (campana) no pasan por aquí
+_RESUMEN_CACHE: dict[int, tuple[float, dict]] = {}
+
+
 @router.get("/resumen")
 def resumen(dias: int = 30, user: User = Depends(panel), db: Session = Depends(get_db)):
     """Indicadores del panel principal para un período (7, 30, 90… días)."""
+    import time
+    from .. import config
     exigir_permiso(user, "ver_tablero")
     dias = max(1, min(dias, 365))
+    guardado = _RESUMEN_CACHE.get(dias)
+    if guardado and time.monotonic() - guardado[0] < config.RESUMEN_CACHE_SEG:
+        return guardado[1]
+    out = _resumen(dias, db)
+    _RESUMEN_CACHE[dias] = (time.monotonic(), out)
+    return out
+
+
+def _resumen(dias: int, db: Session) -> dict:
     hoy = ahora().replace(hour=0, minute=0, second=0, microsecond=0) + dt.timedelta(days=1)
     desde, previo = hoy - dt.timedelta(days=dias), hoy - dt.timedelta(days=2 * dias)
     us = db.scalars(select(User)).all()
-    tecs = db.scalars(select(Tecnico)).all()
-    ords = db.scalars(select(Orden).where(Orden.es_prueba.is_(False))).all()  # las órdenes de prueba no cuentan
+    tecs = db.scalars(select(Tecnico).options(joinedload(Tecnico.user))).unique().all()
+    # Se cargan juntos la tienda, los artículos y los presupuestos de cada orden (antes era una consulta por orden)
+    ords = db.scalars(select(Orden).where(Orden.es_prueba.is_(False))  # las órdenes de prueba no cuentan
+                      .options(joinedload(Orden.tienda), selectinload(Orden.articulos), selectinload(Orden.presupuestos))).unique().all()
     pres = db.scalars(select(Presupuesto).join(Orden, Presupuesto.orden_id == Orden.id).where(Orden.es_prueba.is_(False))).all()
 
     def bloque(fechas, total):
@@ -127,9 +145,9 @@ def _tasa(db):
 
 def _tabla_clientes(db):
     cols = [("codigo", "Código"), ("creado", "Registrado el"), ("nombre", "Cliente"), ("telefono", "Teléfono"), ("email", "Correo"), ("ordenes", "Órdenes"), ("estado", "Estado")]
-    ords = db.scalars(select(Orden)).all()
-    n = Counter(o.cliente_id for o in ords)
-    por_tel = Counter(o.cliente_telefono for o in ords if not o.cliente_id)
+    from sqlalchemy import func
+    n = dict(db.execute(select(Orden.cliente_id, func.count()).where(Orden.cliente_id.is_not(None)).group_by(Orden.cliente_id)).all())
+    por_tel = dict(db.execute(select(Orden.cliente_telefono, func.count()).where(Orden.cliente_id.is_(None)).group_by(Orden.cliente_telefono)).all())
     filas = [{"id": u.id, "codigo": codigos.cliente(u), "creado": _fecha(u.creado), "nombre": u.nombre, "telefono": u.telefono, "email": u.email, "ordenes": n.get(u.id, 0) + (por_tel.get(u.telefono, 0) if u.telefono else 0),
               "estado": "Activo" if u.activo else "Inactivo", "_acciones": ["perfil_cliente", "activo"]}
              for u in db.scalars(select(User).where(User.rol == "cliente", User.eliminado_en.is_(None)))]
@@ -155,11 +173,14 @@ def _profesionales(modulo: str):
         cols = [("codigo", "Código"), ("creado", "Registrado el"), ("nombre", "Profesional"), ("rol", "Tipo"), ("cedula", "Cédula")]
         cols += [("vehiculo", "Vehículo"), ("grupo", "Grupo"), ("calificacion", "Calificación"), ("licencia", "Licencia"), ("estado", "Estado")] if conduce else \
                 [("especialidades", "Especialidades"), ("grupo", "Grupo"), ("calificacion", "Calificación"), ("estado", "Estado")]
-        cal: dict[int, list[int]] = {}
-        for o in db.scalars(select(Orden).where(Orden.calificacion.is_not(None))):
-            cal.setdefault(o.tecnico_id, []).append(o.calificacion)
+        from sqlalchemy import func
+        # Suma y cantidad de calificaciones por profesional, calculadas por la base (antes se cargaban todas las órdenes)
+        cal = {tid: (suma, n) for tid, suma, n in db.execute(select(Orden.tecnico_id, func.sum(Orden.calificacion), func.count())
+                                                               .where(Orden.calificacion.is_not(None)).group_by(Orden.tecnico_id))}
         filas = []
-        for t in db.scalars(select(Tecnico).join(User, Tecnico.user_id == User.id).where(User.eliminado_en.is_(None))):
+        for t in db.scalars(select(Tecnico).join(User, Tecnico.user_id == User.id).where(User.eliminado_en.is_(None))
+                            .options(joinedload(Tecnico.user), joinedload(Tecnico.tienda), selectinload(Tecnico.documentos),
+                                     joinedload(Tecnico.jefe).joinedload(Tecnico.user))).unique():
             if not _del_modulo(t, modulo):
                 continue
             c = cal.get(t.id)
@@ -168,7 +189,7 @@ def _profesionales(modulo: str):
             else:
                 tipo = codigos.actividad_texto(t)
             fila = {"id": t.user.id, "tecnico_id": t.id, "codigo": codigos.profesional(t), "creado": _fecha(t.user.creado), "nombre": t.user.nombre, "rol": tipo,
-                    "cedula": t.user.cedula, "tienda": t.tienda.nombre, "grupo": t.grupo or "—", "calificacion": round(sum(c) / len(c), 1) if c else None,
+                    "cedula": t.user.cedula, "tienda": t.tienda.nombre, "grupo": t.grupo or "—", "calificacion": round(c[0] / c[1], 1) if c else None,
                     "estado": _estado_prof(t), "_acciones": ["perfil", "activo"]}
             if conduce:
                 fila["vehiculo"] = " · ".join(x for x in (t.vehiculo_tipo, t.vehiculo_placa) if x) or "—"
@@ -186,8 +207,9 @@ _tabla_transportistas = _profesionales("transportistas")
 
 def _tabla_empresas(db):
     cols = [("codigo", "Código"), ("nombre", "Empresa / tienda"), ("zona", "Zona"), ("direccion", "Dirección"), ("ordenes", "Órdenes"), ("tecnicos", "Técnicos"), ("qr", "QR de tienda")]
-    no = Counter(o.tienda_id for o in db.scalars(select(Orden)))
-    nt = Counter(t.tienda_id for t in db.scalars(select(Tecnico)))
+    from sqlalchemy import func
+    no = dict(db.execute(select(Orden.tienda_id, func.count()).group_by(Orden.tienda_id)).all())
+    nt = dict(db.execute(select(Tecnico.tienda_id, func.count()).group_by(Tecnico.tienda_id)).all())
     return cols, [{"id": t.id, "nombre": t.nombre, "zona": t.zona, "direccion": t.direccion, "ordenes": no.get(t.id, 0), "tecnicos": nt.get(t.id, 0),
                    "codigo": codigos.empresa(t), "qr": "Generado" if t.qr_token else "Sin QR", "_acciones": ["perfil_empresa"]} for t in db.scalars(select(Tienda).where(Tienda.eliminada_en.is_(None)))]
 
@@ -210,31 +232,40 @@ _tabla_caja = _equipo(("agente",))
 
 
 def _tabla_ordenes(db):
+    from sqlalchemy.orm import aliased
     cols = [("creado", "Creada el"), ("codigo", "Orden"), ("cliente", "Cliente"), ("servicio", "Servicio"), ("tienda", "Tienda"), ("tecnico", "Técnico"),
             ("fecha", "Cita"), ("estado", "Estado")]
-    return cols, [{"id": o.id, "creado": _fecha(o.creado), "codigo": o.codigo, "cliente": o.cliente_nombre, "servicio": TIPO_SERVICIO_TEXTO.get(o.tipo_servicio),
-                   "tienda": o.tienda.nombre, "tecnico": o.tecnico.user.nombre if o.tecnico else "Sin técnico", "fecha": f"{o.fecha} {o.franja}",
-                   "estado": ("PRUEBA · " if o.es_prueba else "") + ESTADO_TEXTO.get(o.estado, o.estado), "_acciones": ["ficha"]} for o in db.scalars(select(Orden))]
+    # Solo las columnas que muestra la tabla (antes se cargaba cada orden completa con su tienda y su técnico)
+    tu = aliased(User)
+    q = (select(Orden.id, Orden.creado, Orden.codigo, Orden.cliente_nombre, Orden.tipo_servicio, Tienda.nombre, tu.nombre, Orden.fecha, Orden.franja, Orden.estado, Orden.es_prueba)
+         .join(Tienda, Orden.tienda_id == Tienda.id).outerjoin(Tecnico, Orden.tecnico_id == Tecnico.id).outerjoin(tu, Tecnico.user_id == tu.id))
+    return cols, [{"id": oid, "creado": _fecha(creado), "codigo": codigo, "cliente": cliente, "servicio": TIPO_SERVICIO_TEXTO.get(tipo), "tienda": tienda,
+                   "tecnico": tecnico or "Sin técnico", "fecha": f"{fecha} {franja}", "estado": ("PRUEBA · " if prueba else "") + ESTADO_TEXTO.get(estado, estado), "_acciones": ["ficha"]}
+                  for oid, creado, codigo, cliente, tipo, tienda, tecnico, fecha, franja, estado, prueba in db.execute(q)]
 
 
 def _tabla_transacciones(db):
     cols = [("en", "Fecha"), ("concepto", "Concepto"), ("orden", "Orden"), ("metodo", "Método"), ("moneda", "Moneda"), ("monto_usd", "Monto USD"), ("monto_bs", "Monto Bs"),
             ("referencia", "Referencia"), ("estado", "Estado")]
-    filas = []
-    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.pagado_en.is_not(None))):
-        usd = o.monto_instalacion_centavos + o.inspeccion_centavos
-        filas.append({"id": f"c{o.id}", "en": _iso(o.pagado_en), "concepto": "Cobro en caja (instalación e inspección)", "orden": o.codigo,
-                      "metodo": METODO_PAGO_TEXTO.get(o.pago_metodo or "", ""), "moneda": o.pago_moneda or "USD", "monto_usd": svc.dinero(usd),
-                      "monto_bs": f"{round(usd * o.pago_tasa) / 100:.2f}" if o.pago_tasa else "—", "referencia": o.pago_referencia or "—", "estado": "Cobrado", "orden_id": o.id, "_acciones": ["ficha"]})
-    for p in db.scalars(select(Presupuesto).join(Orden, Presupuesto.orden_id == Orden.id).where(Orden.es_prueba.is_(False), Presupuesto.pago_registrado_en.is_not(None))):
+    filas = []  # solo las columnas que se muestran (antes se cargaba cada orden y cada presupuesto completos)
+    O = Orden
+    for oid, codigo, en, inst, insp, met, mon, tasa, ref in db.execute(select(O.id, O.codigo, O.pagado_en, O.monto_instalacion_centavos, O.inspeccion_centavos, O.pago_metodo,
+                                                                            O.pago_moneda, O.pago_tasa, O.pago_referencia).where(O.es_prueba.is_(False), O.pagado_en.is_not(None))):
+        usd = inst + insp
+        filas.append({"id": f"c{oid}", "en": _iso(en), "concepto": "Cobro en caja (instalación e inspección)", "orden": codigo,
+                      "metodo": METODO_PAGO_TEXTO.get(met or "", ""), "moneda": mon or "USD", "monto_usd": svc.dinero(usd),
+                      "monto_bs": f"{round(usd * tasa) / 100:.2f}" if tasa else "—", "referencia": ref or "—", "estado": "Cobrado", "orden_id": oid, "_acciones": ["ficha"]})
+    for p in db.scalars(select(Presupuesto).join(O, Presupuesto.orden_id == O.id).where(O.es_prueba.is_(False), Presupuesto.pago_registrado_en.is_not(None))
+                        .options(joinedload(Presupuesto.orden))):
         filas.append({"id": f"p{p.id}", "en": _iso(p.pago_registrado_en), "concepto": "Pago de presupuesto", "orden": p.orden.codigo,
                       "metodo": METODO_PAGO_TEXTO.get(p.pago_metodo or "", ""), "moneda": p.pago_moneda or "USD", "monto_usd": svc.dinero(p.a_pagar_centavos),
                       "monto_bs": f"{round(p.a_pagar_centavos * p.pago_tasa) / 100:.2f}" if p.pago_tasa else "—", "referencia": p.pago_referencia or "—",
                       "estado": "Confirmado" if p.pago_confirmado_en else "Por confirmar", "orden_id": p.orden_id, "_acciones": ["ficha"]})
-    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.penalidad_pagada_en.is_not(None))):
-        filas.append({"id": f"n{o.id}", "en": _iso(o.penalidad_pagada_en), "concepto": "Penalidad por entrega fallida", "orden": o.codigo,
-                      "metodo": METODO_PAGO_TEXTO.get(o.penalidad_metodo or "", ""), "moneda": "", "monto_usd": svc.dinero(o.penalidad_centavos or 0), "monto_bs": "—",
-                      "referencia": o.penalidad_referencia or "—", "estado": "Pagada", "orden_id": o.id, "_acciones": ["ficha"]})
+    for oid, codigo, en, met, monto, ref in db.execute(select(O.id, O.codigo, O.penalidad_pagada_en, O.penalidad_metodo, O.penalidad_centavos, O.penalidad_referencia)
+                                                       .where(O.es_prueba.is_(False), O.penalidad_pagada_en.is_not(None))):
+        filas.append({"id": f"n{oid}", "en": _iso(en), "concepto": "Penalidad por entrega fallida", "orden": codigo,
+                      "metodo": METODO_PAGO_TEXTO.get(met or "", ""), "moneda": "", "monto_usd": svc.dinero(monto or 0), "monto_bs": "—",
+                      "referencia": ref or "—", "estado": "Pagada", "orden_id": oid, "_acciones": ["ficha"]})
     return cols, filas
 
 
@@ -254,7 +285,7 @@ def _verificaciones(modulo: str | None):
     def f(db):
         cols = [("solicitud", "Solicitud"), ("solicitado", "Solicitado el"), ("nombre", "Profesional"), ("codigo", "Código"), ("rol", "Tipo"),
                 ("facial", "Verificación facial"), ("documentos", "Documentos"), ("estado", "Estado"), ("aprobado", "Aprobado el")]
-        fac = {"coincide": "Coincide", "no_coincide": "No coincide", "revision_manual": "Revisar a mano", "": "Pendiente"}
+        fac = {"coincide": "Coincide", "no_coincide": "No coincide", "revision_manual": "Revisar a mano", "oficina": "Verificado en persona", "": "Pendiente"}
         filas = []
         for t in db.scalars(select(Tecnico).join(User, Tecnico.user_id == User.id).where(User.eliminado_en.is_(None))):
             if modulo and not _del_modulo(t, modulo):
@@ -287,9 +318,13 @@ def _tabla_reportes(db):
 
 
 def _tabla_resenas(db):
+    from sqlalchemy.orm import aliased
     cols = [("fecha", "Fecha"), ("orden", "Orden"), ("cliente", "Cliente"), ("tecnico", "Técnico"), ("estrellas", "Calificación"), ("comentario", "Comentario")]
-    return cols, [{"id": o.id, "fecha": _fecha(o.completado_en), "orden": o.codigo, "cliente": o.cliente_nombre, "tecnico": o.tecnico.user.nombre if o.tecnico else "—",
-                   "estrellas": o.calificacion, "comentario": o.comentario or "—"} for o in db.scalars(select(Orden).where(Orden.calificacion.is_not(None)))]
+    tu = aliased(User)  # solo las columnas que se ven, con el nombre del técnico en la misma consulta
+    q = (select(Orden.id, Orden.completado_en, Orden.codigo, Orden.cliente_nombre, tu.nombre, Orden.calificacion, Orden.comentario)
+         .outerjoin(Tecnico, Orden.tecnico_id == Tecnico.id).outerjoin(tu, Tecnico.user_id == tu.id).where(Orden.calificacion.is_not(None)))
+    return cols, [{"id": oid, "fecha": _fecha(fin), "orden": codigo, "cliente": cliente, "tecnico": tecnico or "—", "estrellas": estrellas, "comentario": comentario or "—"}
+                  for oid, fin, codigo, cliente, tecnico, estrellas, comentario in db.execute(q)]
 
 
 def _tabla_mensajeria(db):

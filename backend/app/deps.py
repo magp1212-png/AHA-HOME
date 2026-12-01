@@ -59,6 +59,7 @@ PERMISOS = [
     ("editar_profesionales", "Editar", "Agregar y editar técnicos, conductores y ayudantes"),
     ("editar_clientes", "Editar", "Agregar y editar clientes"),
     ("editar_empresas", "Editar", "Agregar y editar empresas aliadas"),
+    ("alta_sin_requisitos", "Editar", "Dar el alta a un profesional aunque le falten requisitos (pruebas o casos especiales)"),
     ("eliminar_registros", "Editar", "Eliminar clientes, empresas aliadas, conductores y técnicos (quedan archivados con su historial)"),
 ]
 CLAVES_PERMISO = [p[0] for p in PERMISOS]
