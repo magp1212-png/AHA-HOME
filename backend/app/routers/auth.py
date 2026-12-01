@@ -96,11 +96,11 @@ class Registro(BaseModel):
 @router.post("/auth/registro")
 def registro(body: Registro, db: Session = Depends(get_db)):
     from .. import config
-    if config.SOLO_EQUIPO:
-        raise HTTPException(403, config.MENSAJE_SOLO_EQUIPO)
     purgar_no_verificados(db)  # libera teléfonos y correos de registros vencidos
     tel = limpiar_tel(body.telefono)
     email = body.email.strip().lower()
+    if config.bloqueado_por_modo_equipo(db, "cliente", email, tel):
+        raise HTTPException(403, config.MENSAJE_SOLO_EQUIPO)
     if not EMAIL_RE.match(email):
         raise HTTPException(422, "Correo inválido")
     cedula = normalizar_cedula(body.cedula)
@@ -187,7 +187,7 @@ def login(body: Login, request: Request, db: Session = Depends(get_db)):
             db.commit()
         raise HTTPException(401, "Teléfono, correo o contraseña incorrectos. Si no verificaste tu correo en 24 horas, regístrate de nuevo.")
     from .. import config
-    if config.SOLO_EQUIPO and u.rol not in config.ROLES_EQUIPO:
+    if config.bloqueado_por_modo_equipo(db, u.rol, u.email, u.telefono):
         raise HTTPException(403, config.MENSAJE_SOLO_EQUIPO)
     from ..auditoria import registrar
     registrar(db, u, "POST", "/auth/login", 200, ip, "Inició sesión")
@@ -206,7 +206,7 @@ class LoginPin(BaseModel):
 def login_pin(body: LoginPin, db: Session = Depends(get_db)):
     """Acceso del técnico o ayudante con su PIN personal (la app pide antes huella o rostro del teléfono)."""
     from .. import config
-    if config.SOLO_EQUIPO:
+    if config.bloqueado_por_modo_equipo(db, "tecnico", None, body.telefono):
         raise HTTPException(403, config.MENSAJE_SOLO_EQUIPO)
     u = db.scalar(select(User).where(User.telefono == limpiar_tel(body.telefono), User.rol.in_(("tecnico", "ayudante"))))
     if u and u.rol == "ayudante":

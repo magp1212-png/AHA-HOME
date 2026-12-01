@@ -2001,6 +2001,21 @@
     $("#nu").onclick = () => fichaUsuario(cat, ts, null);
     $("#nceo").onclick = () => fichaUsuario(cat, ts, null, "ceo");
     main.querySelectorAll("[data-u]").forEach((b) => (b.onclick = () => fichaUsuario(cat, ts, us[b.dataset.u])));
+    // Cuentas de prueba: clientes y profesionales que pueden entrar aunque siga el modo equipo
+    const cp = await api("/ceo/cuentas-prueba").catch(() => null);
+    if (!cp) return;
+    main.insertAdjacentHTML("beforeend", `<div class="card quieta" style="margin-top:16px;padding:18px 20px">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:16px">Cuentas de prueba</b>
+        <span class="est ${cp.modo_equipo ? "pend" : "ok"}">${cp.modo_equipo ? "Modo equipo activo" : "App abierta a todos"}</span></div>
+      <p class="total" style="margin:6px 0 10px">Mientras siga el modo equipo, solo estos clientes y profesionales pueden registrarse y entrar a la app, para hacer pruebas reales con teléfonos. Escribe un correo o un teléfono por línea.</p>
+      <textarea id="cp-lista" class="finp" rows="5" style="width:100%;font-family:inherit" placeholder="cliente.prueba@gmail.com&#10;0414-1234567">${esc(cp.lista.join("\n"))}</textarea>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:10px"><button class="btn pri" id="cp-g">Guardar cuentas de prueba</button><span class="total" id="cp-m"></span></div></div>`);
+    $("#cp-g").onclick = async () => {
+      try {
+        const r = await api("/ceo/cuentas-prueba", { method: "PUT", body: { lista: $("#cp-lista").value.split("\n") } });
+        $("#cp-lista").value = r.lista.join("\n"); $("#cp-m").textContent = `Guardado: ${r.lista.length} cuenta(s) de prueba.`;
+      } catch (e) { $("#cp-m").textContent = e.message; }
+    };
   }
   function fichaUsuario(cat, ts, u, rolPedido) {
     document.querySelector(".cajon")?.remove();

@@ -82,7 +82,7 @@ def ver_municipios():
 @router.post("/registro")
 def registro_campo(body: RegistroCampo, db: Session = Depends(get_db)):
     from .. import config
-    if config.SOLO_EQUIPO:
+    if config.bloqueado_por_modo_equipo(db, "tecnico", body.email, body.telefono):
         raise HTTPException(403, config.MENSAJE_SOLO_EQUIPO)
     if body.rol != "tecnico":
         raise HTTPException(403, "Los ayudantes no se registran solos: tu profesional te agrega a su equipo desde su app. "

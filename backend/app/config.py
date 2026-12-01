@@ -58,4 +58,31 @@ CIERRE_MINUTOS = int(os.environ.get("AHAHOME_CIERRE_MINUTOS", "30"))
 SOLO_EQUIPO = os.environ.get("AHAHOME_SOLO_EQUIPO", "") == "1" or (BASE_DIR / ".solo-equipo").exists()
 ROLES_EQUIPO = ("agente", "supervisor", "tecnico_supervisor", "superadmin", "ventas", "sistemas")
 MENSAJE_SOLO_EQUIPO = "AHA HOME está en pruebas solo con el equipo de tienda y control. Muy pronto podrás usarla."
+
+
+def _tel(t: str | None) -> str:
+    d = "".join(ch for ch in (t or "") if ch.isdigit())
+    return "0" + d[2:] if d.startswith("58") else d
+
+
+def cuentas_prueba(db) -> set[str]:
+    """Correos y teléfonos que pueden entrar aunque esté el modo equipo (pruebas reales del piloto).
+    Los guarda el CEO en Usuarios y permisos › Cuentas de prueba (tabla config_sistema, clave «cuentas_prueba»)."""
+    from .models import ConfigSistema
+    c = db.get(ConfigSistema, "cuentas_prueba")
+    out = set()
+    for linea in (c.valor if c else "").splitlines():
+        x = linea.strip().lower()
+        if not x:
+            continue
+        out.add(x if "@" in x else _tel(x))
+    return out
+
+
+def bloqueado_por_modo_equipo(db, rol: str | None, email: str | None, telefono: str | None) -> bool:
+    """True si el modo equipo impide entrar o registrarse a esta persona."""
+    if not SOLO_EQUIPO or (rol in ROLES_EQUIPO):
+        return False
+    lista = cuentas_prueba(db)
+    return not ((email and email.strip().lower() in lista) or (telefono and _tel(telefono) in lista))
 INSPECCION_USD = float(os.environ.get("AHAHOME_INSPECCION_USD", "10"))
