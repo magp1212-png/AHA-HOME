@@ -44,7 +44,7 @@ def municipio_de(lat: float | None, lng: float | None) -> str:
 
 def _ordenes(db: Session, tienda_id: int | None, dias: int, zona: str | None = None, municipio: str | None = None) -> list:
     desde = (asignacion.hoy() - dt.timedelta(days=dias)).isoformat()
-    q = select(Orden).where(Orden.fecha >= desde, Orden.estado != "cancelado")
+    q = select(Orden).where(Orden.es_prueba.is_(False), Orden.fecha >= desde, Orden.estado != "cancelado")
     if tienda_id:
         q = q.where(Orden.tienda_id == tienda_id)
     if zona:

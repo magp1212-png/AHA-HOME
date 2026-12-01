@@ -187,7 +187,11 @@ tr:hover td{background:rgba(255,255,255,.05)}
 #dform{display:flex;flex-direction:column;gap:2px;margin-top:6px}
 .colores{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
 .color{display:flex;gap:10px;align-items:center;padding:10px;border-radius:16px;background:var(--vidrio2);border:1px solid var(--filo);cursor:pointer}
-.color input{width:44px;height:44px;border:0;border-radius:12px;background:none;padding:0;cursor:pointer}.color small{display:block;color:var(--suave);font-family:ui-monospace,monospace}
+.color input[type=color]{width:44px;height:44px;flex:none;border:0;border-radius:12px;background:none;padding:0;cursor:pointer}
+.color > span{min-width:0;flex:1}
+.color .hex{display:block;width:100%;max-width:120px;margin-top:4px;padding:5px 8px;border-radius:9px;border:1px solid var(--filo);background:var(--vidrio2);color:inherit;font:600 13px ui-monospace,monospace;text-transform:uppercase;cursor:text}
+.color .hex:focus{outline:2px solid var(--lima,#CFD72A);outline-offset:1px}
+.color .hex.malo{border-color:#E5484D;outline-color:#E5484D}.color small{display:block;color:var(--suave);font-family:ui-monospace,monospace}
 .dis-menu{margin-top:12px;padding:12px;border-radius:18px;background:var(--vidrio2);border:1px solid var(--filo)}.dm-t{font-weight:800;margin-bottom:8px}
 .dm-fila{display:grid;grid-template-columns:30px 1fr 50px 34px 34px;gap:8px;align-items:center;margin-top:6px}.dm-ic{font-size:18px;text-align:center}
 .dm-b{height:34px;border-radius:10px;border:1px solid var(--filo);background:var(--vidrio2);font-weight:800}.dm-b:disabled{opacity:.3}
@@ -240,6 +244,10 @@ body > .cam-menu .cm-lista{flex:1}
 body > .cam-menu:not([hidden]) + .cam-velo{display:block}
 @keyframes cam-entra{from{transform:translateX(calc(100% + 24px))}to{transform:none}}
 @keyframes cam-velo{from{opacity:0}to{opacity:1}}
+body > .cam-menu.saliendo{animation:cam-sale .3s cubic-bezier(.4,0,.8,.4) forwards;pointer-events:none}
+body > .cam-menu.saliendo + .cam-velo,.cam-velo.saliendo{animation:cam-velo-sale .3s ease forwards;pointer-events:none}
+@keyframes cam-sale{from{transform:none}to{transform:translateX(calc(100% + 24px))}}
+@keyframes cam-velo-sale{from{opacity:1}to{opacity:0}}
 .cm-acc{display:flex;align-items:center;gap:10px}
 .cm-cerrar{width:30px;height:30px;border-radius:50%;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);cursor:pointer;font-size:13px;line-height:1}
 .cm-cerrar:hover{background:var(--vidrio2)}
@@ -654,3 +662,6 @@ b.acento,.acento{color:var(--acento)}
 @media (max-width:640px){.doc-hoja{padding:22px 18px}.doc-dos{grid-template-columns:1fr}.doc-cab{flex-direction:column}.doc-num{text-align:left}}
 @media print{body *{visibility:hidden}.doc-velo,.doc-velo *{visibility:visible}.doc-velo{position:absolute;inset:0;background:none;padding:0;display:block}
   .doc-hoja{box-shadow:none;border-radius:0;width:100%}.doc-acc{display:none}}
+
+/* Los mapas (Leaflet) quedan debajo de la barra superior y de la bandeja: sus capas internas (z-index 400-1000) ya no se salen */
+.leaflet-container{isolation:isolate;z-index:0}

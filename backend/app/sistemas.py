@@ -346,7 +346,21 @@ def engine_nombre() -> str:
     return "sqlite" if config.DATABASE_URL.startswith("sqlite") else "postgresql"
 
 
+_CANDADO_REVISION = __import__("threading").Lock()
+
+
 def revisar(db: Session) -> list[ChequeoSistema]:
+    """Corre las revisiones de una en una: si dos personas abren el Departamento de sistemas a la vez,
+    la segunda espera a la primera en lugar de chocar al guardar el mismo chequeo (error 500 por clave repetida)."""
+    with _CANDADO_REVISION:
+        try:
+            return _revisar(db)
+        except __import__("sqlalchemy").exc.IntegrityError:
+            db.rollback()
+            return _revisar(db)
+
+
+def _revisar(db: Session) -> list[ChequeoSistema]:
     """Corre las revisiones, guarda el resultado y avisa de lo que pasó a rojo."""
     a = ajustes(db)
     cambios = []

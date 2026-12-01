@@ -48,7 +48,7 @@ def indice(cal: float | None, pct_puntual: float, pct_sin_inc: float) -> int:
 
 
 def calcular(db: Session, desde: dt.date, hasta: dt.date, tienda_id: int | None = None) -> dict:
-    q = select(Orden).where(Orden.fecha >= desde.isoformat(), Orden.fecha <= hasta.isoformat())
+    q = select(Orden).where(Orden.es_prueba.is_(False), Orden.fecha >= desde.isoformat(), Orden.fecha <= hasta.isoformat())
     if tienda_id:
         q = q.where(Orden.tienda_id == tienda_id)
     ords = db.scalars(q).all()

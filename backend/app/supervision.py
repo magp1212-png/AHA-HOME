@@ -76,7 +76,7 @@ def finanzas(db: Session, desde: str, hasta: str) -> dict:
     if not t["tasa"]:
         mal.append("No está cargada la tasa BCV del día: la caja solo puede cobrar en dólares.")
     # Cierres de caja: días con cobros sin cierre, y cierres que no cuadran
-    dias_cobro = {(o.tienda_id, dia_caracas(o.pagado_en)) for o in db.scalars(select(Orden).where(Orden.pagado_en.is_not(None)))
+    dias_cobro = {(o.tienda_id, dia_caracas(o.pagado_en)) for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.pagado_en.is_not(None)))
                   if desde <= dia_caracas(o.pagado_en) <= hasta}
     cierres = {(c.tienda_id, c.dia): c for c in db.scalars(select(CierreCaja).where(CierreCaja.dia >= desde, CierreCaja.dia <= hasta))}
     sin_cierre = [d for d in dias_cobro if d not in cierres and d[1] < asignacion.hoy().isoformat()]
@@ -97,7 +97,7 @@ def finanzas(db: Session, desde: str, hasta: str) -> dict:
 
 # ---------- Ventas y operación ----------
 def ventas(db: Session, desde: str, hasta: str) -> dict:
-    ords = db.scalars(select(Orden).where(Orden.fecha >= desde, Orden.fecha <= hasta)).all()
+    ords = db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.fecha >= desde, Orden.fecha <= hasta)).all()
     bien, atencion, mal = [], [], []
     n = len(ords)
     if not n:
@@ -181,7 +181,7 @@ def control(db: Session, desde: str, hasta: str) -> dict:
     if e["revisadas"]:
         bien.append(f"Revisaron {e['revisadas']} asignaciones de GOMO IA y corrigieron {e['corregidas']}.")
     hoy = asignacion.hoy().isoformat()
-    alarmas = [o for o in db.scalars(select(Orden).where(Orden.fecha == hoy, Orden.estado.in_(("tecnico_asignado", "cita_confirmada", "en_ruta", "en_progreso"))))
+    alarmas = [o for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.fecha == hoy, Orden.estado.in_(("tecnico_asignado", "cita_confirmada", "en_ruta", "en_progreso"))))
                if (llegada.vista(o) or {}).get("nivel") == "alerta"]
     if alarmas:
         mal.append(f"{len(alarmas)} servicio(s) de hoy con alarma sin resolver: " + ", ".join(o.codigo for o in alarmas[:5]) + ".")
@@ -193,7 +193,7 @@ def control(db: Session, desde: str, hasta: str) -> dict:
 
 # ---------- Caja de las tiendas ----------
 def caja(db: Session, desde: str, hasta: str) -> dict:
-    ords = db.scalars(select(Orden).where(Orden.fecha >= desde, Orden.fecha <= hasta)).all()
+    ords = db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.fecha >= desde, Orden.fecha <= hasta)).all()
     bien, atencion, mal = [], [], []
     if not ords:
         return {"clave": "caja", "nombre": NOMBRES["caja"], "nivel": "atencion", "bien": [], "atencion": ["Sin órdenes de caja en este período."], "mal": [], "numeros": {}}

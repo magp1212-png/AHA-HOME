@@ -90,6 +90,12 @@ def precios_caja(user: User = Depends(current_user), db: Session = Depends(get_d
     return {"inspeccion": svc.dinero(precio_inspeccion_centavos(db)), "items": [vista_precio(p) for p in items]}
 
 
+def _es_prueba(db, cliente, tel) -> bool:
+    """La orden es de prueba si el cliente (por correo o teléfono) está en la lista de Cuentas de prueba."""
+    from .. import config
+    return config.es_cuenta_prueba(db, cliente.email if cliente else None, tel)
+
+
 def precio_de(item, servicio: str) -> int:
     """Centavos que cobra la caja por un artículo de la tabulación según el servicio (0 = precio por definir)."""
     if not item:
@@ -220,7 +226,7 @@ def crear(body: NuevaOrden, user: User = Depends(require("agente", "supervisor")
               numero_factura=body.numero_factura.strip(), fecha_compra=body.fecha_compra, factura=body.factura,
               monto_instalacion_centavos=total, inspeccion_centavos=insp, retirar_residuos=body.retirar_residuos, requiere_inspeccion=body.requiere_inspeccion,
               inspeccion_fecha=body.fecha.isoformat() if body.requiere_inspeccion else "", inspeccion_franja=body.franja if body.requiere_inspeccion else "", fecha=body.fecha.isoformat(), franja=body.franja, tienda_id=tienda.id,
-              agente_id=user.id if user.rol == "agente" else None, qr_token=new_qr_token(), token_cierre=svc.nuevo_token_cierre(), checklist={}, fotos={})
+              agente_id=user.id if user.rol == "agente" else None, es_prueba=_es_prueba(db, cliente, tel), qr_token=new_qr_token(), token_cierre=svc.nuevo_token_cierre(), checklist={}, fotos={})
     if body.requiere_inspeccion:
         o.pausa_desde = ahora()
     if total or insp:

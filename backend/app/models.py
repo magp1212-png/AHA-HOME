@@ -345,6 +345,8 @@ class Orden(Base):
     vigilancia: Mapped[dict] = mapped_column(JSON, default=dict)            # {nivel, texto, avisos, plan_b, ...}
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
 
+    # Orden de prueba (cliente de la lista «Cuentas de prueba»): se opera normal, pero no cuenta en Finanzas, Ventas ni indicadores
+    es_prueba: Mapped[bool] = mapped_column(Boolean, default=False)
     # Ficha financiera de la orden (factura al cliente, comisión de AHA HOME y liquidación al profesional)
     cliente_documento: Mapped[str] = mapped_column(String(20), default="")      # cédula o RIF para la factura
     descuento_codigo: Mapped[str] = mapped_column(String(30), default="")       # código promocional (si hubo)

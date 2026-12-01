@@ -12,7 +12,7 @@ DATABASE_URL = os.environ.get("AHAHOME_DATABASE_URL", f"sqlite:///{BASE_DIR / 'a
 
 _secret_file = BASE_DIR / ".secreto-jwt.txt"
 JWT_SECRET = os.environ.get("AHAHOME_JWT_SECRET") or (
-    _secret_file.read_text(encoding="utf-8").strip() if _secret_file.exists() else "solo-desarrollo-local")
+    _secret_file.read_text(encoding="utf-8-sig").strip() if _secret_file.exists() else "solo-desarrollo-local")
 JWT_DAYS = int(os.environ.get("AHAHOME_JWT_DAYS", "30"))
 
 # Fotos: facturas, cédula en pecho, rostro del técnico y evidencias de cierre.
@@ -79,10 +79,15 @@ def cuentas_prueba(db) -> set[str]:
     return out
 
 
+def es_cuenta_prueba(db, email: str | None, telefono: str | None) -> bool:
+    """True si el correo o el teléfono están en la lista de Cuentas de prueba."""
+    lista = cuentas_prueba(db)
+    return bool((email and email.strip().lower() in lista) or (telefono and _tel(telefono) in lista))
+
+
 def bloqueado_por_modo_equipo(db, rol: str | None, email: str | None, telefono: str | None) -> bool:
     """True si el modo equipo impide entrar o registrarse a esta persona."""
     if not SOLO_EQUIPO or (rol in ROLES_EQUIPO):
         return False
-    lista = cuentas_prueba(db)
-    return not ((email and email.strip().lower() in lista) or (telefono and _tel(telefono) in lista))
+    return not es_cuenta_prueba(db, email, telefono)
 INSPECCION_USD = float(os.environ.get("AHAHOME_INSPECCION_USD", "10"))
