@@ -687,7 +687,7 @@ class TasaCambio(Base):
 
 
 class Banner(Base):
-    """Mensajes de AHA HOME y publicidad de aliados en el inicio del cliente. Los administra el superadmin."""
+    """Mensajes de AHA HOME y publicidad de aliados en el inicio del cliente y del profesional. Los administra el superadmin."""
     __tablename__ = "banners"
     id: Mapped[int] = mapped_column(primary_key=True)
     tipo: Mapped[str] = mapped_column(String(10), default="aliado")  # aha | aliado
@@ -698,6 +698,8 @@ class Banner(Base):
     enlace: Mapped[str] = mapped_column(String(300), default="")
     imagen: Mapped[str] = mapped_column(String(200), default="")  # logo del aliado (subido a /archivos)
     color: Mapped[str] = mapped_column(String(10), default="lima")  # lima | azul | marino | naranja | verde
+    para: Mapped[str] = mapped_column(String(10), default="cliente")  # cliente | tecnico | todos (quién lo ve en la app)
+    fondo: Mapped[str] = mapped_column(String(200), default="")  # imagen a todo el banner (arte de temporada), subida a /archivos
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     orden: Mapped[int] = mapped_column(Integer, default=0)
     desde: Mapped[str] = mapped_column(String(10), default="")  # AAAA-MM-DD, vacío = siempre

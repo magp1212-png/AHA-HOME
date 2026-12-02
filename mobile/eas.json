@@ -4,12 +4,14 @@
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "env": { "AHAHOME_API_URL": "https://api-home.aha-go.com" }
+      "env": { "AHAHOME_API_URL": "https://api-home.aha-go.com" },
+      "channel": "preview"
     },
     "production": {
       "android": { "buildType": "app-bundle" },
       "env": { "AHAHOME_API_URL": "https://api-home.aha-go.com" },
-      "ios": { "resourceClass": "m-medium" }
+      "ios": { "resourceClass": "m-medium" },
+      "channel": "production"
     }
   },
   "submit": {

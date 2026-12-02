@@ -4,6 +4,7 @@ El superadmin edita un BORRADOR, lo ve en la vista previa y luego lo PUBLICA. La
 publicada al abrir (GET /interfaz), así que los cambios llegan sin publicar una app nueva. Cada publicación
 queda en el historial y se puede volver a una versión anterior."""
 import copy
+import datetime as dt
 import re
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import asignacion
 from ..db import get_db
 from ..deps import exigir_permiso, require
 from ..models import InterfazVersion, User, ahora
@@ -20,8 +22,8 @@ router = APIRouter(tags=["diseño"])
 # Lo que se puede cambiar desde el panel, con los valores con que arranca la app
 SUBTITULO_ANTERIOR = "Desde la caja de Damasco hasta tu casa, con tu compra instalada y sin cajas que botar."
 DEFECTO = {
-    "marca": {"nombre": "AHA HOME", "eslogan": "Hacemos todo por ti",
-              "colores": {"marino": "#21244D", "lima": "#CFD72A", "naranja": "#C8461B", "fondo": "#F4F7FB"}},
+    "marca": {"nombre": "AHA HOME", "eslogan": "Hacemos todo por ti", "estilo": "glass",
+              "colores": {"marino": "#21244D", "lima": "#CFD72A", "naranja": "#C8461B", "fondo": "#F4F7FB", "oscuro": "#121A2E"}},
     "portada": {"titulo": "Hacemos todo por ti", "subtitulo": "Desde la compra en tu tienda hasta tu casa, con tu compra instalada y sin cajas que botar.",
                 "pasos": [{"titulo": "Retiramos tu compra", "detalle": "en la tienda"}, {"titulo": "La llevamos a tu casa", "detalle": "con seguimiento en vivo"},
                           {"titulo": "Desembalamos e instalamos", "detalle": "técnicos verificados"}, {"titulo": "Nos llevamos los desechos", "detalle": "cajas, anime y plásticos"}],
@@ -36,7 +38,17 @@ DEFECTO = {
                     {"id": "mapa", "texto": "Mapa", "visible": True}, {"id": "perfil", "texto": "Perfil", "visible": True}],
     },
     "aviso": {"activo": False, "texto": "", "tono": "info", "para": ["cliente", "tecnico", "agente"]},
+    # Pantallas de inicio: textos y qué secciones se muestran
+    "inicio": {
+        "cliente": {"saludo": "Bienvenido a AHA HOME", "banners": True, "aliados": True, "titulo_aliados": "Alianzas y beneficios"},
+        "tecnico": {"banners": True, "titulo_banners": "Novedades de AHA HOME"},
+    },
+    # Temas de temporada: se activan solos entre sus fechas (o cada año en esas fechas) y cambian colores, estilo,
+    # decoración y saludo en la app del cliente, del profesional o de ambos
+    "temas": [],
 }
+DECORACIONES = ("ninguna", "navidad", "ano_nuevo", "carnaval", "san_valentin", "madres", "padres", "patria", "halloween", "black_friday", "aniversario", "fiesta")
+FECHA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MENUS_FIJOS = {"cliente": "inicio", "cliente_lateral": "inicio", "tecnico": "inicio"}  # siempre visibles: sin ellos nadie vuelve al inicio
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -52,6 +64,7 @@ def limpiar(datos: dict | None) -> dict:
     m = d.get("marca") or {}
     out["marca"]["nombre"] = _texto(m.get("nombre"), DEFECTO["marca"]["nombre"], 30)
     out["marca"]["eslogan"] = _texto(m.get("eslogan"), DEFECTO["marca"]["eslogan"], 60)
+    out["marca"]["estilo"] = m.get("estilo") if m.get("estilo") in ("clasico", "glass") else DEFECTO["marca"]["estilo"]  # glass desde la 1.2.6
     for k, v in (m.get("colores") or {}).items():
         if k in out["marca"]["colores"] and isinstance(v, str) and HEX.match(v):
             out["marca"]["colores"][k] = v.upper()
@@ -74,6 +87,64 @@ def limpiar(datos: dict | None) -> dict:
     out["aviso"] = {"activo": bool(a.get("activo")) and bool(str(a.get("texto") or "").strip()), "texto": _texto(a.get("texto"), "", 160),
                     "tono": a.get("tono") if a.get("tono") in ("info", "ok", "alerta") else "info",
                     "para": [x for x in (a.get("para") or DEFECTO["aviso"]["para"]) if x in ("cliente", "tecnico", "agente")]}
+    ini = d.get("inicio") or {}
+    ic, it = ini.get("cliente") or {}, ini.get("tecnico") or {}
+    dc, dtc = DEFECTO["inicio"]["cliente"], DEFECTO["inicio"]["tecnico"]
+    out["inicio"] = {
+        "cliente": {"saludo": _texto(ic.get("saludo"), dc["saludo"], 50), "banners": bool(ic.get("banners", True)), "aliados": bool(ic.get("aliados", True)),
+                    "titulo_aliados": _texto(ic.get("titulo_aliados"), dc["titulo_aliados"], 40)},
+        "tecnico": {"banners": bool(it.get("banners", True)), "titulo_banners": _texto(it.get("titulo_banners"), dtc["titulo_banners"], 40)},
+    }
+    out["temas"] = [t for t in (_tema(x) for x in (d.get("temas") or [])[:30] if isinstance(x, dict)) if t]
+    return out
+
+
+def _tema(t: dict) -> dict | None:
+    desde, hasta = str(t.get("desde") or ""), str(t.get("hasta") or "")
+    if not FECHA.match(desde) or not FECHA.match(hasta) or hasta < desde:
+        return None
+    colores = {}
+    for k in DEFECTO["marca"]["colores"]:
+        v = (t.get("colores") or {}).get(k)
+        if isinstance(v, str) and HEX.match(v):
+            colores[k] = v.upper()
+    return {"id": _texto(t.get("id"), "tema", 40), "nombre": _texto(t.get("nombre"), "Tema", 40), "activo": bool(t.get("activo", True)),
+            "desde": desde, "hasta": hasta, "cada_ano": bool(t.get("cada_ano")),
+            "usar_colores": bool(t.get("usar_colores")) and bool(colores), "colores": colores,
+            "estilo": t.get("estilo") if t.get("estilo") in ("clasico", "glass") else "",
+            "decoracion": t.get("decoracion") if t.get("decoracion") in DECORACIONES else "ninguna",
+            "saludo": _texto(t.get("saludo"), "", 80), "para": [x for x in (t.get("para") or ["cliente", "tecnico"]) if x in ("cliente", "tecnico")]}
+
+
+def tema_de_hoy(datos: dict, hoy: dt.date | None = None) -> dict | None:
+    """El tema de temporada que toca hoy (hora de Caracas). Si dos coinciden, gana el de menos días (el más específico)."""
+    hoy = hoy or asignacion.hoy()
+    f, md = hoy.isoformat(), hoy.isoformat()[5:]
+    def toca(t):
+        if not t["activo"]:
+            return False
+        if not t["cada_ano"]:
+            return t["desde"] <= f <= t["hasta"]
+        a, b = t["desde"][5:], t["hasta"][5:]
+        return a <= md <= b if a <= b else (md >= a or md <= b)  # p. ej. 24-dic al 06-ene
+    dias = lambda t: (dt.date.fromisoformat(t["hasta"]) - dt.date.fromisoformat(t["desde"])).days
+    candidatos = sorted((t for t in datos.get("temas", []) if toca(t)), key=dias)
+    return candidatos[0] if candidatos else None
+
+
+def con_tema(datos: dict, hoy: dt.date | None = None) -> dict:
+    """Lo que ve la app hoy: el diseño publicado con el tema de temporada aplicado encima."""
+    out = copy.deepcopy(datos)
+    t = tema_de_hoy(datos, hoy)
+    out.pop("temas", None)
+    out["tema"] = None
+    if t:
+        out["tema"] = {"id": t["id"], "nombre": t["nombre"], "decoracion": t["decoracion"], "saludo": t["saludo"], "para": t["para"],
+                       "colores": t["colores"] if t["usar_colores"] else None, "estilo": t["estilo"] or None}
+        if t["usar_colores"]:
+            out["marca"]["colores"] = {**out["marca"]["colores"], **t["colores"]}
+        if t["estilo"]:
+            out["marca"]["estilo"] = t["estilo"]
     return out
 
 
@@ -90,7 +161,7 @@ def publicada(db: Session) -> dict:
 def interfaz(db: Session = Depends(get_db)):
     """La app la pide al abrir. Pública: solo colores, textos y menús (nada privado)."""
     v = _ultima(db, "publicada")
-    return {"version": v.id if v else 0, **publicada(db)}
+    return {"version": v.id if v else 0, **con_tema(publicada(db))}
 
 
 def disenador(user: User = Depends(require("superadmin"))) -> User:
@@ -105,7 +176,7 @@ def _vista(db: Session) -> dict:
     datos_pub = limpiar(pub.datos if pub else None)
     datos_bor = limpiar(bor.datos) if bor else datos_pub
     return {"publicada": datos_pub, "borrador": datos_bor, "hay_cambios": datos_bor != datos_pub, "defecto": DEFECTO,
-            "version": pub.id if pub else 0,
+            "version": pub.id if pub else 0, "hoy": asignacion.hoy().isoformat(), "tema_hoy": tema_de_hoy(datos_pub), "decoraciones": list(DECORACIONES),
             "historial": [{"id": h.id, "estado": h.estado, "nota": h.nota, "en": h.creado.isoformat() + "Z", "por": nombres.get(h.creado_por, "—")} for h in hist]}
 
 

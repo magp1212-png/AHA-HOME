@@ -1000,10 +1000,101 @@
     else { clearInterval(S.chTimer); S.chTimer = setInterval(() => { if (location.hash !== "#mensajeria" || S.msgTab !== "vivo") { clearInterval(S.chTimer); return; } lista(); }, 6000); }
   }
 
+  // ---------- Banners y aliados: se manejan completos desde aquí (también para la app del profesional) ----------
+  const PARA_BN = { cliente: "Clientes", tecnico: "Profesionales", todos: "Todos" };
+  const COLOR_BN = { lima: ["#CFD72A", "#21244D"], azul: ["#2A78D6", "#fff"], marino: ["#21244D", "#fff"], naranja: ["#C8461B", "#fff"], verde: ["#1E8A4C", "#fff"] };
+  // Dibujo del banner tal como sale en la app (con los colores publicados en Diseño de la app)
+  function bannerHtml(b, col) {
+    const c = col || (S.dis?.publicada?.marca?.colores) || { marino: "#21244D", lima: "#CFD72A", naranja: "#C8461B" };
+    if (b.fondo) return `<div class="bn bn-arte" style="background-image:url('${esc(b.fondo)}')">${b.texto ? `<div class="bn-franja"><b>${esc(b.titulo)}</b><small>${esc(b.texto)}</small></div>` : ""}</div>`;
+    if (b.tipo === "aha") return `<div class="bn bn-aha" style="background:${c.marino}"><span class="bn-logo">${'<svg width="28" height="28" viewBox="0 0 100 100"><use href="#logo"/></svg>'}</span><div><b style="color:${c.lima}">${esc(b.titulo || "Título del mensaje")}</b><small>${esc(b.texto)}</small></div></div>`;
+    const [fondo, texto] = { ...COLOR_BN, lima: [c.lima, c.marino], marino: [c.marino, "#fff"], naranja: [c.naranja, "#fff"] }[b.color] || COLOR_BN.lima;
+    return `<div class="bn bn-ali" style="background:${fondo};color:${texto}">${b.etiqueta ? `<i>${esc(b.etiqueta)}</i>` : ""}<b>${esc(b.titulo || "Título del aliado")}</b>${b.texto ? `<small>${esc(b.texto)}</small>` : ""}
+      ${b.boton ? `<span class="bn-btn" style="background:${texto};color:${fondo}">${esc(b.boton)}</span>` : ""}<span class="bn-logo2 ${b.imagen ? "con" : ""}">${b.imagen ? `<img src="${esc(b.imagen)}" alt="">` : "LOGO DEL<br>ALIADO"}</span></div>`;
+  }
+  function estadoBanner(b) {
+    const hoy = hoyLocal();
+    if (!b.activo) return ["neutro", "Pausado"];
+    if (b.hasta && b.hasta < hoy) return ["mal", "Terminó"];
+    if (b.desde && b.desde > hoy) return ["pend", "Programado"];
+    return ["ok", "En la app"];
+  }
   async function anuncios(main) {
-    const bs = await api("/admin/banners");
-    main.innerHTML += `<div class="tabla"><div class="barra"><span style="flex:1;color:var(--suave)">${bs.length} banner(s) · se editan en la app (Banners y aliados)</span></div>
-      <table><thead><tr><th>Tipo</th><th>Título</th><th>Texto</th><th>Toques</th><th>Estado</th></tr></thead><tbody>${bs.map((b) => `<tr><td>${b.tipo === "aliado" ? "Aliado" : "AHA HOME"}</td><td class="nombre">${esc(b.titulo)}</td><td>${esc(b.texto || "—")}</td><td>${b.clics ?? 0}</td><td><span class="est ${b.activo ? "ok" : "neutro"}">${b.activo ? "Activo" : "Pausado"}</span></td></tr>`).join("")}</tbody></table></div>`;
+    const [bs] = await Promise.all([api("/admin/banners"), S.dis ? null : api("/admin/interfaz").then((d) => (S.dis = d)).catch(() => null)]);
+    const edita = puedeHacer("banners");
+    S.bnFiltro = S.bnFiltro || "todos";
+    const ver = bs.filter((b) => S.bnFiltro === "todos" || b.para === S.bnFiltro || b.para === "todos");
+    const grupo = (tipo, titulo, sub) => {
+      const l = ver.filter((b) => b.tipo === tipo);
+      return `<div class="bn-grupo"><div class="bn-gt"><b>${titulo}</b><span class="total">${sub}</span></div>
+        <div class="bn-lista">${l.length ? l.map((b) => { const [cl, tx] = estadoBanner(b);
+          return `<div class="bn-item ${b.activo ? "" : "apagado"}"><div class="bn-mini">${bannerHtml(b)}</div>
+            <div class="bn-info"><div class="bn-chips"><span class="est ${cl}">${tx}</span><span class="est info">${PARA_BN[b.para] || "Clientes"}</span>${b.fondo ? '<span class="est pend">Arte de temporada</span>' : ""}</div>
+              <b>${esc(b.titulo)}</b><span class="total">${b.desde || b.hasta ? `${b.desde ? "Desde " + b.desde : ""} ${b.hasta ? "hasta " + b.hasta : ""}` : "Siempre"} · ${b.clics ?? 0} toque(s)${b.enlace ? " · abre " + esc(b.enlace.replace(/^https?:\/\//, "").slice(0, 30)) : ""}</span></div>
+            ${edita ? `<div class="bn-acc"><button class="btn sec" data-bed="${b.id}">Editar</button><button class="btn sec" data-bon="${b.id}">${b.activo ? "Pausar" : "Activar"}</button></div>` : ""}</div>`; }).join("")
+          : `<div class="fin-vacio">No hay banners aquí${S.bnFiltro !== "todos" ? " para " + PARA_BN[S.bnFiltro].toLowerCase() : ""}.</div>`}</div></div>`;
+    };
+    main.innerHTML += `<div class="bn-barra"><div class="tabs chica">${Object.entries({ todos: "Todos", cliente: "App del cliente", tecnico: "App del profesional" }).map(([k, t]) => `<button class="${S.bnFiltro === k ? "on" : ""}" data-bf="${k}">${t}</button>`).join("")}</div>
+        <span class="total" style="flex:1">Los cambios llegan a la app al guardar, sin publicar una app nueva. Con fechas «desde / hasta» se muestran solos en temporada.</span>
+        ${edita ? `<button class="btn sec" data-bnu="aha">＋ Mensaje de AHA HOME</button><button class="btn pri" data-bnu="aliado">＋ Banner de aliado</button>` : ""}</div>
+      ${grupo("aha", "Mensajes de AHA HOME", "Carrusel azul del inicio · admite arte de temporada a todo el banner")}
+      ${grupo("aliado", "Aliados y promociones", "Tarjetas de colores con el logo del aliado")}`;
+    main.querySelectorAll("[data-bf]").forEach((x) => (x.onclick = () => { S.bnFiltro = x.dataset.bf; pintar(true); }));
+    main.querySelectorAll("[data-bnu]").forEach((x) => (x.onclick = () => fichaBanner(null, x.dataset.bnu)));
+    main.querySelectorAll("[data-bed]").forEach((x) => (x.onclick = () => fichaBanner(bs.find((b) => b.id === Number(x.dataset.bed)))));
+    main.querySelectorAll("[data-bon]").forEach((x) => (x.onclick = async () => { const b = bs.find((y) => y.id === Number(x.dataset.bon));
+      await api(`/admin/banners/${b.id}`, { method: "PUT", body: { ...b, activo: !b.activo } }); pintar(true); }));
+  }
+  async function subirImagen(archivo) {
+    if (!/^image\/(jpeg|png|webp)$/.test(archivo.type)) throw new Error("Usa una imagen JPG, PNG o WEBP");
+    if (archivo.size > 6 * 1024 * 1024) throw new Error("La imagen pesa más de 6 MB");
+    const data = await new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = mal; r.readAsDataURL(archivo); });
+    return (await api("/archivos/base64", { body: { data, tipo: archivo.type } })).url;
+  }
+  function fichaBanner(b, tipo) {
+    const B = b ? { ...b } : { tipo, para: "cliente", etiqueta: tipo === "aliado" ? "ALIADO" : "", titulo: "", texto: "", boton: tipo === "aliado" ? "VER OFERTA" : "", enlace: "",
+      imagen: "", fondo: "", color: "lima", activo: true, orden: 0, desde: "", hasta: "" };
+    const c = cajonFin(b ? "Editar banner" : B.tipo === "aha" ? "Nuevo mensaje de AHA HOME" : "Nuevo banner de aliado", `
+      <div class="bn-prev" id="bnp"></div><div class="total" style="text-align:center;margin:-2px 0 6px">Así se ve en la app</div>
+      <label class="flab">¿Quién lo ve?</label><div class="fin-acc" id="bpa">${Object.entries(PARA_BN).map(([k, t]) => `<button class="btn ${B.para === k ? "pri" : "sec"}" data-p="${k}">${t}</button>`).join("")}</div>
+      <label class="flab">Tipo</label><div class="fin-acc" id="bti">${[["aha", "Mensaje de AHA HOME"], ["aliado", "Aliado o promoción"]].map(([k, t]) => `<button class="btn ${B.tipo === k ? "pri" : "sec"}" data-t="${k}">${t}</button>`).join("")}</div>
+      <div id="bsoloali">${finCampo("bet", "Etiqueta (arriba, pequeña)", B.etiqueta, "text", 'maxlength="40" placeholder="ALIADO · 10% OFF"')}</div>
+      ${finCampo("btt", "Título", B.titulo, "text", 'maxlength="80"')}${finCampo("btx", "Texto", B.texto, "text", 'maxlength="160"')}
+      <div id="bsoloali2">${finCampo("bbo", "Texto del botón", B.boton, "text", 'maxlength="30" placeholder="VER OFERTA"')}
+        <label class="flab">Color</label><div class="fin-acc" id="bco">${Object.keys(COLOR_BN).map((k) => `<button class="bn-col ${B.color === k ? "on" : ""}" data-c="${k}" title="${k}" style="background:${COLOR_BN[k][0]}"></button>`).join("")}</div>
+        <label class="flab">Logo del aliado</label><div class="fin-acc"><label class="btn sec">${B.imagen ? "Cambiar logo" : "Subir logo"}<input type="file" accept="image/png,image/jpeg,image/webp" id="blogo" hidden></label>${B.imagen ? '<button class="btn sec" id="blq">Quitar logo</button>' : ""}</div></div>
+      ${finCampo("ben", "Enlace al tocarlo (opcional)", B.enlace, "url", 'maxlength="300" placeholder="https://"')}
+      <label class="flab">Arte a todo el banner (temporadas, campañas)</label>
+      <div class="fin-acc"><label class="btn sec">${B.fondo ? "Cambiar arte" : "Subir arte"}<input type="file" accept="image/png,image/jpeg,image/webp" id="bfon" hidden></label>${B.fondo ? '<button class="btn sec" id="bfq">Quitar arte</button>' : ""}</div>
+      <div class="total">Imagen horizontal, unos 1200 × 450 px. Ocupa todo el banner. Con arte, el título es solo el nombre del banner; si escribes un texto, sale abajo sobre una franja con el título.</div>
+      <div class="fila2"><div>${finCampo("bde", "Desde (opcional)", B.desde, "date")}</div><div>${finCampo("bha", "Hasta (opcional)", B.hasta, "date")}</div></div>
+      <div class="total">Sin fechas se muestra siempre. Con fechas aparece y desaparece solo (por ejemplo, del 15 al 26 de diciembre).</div>
+      ${finCampo("bor", "Orden (los menores van primero)", B.orden, "number", 'step="1"')}
+      <label class="fchk"><input type="checkbox" id="bac" ${B.activo ? "checked" : ""}> Activo</label>
+      ${b ? `<div style="margin-top:14px"><button class="btn sec" id="bbo2" style="color:#E5484D">Eliminar este banner</button></div>` : ""}`,
+      async () => {
+        Object.assign(B, { etiqueta: $("#bet").value, titulo: $("#btt").value.trim(), texto: $("#btx").value, boton: $("#bbo").value, enlace: $("#ben").value.trim(),
+          desde: $("#bde").value, hasta: $("#bha").value, orden: Number($("#bor").value || 0), activo: $("#bac").checked });
+        if (B.titulo.length < 2 && !B.fondo) throw new Error("Escribe un título (o sube un arte)");
+        if (B.titulo.length < 2) B.titulo = "Banner de temporada";
+        if (B.desde && B.hasta && B.hasta < B.desde) throw new Error("La fecha «hasta» es anterior a «desde»");
+        await api(b ? `/admin/banners/${b.id}` : "/admin/banners", { method: b ? "PUT" : "POST", body: { ...B, imagen: B.imagen || "", fondo: B.fondo || "" } });
+      }, "Banners y aliados");
+    const pinta = () => {
+      Object.assign(B, { etiqueta: $("#bet").value, titulo: $("#btt").value, texto: $("#btx").value, boton: $("#bbo").value });
+      $("#bnp").innerHTML = bannerHtml(B);
+      $("#bsoloali").hidden = $("#bsoloali2").hidden = B.tipo !== "aliado";
+    };
+    c.querySelectorAll("#bpa [data-p]").forEach((x) => (x.onclick = () => { B.para = x.dataset.p; c.querySelectorAll("#bpa [data-p]").forEach((y) => (y.className = "btn " + (y === x ? "pri" : "sec"))); }));
+    c.querySelectorAll("#bti [data-t]").forEach((x) => (x.onclick = () => { B.tipo = x.dataset.t; c.querySelectorAll("#bti [data-t]").forEach((y) => (y.className = "btn " + (y === x ? "pri" : "sec"))); pinta(); }));
+    c.querySelectorAll("#bco [data-c]").forEach((x) => (x.onclick = () => { B.color = x.dataset.c; c.querySelectorAll("#bco [data-c]").forEach((y) => y.classList.toggle("on", y === x)); pinta(); }));
+    ["#bet", "#btt", "#btx", "#bbo"].forEach((s) => ($(s).oninput = pinta));
+    const archivo = (sel, campo) => { const i = $(sel); if (i) i.onchange = async () => { try { $("#ferr").textContent = "Subiendo…"; B[campo] = await subirImagen(i.files[0]); $("#ferr").textContent = ""; pinta(); } catch (e) { $("#ferr").textContent = e.message; } }; };
+    archivo("#blogo", "imagen"); archivo("#bfon", "fondo");
+    const q = (sel, campo) => { const x = $(sel); if (x) x.onclick = () => { B[campo] = ""; x.remove(); pinta(); }; };
+    q("#blq", "imagen"); q("#bfq", "fondo");
+    const del = $("#bbo2"); if (del) del.onclick = async () => { if (!confirm("¿Eliminar este banner? No se puede deshacer.")) return; await api(`/admin/banners/${b.id}`, { method: "DELETE" }); c.remove(); pintar(true); };
+    pinta();
   }
 
   async function auditoria(main) {
@@ -2173,24 +2264,25 @@
 
   // ---------- Diseño de la app: el panel controla colores, textos, menús y avisos ----------
   const ICO_MENU = { inicio: "🏠", pedidos: "🧾", mensajes: "💬", cuenta: "👤", avisos: "🔔", soporte: "🎧", ordenes: "📄", mapa: "📍", perfil: "👤" };
-  const MENUS_NOMBRE = { cliente: "Cliente · menú de abajo", cliente_lateral: "Cliente · menú ☰ (hoy solo lo ve quien no ha verificado su correo)", tecnico: "Técnico · menú de abajo" };
+  const MENUS_NOMBRE = { cliente: "Cliente · menú de abajo", cliente_lateral: "Cliente · menú ☰ (bandeja lateral)", tecnico: "Técnico · menú de abajo" };
   const VISTAS = [["portada", "Portada"], ["cliente", "Inicio del cliente"], ["cliente_lateral", "Menú ☰ del cliente"], ["tecnico", "Inicio del técnico"], ["caja", "Inicio de la caja"]];
   async function diseno(main) {
     S.dis = S.dis || await api("/admin/interfaz");
+    S.disBanners = await api("/admin/banners").catch(() => []);
     S.disVista = S.disVista || "portada"; S.disSec = S.disSec || "marca";
     const D = S.dis.borrador;
     const sec = (k, t) => `<button class="${S.disSec === k ? "on" : ""}" data-ds="${k}">${t}</button>`;
     main.innerHTML += `<div class="dis-estado ${S.dis.hay_cambios ? "pend" : ""}">
-        <div><b>${S.dis.hay_cambios ? "● Tienes cambios sin publicar" : "✓ La app muestra la versión publicada"}</b><span class="total"> · ${S.dis.version ? "Versión publicada #" + S.dis.version : "La app usa el diseño de fábrica"}. Los cambios llegan a la app al publicarlos, sin publicar una app nueva.</span></div>
+        <div><b>${S.dis.hay_cambios ? "● Tienes cambios sin publicar" : "✓ La app muestra la versión publicada"}</b><span class="total"> · ${S.dis.version ? "Versión publicada #" + S.dis.version : "La app usa el diseño de fábrica"}. Los cambios llegan a la app al publicarlos, sin publicar una app nueva.</span>${S.dis.tema_hoy ? `<div class="tm-hoy">${(DECOR[S.dis.tema_hoy.decoracion] || DECOR.ninguna)[1]} Hoy la app muestra el tema <b>${esc(S.dis.tema_hoy.nombre)}</b> (hasta el ${fechaCorta(S.dis.tema_hoy.cada_ano ? S.dis.tema_hoy.hasta.slice(5) : S.dis.tema_hoy.hasta)})</div>` : ""}</div>
         <div class="fin-acc"><button class="btn sec" id="dgu">Guardar borrador</button>${S.dis.hay_cambios ? `<button class="btn sec" id="dde">Descartar cambios</button>` : ""}<button class="btn pri" id="dpu" ${S.dis.hay_cambios ? "" : "disabled"}>Publicar en la app</button></div></div>
       <div class="dis">
         <div class="dis-edit">
-          <div class="tabs">${sec("marca", "Marca y colores")}${sec("portada", "Portada")}${sec("menus", "Menús")}${sec("aviso", "Aviso")}${sec("historial", "Historial")}</div>
+          <div class="tabs">${sec("marca", "Marca y colores")}${sec("portada", "Portada")}${sec("menus", "Menús")}${sec("inicio", "Inicio")}${sec("temas", "Temas de temporada")}${sec("aviso", "Aviso")}${sec("historial", "Historial")}</div>
           <div id="dform"></div>
         </div>
         <div class="dis-prev"><div class="tabs chica">${VISTAS.map(([k, t]) => `<button class="${S.disVista === k ? "on" : ""}" data-dv="${k}">${t}</button>`).join("")}</div>
           <div class="telefono"><div class="tel-isla"></div><div class="tel-pantalla" id="dprev"></div></div>
-          <div class="total" style="text-align:center;margin-top:8px">Vista previa del borrador · se actualiza mientras escribes</div></div>
+          <div class="total" style="text-align:center;margin-top:8px">Vista previa del borrador · se actualiza mientras escribes</div><div class="total" id="dprevtema" style="text-align:center;margin-top:4px"></div></div>
       </div>`;
     main.querySelectorAll("[data-ds]").forEach((b) => (b.onclick = () => { S.disSec = b.dataset.ds; if (b.dataset.ds === "menus" && !["cliente", "cliente_lateral", "tecnico"].includes(S.disVista)) S.disVista = "cliente"; if (b.dataset.ds === "portada") S.disVista = "portada"; pintar(true); }));
     main.querySelectorAll("[data-dv]").forEach((b) => (b.onclick = () => { S.disVista = b.dataset.dv; vistaPrevia(D); main.querySelectorAll("[data-dv]").forEach((x) => x.classList.toggle("on", x === b)); }));
@@ -2212,12 +2304,125 @@
     $("#cer").onclick = $("#dno").onclick = () => c.remove();
     $("#dok").onclick = async () => { try { await guardar(); S.dis = await api("/admin/interfaz/publicar", { body: { nota: $("#dnota").value } }); c.remove(); pintar(true); } catch (e) { $("#derr").textContent = e.message; } };
   }
+  // emojis completos (banderas y emojis con variante no se parten)
+  const grafemas = (t) => (window.Intl?.Segmenter ? [...new Intl.Segmenter("es", { granularity: "grapheme" }).segment(t)].map((x) => x.segment) : [...t]).filter((x) => x.trim() && x !== "\uFE0F");
+  // ---------- Temas de temporada: se activan solos entre sus fechas ----------
+  const DECOR = { ninguna: ["Sin adornos", ""], navidad: ["Navidad", "🎄❄️🎁"], ano_nuevo: ["Año nuevo", "🎆🥂✨"], carnaval: ["Carnaval", "🎭🎊🎉"],
+    san_valentin: ["San Valentín", "❤️💝🌹"], madres: ["Día de las madres", "💐🌷💖"], padres: ["Día del padre", "👔🛠️💙"], patria: ["Fiestas patrias", "🇻🇪⭐🎉"],
+    halloween: ["Halloween", "🎃🦇👻"], black_friday: ["Black Friday", "🏷️🛍️💥"], aniversario: ["Aniversario", "🎂🎉🥳"], fiesta: ["Celebración", "🎉🎊✨"] };
+  // n-ésimo día de la semana de un mes (0 = domingo): Día de las madres = 2.º domingo de mayo; del padre = 3.º domingo de junio; Black Friday = 4.º viernes de noviembre
+  // Domingo de Pascua (cálculo gregoriano); el carnaval es el lunes y martes 48 y 47 días antes
+  const pascua = (y) => { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+    h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    return new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1); };
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const carnaval = (y, n) => { const p = pascua(y); p.setDate(p.getDate() - n); return iso(p); };
+  const nesimo = (y, m, dia, n) => { const d = new Date(y, m - 1, 1); const pri = (7 + dia - d.getDay()) % 7 + 1; return `${y}-${String(m).padStart(2, "0")}-${String(pri + 7 * (n - 1)).padStart(2, "0")}`; };
+  function presetsTema() {
+    const hoy = S.dis?.hoy || hoyLocal(), y = Number(hoy.slice(0, 4)), md = hoy.slice(5);
+    const anio = (mmdd) => (mmdd < md ? y + 1 : y);  // la próxima vez que llega esa fecha
+    const fijo = (d, h) => ({ desde: `${anio(h)}-${d}`, hasta: `${anio(h)}-${h}`, cada_ano: true });
+    const dia = (f) => ({ desde: f, hasta: f, cada_ano: false });
+    const prox = (fn) => { const a = fn(y); return a < hoy ? fn(y + 1) : a; };
+    return [
+      { id: "navidad", nombre: "Navidad", ...fijo("12-15", "12-26"), colores: { marino: "#0F3D2E", lima: "#E8C547", naranja: "#C8102E", fondo: "#F6F3EC", oscuro: "#0A2A20" }, saludo: "¡Feliz Navidad! Gracias por confiar en AHA HOME" },
+      { id: "ano_nuevo", nombre: "Año nuevo", desde: `${y}-12-31`, hasta: `${y + 1}-01-01`, cada_ano: true, colores: { marino: "#14142B", lima: "#E6C65C", naranja: "#B8860B", fondo: "#F5F4F0", oscuro: "#0C0C1C" }, saludo: "¡Feliz Año Nuevo! Te esperamos en " + (y + 1) },
+      { id: "carnaval", nombre: "Carnaval", desde: prox((a) => carnaval(a, 48)), hasta: prox((a) => carnaval(a, 47)), cada_ano: false, colores: { marino: "#4A1A6B", lima: "#FFC93C", naranja: "#FF4F79", fondo: "#F8F4FB", oscuro: "#2E0F44" }, saludo: "¡Felices carnavales! Viaja tranquilo, nosotros instalamos" },
+      { id: "san_valentin", nombre: "San Valentín", ...fijo("02-14", "02-14"), colores: { marino: "#5A1A3A", lima: "#F7B2C4", naranja: "#D7263D", fondo: "#FBF4F6", oscuro: "#3A0F25" }, saludo: "Feliz Día del Amor y la Amistad" },
+      { id: "madres", nombre: "Día de las madres", ...dia(prox((a) => nesimo(a, 5, 0, 2))), colores: { marino: "#5B2A55", lima: "#F4B6C2", naranja: "#D94F70", fondo: "#FBF5F8", oscuro: "#3B1837" }, saludo: "¡Feliz Día de las Madres!" },
+      { id: "padres", nombre: "Día del padre", ...dia(prox((a) => nesimo(a, 6, 0, 3))), colores: { marino: "#1D3557", lima: "#A8DADC", naranja: "#E76F51", fondo: "#F3F6F9", oscuro: "#11223A" }, saludo: "¡Feliz Día del Padre!" },
+      { id: "patria", nombre: "5 de julio", ...fijo("07-05", "07-05"), colores: { marino: "#00247D", lima: "#FFCC00", naranja: "#CF142B", fondo: "#F4F6FB", oscuro: "#001650" }, saludo: "¡Feliz Día de la Independencia!" },
+      { id: "halloween", nombre: "Halloween", ...fijo("10-31", "10-31"), colores: { marino: "#1B1B2F", lima: "#FF9F1C", naranja: "#7B2CBF", fondo: "#F5F3F7", oscuro: "#101020" }, saludo: "¡Feliz Halloween!" },
+      { id: "black_friday", nombre: "Black Friday", ...dia(prox((a) => nesimo(a, 11, 5, 4))), colores: { marino: "#111111", lima: "#F5D90A", naranja: "#E63946", fondo: "#F4F4F4", oscuro: "#000000" }, saludo: "Black Friday: aprovecha y pide tu instalación" },
+      { id: "aniversario", nombre: "Aniversario AHA HOME", ...dia(hoy), colores: {}, saludo: "¡Celebramos un año más contigo!" },
+    ].map((t) => ({ activo: true, estilo: "", decoracion: t.id === "aniversario" ? "aniversario" : t.id, para: ["cliente", "tecnico"], usar_colores: Object.keys(t.colores).length > 0, ...t }));
+  }
+  function estadoTema(t) {
+    const hoy = S.dis?.hoy || hoyLocal();
+    if (!t.activo) return ["neutro", "Pausado"];
+    if (S.dis?.tema_hoy?.id === t.id && JSON.stringify(S.dis.publicada.temas || []).includes(`"id":"${t.id}"`)) return ["ok", "En la app hoy"];
+    const toca = t.cada_ano ? (() => { const a = t.desde.slice(5), b = t.hasta.slice(5), m = hoy.slice(5); return a <= b ? a <= m && m <= b : m >= a || m <= b; })() : t.desde <= hoy && hoy <= t.hasta;
+    if (toca) return ["pend", "Toca hoy · falta publicar"];
+    if (!t.cada_ano && t.hasta < hoy) return ["mal", "Ya pasó"];
+    return ["info", t.cada_ano ? "Cada año" : "Programado"];
+  }
+  const fechaCorta = (f) => { const p = f.split("-"), [y, m, d] = p.length === 2 ? ["", ...p] : p; return `${Number(d)} ${["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"][Number(m) - 1]}${y ? " " + y : ""}`; };
+  function formTemas(D, cambio, f) {
+    D.temas = D.temas || [];
+    const ed = S.disTemaEd != null ? D.temas[S.disTemaEd] : null;
+    if (!ed) {
+      f.innerHTML = `<div class="total" style="margin:4px 0 10px">Un tema cambia la app solo entre sus fechas: colores, estilo, adornos y un saludo en el inicio. Al terminar, vuelve el diseño de siempre. Publica para que la app lo tenga.</div>
+        <div class="tm-lista">${D.temas.length ? D.temas.map((t, i) => { const [cl, tx] = estadoTema(t);
+          return `<div class="tm-item"><span class="tm-deco">${(DECOR[t.decoracion] || DECOR.ninguna)[1] || "🎨"}</span><div style="flex:1;min-width:0"><b>${esc(t.nombre)}</b>
+            <span class="total">${fechaCorta(t.cada_ano ? t.desde.slice(5) : t.desde)}${t.hasta !== t.desde ? " – " + fechaCorta(t.cada_ano ? t.hasta.slice(5) : t.hasta) : ""}${t.cada_ano ? " · cada año" : ""} · ${t.para.map((p) => (p === "cliente" ? "Clientes" : "Profesionales")).join(" y ")}</span>
+            <div style="display:flex;gap:4px;margin-top:4px;align-items:center"><span class="est ${cl}">${tx}</span>${t.usar_colores ? Object.values(t.colores).slice(0, 4).map((c) => `<i class="tm-pt" style="background:${c}"></i>`).join("") : ""}</div></div>
+            <button class="btn sec" data-tv="${i}" title="Ver en la vista previa">👁</button><button class="btn sec" data-te="${i}">Editar</button></div>`; }).join("") : `<div class="fin-vacio">Todavía no hay temas. Empieza con uno de estos:</div>`}</div>
+        <label class="flab">Agregar un tema</label><div class="tm-presets">${presetsTema().map((p) => `<button class="tm-pre" data-tp="${p.id}"><span>${DECOR[p.decoracion][1]}</span>${esc(p.nombre)}</button>`).join("")}<button class="tm-pre" data-tp="">＋ En blanco</button></div>`;
+      f.querySelectorAll("[data-te]").forEach((x) => (x.onclick = () => { S.disTemaEd = Number(x.dataset.te); S.disTemaVer = D.temas[S.disTemaEd].id; if (!["cliente", "tecnico"].includes(S.disVista)) S.disVista = "cliente"; formDiseno(D, cambio); vistaPrevia(D); }));
+      f.querySelectorAll("[data-tv]").forEach((x) => (x.onclick = () => { const id = D.temas[Number(x.dataset.tv)].id; S.disTemaVer = S.disTemaVer === id ? null : id; if (!["cliente", "tecnico"].includes(S.disVista)) S.disVista = "cliente"; vistaPrevia(D); }));
+      f.querySelectorAll("[data-tp]").forEach((x) => (x.onclick = () => {
+        const base = presetsTema().find((p) => p.id === x.dataset.tp) || { nombre: "Tema nuevo", ...{ desde: S.dis?.hoy || hoyLocal(), hasta: S.dis?.hoy || hoyLocal() }, cada_ano: false, colores: {}, usar_colores: false, estilo: "", decoracion: "fiesta", saludo: "", para: ["cliente", "tecnico"], activo: true };
+        let id = base.id || "tema"; while (D.temas.some((t) => t.id === id)) id += "-2";
+        D.temas.push({ ...base, id }); S.disTemaEd = D.temas.length - 1; S.disTemaVer = id; if (!["cliente", "tecnico"].includes(S.disVista)) S.disVista = "cliente"; formDiseno(D, cambio); cambio();
+      }));
+      return;
+    }
+    const col = { ...D.marca.colores, ...ed.colores };
+    f.innerHTML = `<button class="enlace" id="tvo">‹ Todos los temas</button>
+      ${`<label class="flab">Nombre</label><input class="finp" id="tno" value="${esc(ed.nombre)}" maxlength="40">`}
+      <div class="fila2"><div><label class="flab">Desde</label><input class="finp" type="date" id="tde" value="${ed.desde}"></div><div><label class="flab">Hasta</label><input class="finp" type="date" id="tha" value="${ed.hasta}"></div></div>
+      <label class="fchk"><input type="checkbox" id="tca" ${ed.cada_ano ? "checked" : ""}> Repetir cada año en estas fechas</label>
+      <label class="flab">Adornos</label><select class="finp" id="tdc">${Object.entries(DECOR).map(([k, [t, e]]) => `<option value="${k}" ${ed.decoracion === k ? "selected" : ""}>${e ? e + "  " : ""}${t}</option>`).join("")}</select>
+      <label class="flab">Saludo en el inicio</label><input class="finp" id="tsa" value="${esc(ed.saludo)}" maxlength="80" placeholder="¡Feliz Navidad!">
+      <label class="flab">¿Quién lo ve?</label><div class="fin-acc">${[["cliente", "App del cliente"], ["tecnico", "App del profesional"]].map(([k, t]) => `<label class="chipsel"><input type="checkbox" data-tpa="${k}" ${ed.para.includes(k) ? "checked" : ""}> ${t}</label>`).join("")}</div>
+      <label class="flab" style="display:flex;gap:10px;align-items:center"><span class="sw"><input type="checkbox" id="tuc" ${ed.usar_colores ? "checked" : ""}><i></i></span> Cambiar los colores durante el tema</label>
+      <div class="colores" id="tcols" ${ed.usar_colores ? "" : "hidden"}>${[["marino", "Principal"], ["lima", "Acento"], ["naranja", "Botones de acción"], ["fondo", "Fondo"], ["oscuro", "Tarjetas oscuras"]].map(([k, t]) => `<div class="color"><input type="color" data-tc="${k}" value="${col[k] || "#000000"}" aria-label="${t}"><span><b>${t}</b><small>${col[k] || ""}</small></span></div>`).join("")}</div>
+      <label class="flab">Estilo durante el tema</label><div class="fin-acc">${[["", "El de siempre"], ["clasico", "Clásico"], ["glass", "Glass"]].map(([k, t]) => `<button class="btn ${ed.estilo === k ? "pri" : "sec"}" data-tes="${k}">${t}</button>`).join("")}</div>
+      <label class="fchk"><input type="checkbox" id="tac" ${ed.activo ? "checked" : ""}> Activo (si lo apagas, no se muestra aunque sea la fecha)</label>
+      <div class="total" style="margin-top:6px">Para un arte de temporada en el carrusel, crea un banner con fechas en <a href="#anuncios">Banners y aliados</a>.</div>
+      <div style="margin-top:12px"><button class="btn sec" id="tbo" style="color:#E5484D">Eliminar este tema</button></div>`;
+    const set = (k, v) => { ed[k] = v; cambio(); };
+    $("#tvo").onclick = () => { S.disTemaEd = null; formDiseno(D, cambio); };
+    $("#tno").oninput = (e) => set("nombre", e.target.value);
+    $("#tde").onchange = (e) => { set("desde", e.target.value); if (ed.hasta < ed.desde) { ed.hasta = ed.desde; $("#tha").value = ed.desde; } };
+    $("#tha").onchange = (e) => set("hasta", e.target.value);
+    $("#tca").onchange = (e) => set("cada_ano", e.target.checked);
+    $("#tdc").onchange = (e) => set("decoracion", e.target.value);
+    $("#tsa").oninput = (e) => set("saludo", e.target.value);
+    $("#tac").onchange = (e) => set("activo", e.target.checked);
+    $("#tuc").onchange = (e) => { ed.usar_colores = e.target.checked; if (ed.usar_colores && !Object.keys(ed.colores).length) ed.colores = { ...D.marca.colores }; formDiseno(D, cambio); cambio(); };
+    f.querySelectorAll("[data-tc]").forEach((x) => (x.oninput = () => { ed.colores = { ...ed.colores, [x.dataset.tc]: x.value.toUpperCase() }; x.nextElementSibling.querySelector("small").textContent = x.value.toUpperCase(); cambio(); }));
+    f.querySelectorAll("[data-tpa]").forEach((x) => (x.onchange = () => set("para", [...f.querySelectorAll("[data-tpa]:checked")].map((y) => y.dataset.tpa))));
+    f.querySelectorAll("[data-tes]").forEach((x) => (x.onclick = () => { ed.estilo = x.dataset.tes; formDiseno(D, cambio); cambio(); }));
+    $("#tbo").onclick = () => { if (!confirm(`¿Eliminar el tema «${ed.nombre}»?`)) return; D.temas.splice(S.disTemaEd, 1); S.disTemaEd = null; S.disTemaVer = null; formDiseno(D, cambio); cambio(); };
+  }
+  function formInicio(D, f, cambio) {
+    D.inicio = D.inicio || JSON.parse(JSON.stringify(S.dis.defecto.inicio));
+    const ic = D.inicio.cliente, it = D.inicio.tecnico;
+    const sw = (id, v, t) => `<label class="flab" style="display:flex;gap:10px;align-items:center"><span class="sw"><input type="checkbox" id="${id}" ${v ? "checked" : ""}><i></i></span> ${t}</label>`;
+    f.innerHTML = `<div class="dis-menu"><div class="dm-t">Inicio del cliente</div>
+        <label class="flab">Texto debajo de «Hola, nombre»</label><input class="finp" id="ics" value="${esc(ic.saludo)}" maxlength="50">
+        ${sw("icb", ic.banners, "Mostrar el carrusel de mensajes de AHA HOME")}${sw("ica", ic.aliados, "Mostrar los aliados y promociones")}
+        <label class="flab">Título de la sección de aliados</label><input class="finp" id="ict" value="${esc(ic.titulo_aliados)}" maxlength="40"></div>
+      <div class="dis-menu"><div class="dm-t">Inicio del profesional</div>
+        ${sw("itb", it.banners, "Mostrar los banners para profesionales")}
+        <label class="flab">Título de la sección</label><input class="finp" id="itt" value="${esc(it.titulo_banners)}" maxlength="40"></div>
+      <div class="total" style="margin-top:8px">Los banners se crean y se programan en <a href="#anuncios">Banners y aliados</a>, eligiendo si los ve el cliente, el profesional o ambos.</div>`;
+    $("#ics").oninput = (e) => { ic.saludo = e.target.value; S.disVista = "cliente"; cambio(); };
+    $("#ict").oninput = (e) => { ic.titulo_aliados = e.target.value; S.disVista = "cliente"; cambio(); };
+    $("#icb").onchange = (e) => { ic.banners = e.target.checked; S.disVista = "cliente"; cambio(); };
+    $("#ica").onchange = (e) => { ic.aliados = e.target.checked; S.disVista = "cliente"; cambio(); };
+    $("#itb").onchange = (e) => { it.banners = e.target.checked; S.disVista = "tecnico"; cambio(); };
+    $("#itt").oninput = (e) => { it.titulo_banners = e.target.value; S.disVista = "tecnico"; cambio(); };
+  }
   function formDiseno(D, cambio) {
     const f = $("#dform");
     const inp = (ruta, l, v, extra = "") => `<label class="flab">${l}</label><input class="finp" data-r="${ruta}" value="${esc(v)}" ${extra}>`;
     if (S.disSec === "marca") {
       f.innerHTML = inp("marca.nombre", "Nombre de la app", D.marca.nombre, 'maxlength="30"') + inp("marca.eslogan", "Eslogan", D.marca.eslogan, 'maxlength="60"') + `<div class="total" style="margin:-4px 0 8px">Por ahora la app no muestra el eslogan en ninguna pantalla.</div>` +
-        `<label class="flab">Colores</label><div class="colores">${[["marino", "Principal (azul marino)"], ["lima", "Acento (lima)"], ["naranja", "Botones de acción (naranja)"], ["fondo", "Fondo de pantallas"]]
+        `<label class="flab">Estilo</label><div class="fin-acc">${[["clasico", "Clásico"], ["glass", "Glass (vidrio)"]].map(([k, t]) => `<button class="btn ${(D.marca.estilo || "clasico") === k ? "pri" : "sec"}" data-est="${k}">${t}</button>`).join("")}</div>
+        <div class="total" style="margin:2px 0 8px">Glass: tarjetas translúcidas, menú de abajo flotante y encabezado redondeado. Lo muestran las apps desde la versión 1.2.6.</div>` +
+        `<label class="flab">Colores</label><div class="colores">${[["marino", "Principal (azul marino)"], ["lima", "Acento (lima)"], ["naranja", "Botones de acción (naranja)"], ["fondo", "Fondo de pantallas"], ["oscuro", "Tarjetas oscuras (respaldo del profesional)"]]
           .map(([k, t]) => `<div class="color"><input type="color" data-c="${k}" value="${D.marca.colores[k]}" title="Elegir el color en la paleta" aria-label="${t}: elegir en la paleta"><span><b>${t}</b><input class="hex" data-hex="${k}" value="${D.marca.colores[k]}" maxlength="7" spellcheck="false" autocomplete="off" aria-label="${t}: código del color" placeholder="#RRGGBB"></span></div>`).join("")}</div>
         <div class="total" style="margin:2px 0 6px">Toca el cuadro para elegir en la paleta o escribe el código (por ejemplo #21244D).</div>
         <button class="enlace" id="dfab" style="align-self:flex-start">Volver a los colores de fábrica</button>`;
@@ -2230,6 +2435,7 @@
         h.onchange = h.onblur = () => { const v = hexValido(h.value); if (v) { D.marca.colores[k] = v; paleta.value = v; h.value = v; cambio(); } else h.value = D.marca.colores[k]; h.classList.remove("malo"); };
         h.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); h.blur(); } };
       });
+      f.querySelectorAll("[data-est]").forEach((x) => (x.onclick = () => { D.marca.estilo = x.dataset.est; formDiseno(D, cambio); cambio(); }));
       $("#dfab").onclick = () => { D.marca.colores = { ...S.dis.defecto.marca.colores }; formDiseno(D, cambio); cambio(); };
     } else if (S.disSec === "portada") {
       f.innerHTML = inp("portada.titulo", "Título", D.portada.titulo, 'maxlength="60"') + `<label class="flab">Texto debajo del título</label><textarea class="finp" rows="3" data-r="portada.subtitulo" maxlength="180">${esc(D.portada.subtitulo)}</textarea>` +
@@ -2246,6 +2452,10 @@
       const mover = (m, i, d) => { const a = D.menus[m]; [a[i], a[i + d]] = [a[i + d], a[i]]; S.disVista = m; formDiseno(D, cambio); cambio(); };
       f.querySelectorAll("[data-sube]").forEach((x) => (x.onclick = () => mover(x.dataset.sube, Number(x.dataset.i), -1)));
       f.querySelectorAll("[data-baja]").forEach((x) => (x.onclick = () => mover(x.dataset.baja, Number(x.dataset.i), 1)));
+    } else if (S.disSec === "inicio") {
+      formInicio(D, f, cambio);
+    } else if (S.disSec === "temas") {
+      formTemas(D, cambio, f);
     } else if (S.disSec === "aviso") {
       const A = D.aviso;
       f.innerHTML = `<label class="flab" style="display:flex;gap:10px;align-items:center"><span class="sw"><input type="checkbox" id="aact" ${A.activo ? "checked" : ""}><i></i></span> Mostrar un aviso arriba del inicio</label>
@@ -2266,7 +2476,18 @@
     f.querySelectorAll("[data-r]").forEach((x) => (x.oninput = () => { const k = x.dataset.r.split("."); let o = D; while (k.length > 1) o = o[k.shift()]; o[k[0]] = x.value; if (x.dataset.r.startsWith("portada")) S.disVista = "portada"; cambio(); }));
   }
   function vistaPrevia(D) {
-    const c = D.marca.colores, v = S.disVista, el = $("#dprev"); if (!el) return;
+    const v = S.disVista, el = $("#dprev"); if (!el) return;
+    // con 👁 en Temas, la vista previa muestra la app como se verá durante ese tema
+    const tv = S.disTemaVer ? (D.temas || []).find((t) => t.id === S.disTemaVer) : null;
+    const c = tv && tv.usar_colores ? { ...D.marca.colores, ...tv.colores } : D.marca.colores;
+    const ini = D.inicio || S.dis.defecto.inicio;
+    const nota = $("#dprevtema"); if (nota) nota.innerHTML = tv ? `Viendo con el tema <b>${esc(tv.nombre)}</b> · <button class="enlace" id="dqt">Quitar</button>` : "";
+    const qt = $("#dqt"); if (qt) qt.onclick = () => { S.disTemaVer = null; vistaPrevia(D); };
+    const temaDe = (rol) => (tv && tv.para.includes(rol) ? tv : null);
+    const adornos = (rol) => { const t = temaDe(rol), e = t ? grafemas((DECOR[t.decoracion] || DECOR.ninguna)[1]) : []; return e.length ? `<div class="tp-deco">${[0, 1, 2, 3, 4, 5].map((i) => `<span class="d${i}">${e[i % e.length]}</span>`).join("")}</div>` : ""; };
+    const saludo = (rol) => { const t = temaDe(rol); return t && t.saludo ? `<div class="tp-tema" style="background:${c.marino}"><span>${grafemas((DECOR[t.decoracion] || DECOR.ninguna)[1] || "🎉")[0]}</span><div><i style="color:${c.lima}">${esc(t.nombre.toUpperCase())}</i><b>${esc(t.saludo)}</b></div></div>` : ""; };
+    const hoyP = S.dis.hoy || hoyLocal();
+    const bnDe = (rol, tipo) => (S.disBanners || []).filter((b) => b.activo && b.tipo === tipo && (b.para === rol || b.para === "todos") && (!b.desde || b.desde <= hoyP) && (!b.hasta || b.hasta >= hoyP));
     document.querySelectorAll("[data-dv]").forEach((x) => x.classList.toggle("on", x.dataset.dv === v));
     el.style.setProperty("--m", c.marino); el.style.setProperty("--l", c.lima); el.style.setProperty("--n", c.naranja); el.style.setProperty("--f", c.fondo);
     const logo = (px) => `<svg width="${px}" height="${px}" viewBox="0 0 100 100"><use href="#logo"/></svg>`;
@@ -2280,12 +2501,16 @@
         <div class="tp-btn n">${esc(D.portada.boton_crear)}</div><div class="tp-btn m">${esc(D.portada.boton_entrar)}</div></div>`;
     } else if (v === "cliente") {
       const it = vis("cliente"), mitad = Math.ceil(it.length / 2), b = (x, i) => `<div class="tp-tab ${i === 0 ? "on" : ""}"><span>${ICO_MENU[x.id]}</span>${esc(x.texto)}</div>`;
-      el.innerHTML = `<div class="tp">${cab(D.marca.nombre, "Rastreo de pedido e instalación")}${aviso("cliente")}${tarjetas}
+      const aha = ini.cliente.banners ? bnDe("cliente", "aha")[0] : null, ali = ini.cliente.aliados ? bnDe("cliente", "aliado")[0] : null;
+      el.innerHTML = `<div class="tp">${adornos("cliente")}${cab("Hola, María", ini.cliente.saludo)}${saludo("cliente")}${aviso("cliente")}${tarjetas}
+        ${aha ? `<div class="tp-bn">${bannerHtml(aha, c)}</div>` : ""}${ali ? `<b class="tp-bt">${esc(ini.cliente.titulo_aliados)}</b><div class="tp-bn">${bannerHtml(ali, c)}</div>` : ""}
         <div class="tp-flot">${it.slice(0, mitad).map(b).join("")}<div class="tp-hueco"></div>${it.slice(mitad).map((x) => b(x, 9)).join("")}<div class="tp-centro">🚗</div></div></div>`;
     } else if (v === "cliente_lateral") {
       el.innerHTML = `<div class="tp tp-lat"><div class="tp-lat-c">${logo(40)}<b>${esc(D.marca.nombre)}</b></div>${vis("cliente_lateral").map((x) => `<div class="tp-lat-i"><span>${ICO_MENU[x.id]}</span>${esc(x.texto)}</div>`).join("")}<div class="tp-lat-i rojo"><span>↩</span>Cerrar sesión</div></div>`;
     } else if (v === "tecnico") {
-      el.innerHTML = `<div class="tp">${cab(D.marca.nombre + " Técnico", "Damasco San Martín")}${aviso("tecnico")}<div class="tp-card"><b>Guardia de hoy · Grupo A</b><small>2 órdenes asignadas</small></div><div class="tp-card"><b>WO-4921 · En ruta</b><small>Av. Urdaneta · Instalación</small></div>
+      const bp = ini.tecnico.banners ? [...bnDe("tecnico", "aha"), ...bnDe("tecnico", "aliado")][0] : null;
+      el.innerHTML = `<div class="tp">${adornos("tecnico")}${cab(D.marca.nombre + " Técnico", "Damasco San Martín")}${saludo("tecnico")}${aviso("tecnico")}<div class="tp-card"><b>Guardia de hoy · Grupo A</b><small>2 órdenes asignadas</small></div><div class="tp-card"><b>WO-4921 · En ruta</b><small>Av. Urdaneta · Instalación</small></div>
+        ${bp ? `<b class="tp-bt">${esc(ini.tecnico.titulo_banners.toUpperCase())}</b><div class="tp-bn">${bannerHtml(bp, c)}</div>` : ""}
         <div class="tp-bar">${vis("tecnico").map((x, i) => `<div class="tp-tab ${i === 0 ? "on" : ""}"><span>${ICO_MENU[x.id]}</span>${esc(x.texto)}</div>`).join("")}</div></div>`;
     } else {
       el.innerHTML = `<div class="tp">${cab(D.marca.nombre + " · Caja", "Damasco San Martín")}${aviso("agente")}<div class="tp-btn l">＋ Nueva orden de servicio</div><div class="tp-card"><b>Precios · Bs o $</b><small>Tasa BCV del día y tabla de precios</small></div><div class="tp-card"><b>Órdenes de la tienda</b><small>Hoy: 3</small></div></div>`;
