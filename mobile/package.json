@@ -23,6 +23,7 @@
     "expo-notifications": "~57.0.22",
     "expo-status-bar": "~57.0.1",
     "expo-task-manager": "~57.0.23",
+    "expo-updates": "~57.0.28",
     "qrcode": "^1.5.4",
     "react": "19.2.3",
     "react-dom": "19.2.3",
