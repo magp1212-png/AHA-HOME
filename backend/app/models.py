@@ -1050,4 +1050,6 @@ class ConsultaCerebro(Base):
     pregunta: Mapped[str] = mapped_column(String(500), default="")
     respuesta: Mapped[str] = mapped_column(Text, default="")
     entendida: Mapped[bool] = mapped_column(Boolean, default=True)
+    motor: Mapped[str] = mapped_column(String(10), default="basico")  # basico (palabras clave) | claude
+    tokens: Mapped[int] = mapped_column(Integer, default=0)            # lo que consumió en Claude (para vigilar el costo)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)

@@ -52,12 +52,40 @@ def _guardia(db: Session) -> list[Tecnico]:
     return [t for t in asignacion._candidatos(db) if asignacion.de_guardia(t, hoy_d) and t.ausente_fecha != hoy_d.isoformat()]
 
 
-def responder(db: Session, user: User, texto: str) -> dict:
+def con_claude(db: Session, user: User, texto: str, historial: list[dict] | None, es_ceo: bool) -> tuple[str, str] | None:
+    """Si la llave de Claude está en AHASERVER, responde Claude con las herramientas de solo lectura.
+    Devuelve None (y responde el modo básico) si no está conectado, si pasó el tope del día o si Claude falló."""
+    from . import gomo_claude as g
+    if not g.conectado():
+        return None
+    if g.usadas_hoy(db) >= g.TOPE_DIA:
+        return None
+    try:
+        r, tokens = g.preguntar(db, user, texto, historial or [], es_ceo)
+    except Exception:
+        import logging
+        logging.getLogger("ahahome.gomo").exception("Claude no respondió; GOMO IA responde en modo básico")
+        db.rollback()
+        return None
+    db.add(ConsultaCerebro(user_id=user.id, pregunta=texto[:500], respuesta=r[:2000], entendida=True, motor="claude", tokens=tokens))
+    db.commit()
+    return r, "claude"
+
+
+def estado_motor(db: Session) -> dict:
+    from . import gomo_claude as g
+    return {"claude": g.conectado(), "modelo": g.MODELO if g.conectado() else None, "usadas_hoy": g.usadas_hoy(db), "tope_dia": g.TOPE_DIA}
+
+
+def responder(db: Session, user: User, texto: str, historial: list[dict] | None = None) -> dict:
+    c = con_claude(db, user, texto, historial, False)
+    if c:
+        return {"respuesta": c[0], "motor": "claude", "sugerencias": SUGERENCIAS[:4]}
     t = _n(texto).strip()
     r = _responder(db, t)
     db.add(ConsultaCerebro(user_id=user.id, pregunta=texto[:500], respuesta=r[:2000], entendida=not r.startswith("Todavía no")))
     db.commit()
-    return {"respuesta": r, "sugerencias": SUGERENCIAS[:4]}
+    return {"respuesta": r, "motor": "basico", "sugerencias": SUGERENCIAS[:4]}
 
 
 def _responder(db: Session, t: str) -> str:
@@ -182,7 +210,7 @@ def _responder(db: Session, t: str) -> str:
         return f"GOMO IA está {'encendido' if cerebro.activo(db) else 'apagado (reparte con las reglas clásicas)'} y en modo «{cerebro.MODOS[cerebro.modo(db)]}»."
     return ("Todavía no sé responder eso. Pregúntame por las guardias, las órdenes de hoy, alarmas, lo que está por aprobar, "
             "dónde está un profesional, quién está libre cerca de un lugar, cuánta gente hace falta en una zona, tiempos o equilibrio. "
-            "Cuando conectemos a Claude podré responder cualquier pregunta.")
+            "Cuando se conecte a Claude (la llave se guarda en AHASERVER) podré responder cualquier pregunta.")
 
 
 # ---------- Chat del CEO (dentro de GOMO IA): además supervisa los departamentos ----------
@@ -194,8 +222,15 @@ DEP_PALABRAS = [("finanzas", r"finanz|dinero|plata|ingres|gasto|cobr|pago|caja c
                 ("sistemas", r"sistema|error|servidor|caido")]
 
 
-def responder_ceo(db: Session, user: User, texto: str) -> dict:
+SUGERENCIAS_CEO = ["¿Cómo va finanzas hasta hoy?", "¿Cómo vamos en todos los departamentos?", "¿Cómo va ventas esta semana?",
+                   "¿Cómo van los profesionales?", "¿Cómo va la caja?", "¿Cómo va sistemas?"]
+
+
+def responder_ceo(db: Session, user: User, texto: str, historial: list[dict] | None = None) -> dict:
     from . import supervision
+    c = con_claude(db, user, texto, historial, True)
+    if c:
+        return {"respuesta": c[0], "motor": "claude", "sugerencias": SUGERENCIAS_CEO}
     t = _n(texto).strip()
     general = re.search(r"como (vamos|va todo|van los departamentos|esta todo)|todos los departamentos|resumen general|informe general|como va la empresa", t)
     pide_analisis = re.search(r"como (va|van|esta|estan|anda|andan)|analisis|informe|revisa|lo (han|hicieron|estan) haciendo|bien o mal|que tal", t)
@@ -210,5 +245,4 @@ def responder_ceo(db: Session, user: User, texto: str) -> dict:
         r = _responder(db, t)
     db.add(ConsultaCerebro(user_id=user.id, pregunta=texto[:500], respuesta=r[:2000], entendida=not r.startswith("Todavía no")))
     db.commit()
-    return {"respuesta": r, "sugerencias": ["¿Cómo va finanzas hasta hoy?", "¿Cómo vamos en todos los departamentos?", "¿Cómo va ventas esta semana?",
-                                            "¿Cómo van los profesionales?", "¿Cómo va la caja?", "¿Cómo va sistemas?"]}
+    return {"respuesta": r, "motor": "basico", "sugerencias": SUGERENCIAS_CEO}
