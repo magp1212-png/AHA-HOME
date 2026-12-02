@@ -373,6 +373,24 @@
   new MutationObserver(() => { const m = document.querySelector(".main"); if (m && m.querySelector("td:not([data-nc])")) noCortar(m); })
     .observe(document.getElementById("app") || document.body, { childList: true, subtree: true });
 
+  // Contraseña temporal para que el cliente o el profesional entren a la app con su teléfono (se muestra una sola vez)
+  function darClaveTemporal(tipo, id, nombre) {
+    const c = cajonFin(`Contraseña temporal para ${esc(nombre)}`, `<p class="total">Se genera una contraseña nueva para que entre a la app con <b>su teléfono</b>.
+        Se muestra <b>una sola vez</b>: entrégasela en persona, nunca por chat ni correo. Al entrar, la app le pide cambiarla por una propia.
+        Si ya tenía una contraseña, deja de servir y se cierran sus sesiones abiertas.</p><div id="ct-res"></div>`,
+      async () => {
+        const r = await api(`/panel-api/registros/${tipo}/${id}/clave-temporal`, { body: {} });
+        const res = document.getElementById("ct-res");
+        res.innerHTML = `<div class="card quieta pf-clave" role="alert" style="margin-top:12px"><div><b>Teléfono: ${esc(r.telefono)}</b><span class="total">Contraseña temporal (respeta mayúsculas y minúsculas):</span></div>
+          <div class="pf-clave-n" style="font-size:28px;letter-spacing:.08em">${esc(r.clave)}</div></div>
+          <ol class="total" style="margin:10px 0 0 18px;line-height:1.6"><li>Abre la app AHA HOME.</li><li>Toca <b>Entrar</b> («Entrar · Equipo AHA HOME» mientras siga el modo de pruebas).</li>
+          <li>Escribe el teléfono y esta contraseña.</li><li>La app le pide crear su contraseña propia (8 caracteres o más, con una letra y un número).</li></ol>`;
+        const b = c.querySelector("#fg"); b.textContent = "Listo, ya la entregué"; b.onclick = () => c.remove();
+        throw Object.assign(new Error(""), { silencioso: true });  // deja el cajón abierto para que se vea la contraseña
+      }, "Acceso a la app");
+    const b = c.querySelector("#fg"); b.textContent = "Generar contraseña";
+  }
+
   // ---------- Visor flotante de archivos (fotos y PDF) sin salir del panel ----------
   // Ventana que se puede mover (arrastrando la barra), cambiar de tamaño y maximizar; con zoom, giro y paso entre archivos.
   function enlazarVisor(raiz) {
@@ -509,7 +527,7 @@
         <div class="fila"><span>Resultado</span><span>${chip(res[0], res[1])}${idn.similitud ? ` ${idn.similitud}%` : ""}</span></div>
         <div class="fila"><span>Intentos</span><span>${idn.intentos}</span></div><div class="fila"><span>Huella</span><span>${idn.huella ? "✓ Registrada" : "Sin registrar"}</span></div>
         <div class="fila"><span>Alta</span><span>${idn.alta_en ? `${fecha(idn.alta_en)}${idn.alta_por ? " · " + esc(idn.alta_por) : ""}` : "Todavía no"}</span></div></div></div>
-      ${ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px"><button class="btn sec chico" id="pf-scan">Pedir nuevo escaneo</button>${!p.es_ayudante && idn.resultado !== "oficina" && puedeHacer("altas_tecnicos") ? `<button class="btn sec chico" data-req-persona>Verificar en persona</button>` : ""}${p.es_ayudante ? "" : `<button class="btn sec chico" id="pf-pin">Asignar nueva clave de acceso</button>`}
+      ${ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px"><button class="btn sec chico" id="pf-scan">Pedir nuevo escaneo</button>${!p.es_ayudante && idn.resultado !== "oficina" && puedeHacer("altas_tecnicos") ? `<button class="btn sec chico" data-req-persona>Verificar en persona</button>` : ""}${p.es_ayudante ? "" : `<button class="btn sec chico" id="pf-pin">Asignar nueva clave de acceso</button>${puedeHacer("altas_tecnicos") ? `<button class="btn sec chico" id="pf-ctmp">🔑 Contraseña temporal para la app</button>` : ""}`}
         ${!p.verificado && puedeHacer("altas_tecnicos") ? `${p.es_ayudante ? "" : `<select class="sel" id="pf-gr" style="height:32px">${p.catalogo.grupos.map((g) => `<option>${g}</option>`).join("")}</select>`}<button class="btn pri chico" id="pf-alta">Aprobar y dar de alta</button>` : ""}</div>` : ""}`);
 
     const tiposDoc = Object.entries(p.catalogo.tipos_documento).filter(([k]) => p.conduce || !DOCS_CONDUCIR.includes(k));
@@ -614,6 +632,7 @@
       if (!confirm("¿Asignarle una clave de acceso nueva? La anterior deja de funcionar y se cierra su sesión en el teléfono.")) return;
       try { const r = await api(`/profesionales/${id}/pin`, { body: {} }); S.claveNueva = { id, clave: r.clave || r.pin }; pintar(true); } catch (e) { err(e); }
     };
+    const ctmp = $("#pf-ctmp"); if (ctmp) ctmp.onclick = () => darClaveTemporal("profesionales", id, p.nombre);
     const okc = $("#pf-clave-ok"); if (okc) okc.onclick = () => { S.claveNueva = null; pintar(true); };
     const darAlta = (extra = {}) => api(`/supervisor/tecnicos/${id}/alta`, { body: { ...(p.es_ayudante ? { jefe_id: p.jefe?.id } : { grupo: ($("#pf-gr") || $("#fz-gr"))?.value }), ...extra } })
       .then((r) => { S.cache = {}; if (r.clave) S.claveNueva = { id, clave: r.clave }; pintar(true); });
@@ -745,7 +764,7 @@
     const cuenta = bloque("Cuenta en la app", fila("Correo verificado", c.correo_verificado ? "✓ Sí" : chip("pend", "Sin verificar"))
       + fila("Último acceso", c.ultimo_acceso ? fecha(c.ultimo_acceso) : "Nunca ha entrado") + fila("Avisos en el teléfono", c.notificaciones ? "✓ Activados" : "No activados")
       + fila("Acceso", c.con_clave ? "Con clave propia" : "Sin clave (registrado en caja)")
-      + (ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px"><button class="btn sec chico" id="cl-ses">Cerrar su sesión en todos sus teléfonos</button></div>` : ""));
+      + (ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px"><button class="btn sec chico" id="cl-clave">🔑 Asignar contraseña temporal</button><button class="btn sec chico" id="cl-ses">Cerrar su sesión en todos sus teléfonos</button></div>` : ""));
     const dirs = bloque("Dónde se le presta el servicio", p.direcciones.map((d) => `<div class="pf-doc"><span class="pf-dic">📍</span><div><b>${esc(d.direccion)}</b><small>${esc(d.zona || "")} · ${d.veces} servicio(s) · último ${fmt("", d.ultima)}</small></div>
         ${d.lat && d.lng ? `<a class="btn sec chico" href="https://www.google.com/maps?q=${d.lat},${d.lng}" target="_blank" rel="noopener">Mapa</a>` : ""}</div>`).join("") || vacio("Todavía no tiene servicios."), `${p.direcciones.length}`);
     const equipos = bloque("Sus equipos", p.equipos.map((e) => `<div class="pf-doc"><span class="pf-dic">🔌</span><div><b>${esc(e.tipo)}${e.marca ? " · " + esc(e.marca) : ""}${e.modelo ? " " + esc(e.modelo) : ""}</b><small>${esc(e.orden)} · ${fmt("", e.fecha)}${e.serial ? " · serial " + esc(e.serial) : ""}${e.garantia ? " · garantía " + esc(e.garantia) : ""}</small></div>${e.instalado ? chip("ok", "Instalado") : chip("neutro", "Solo traslado")}</div>`).join("") || vacio("Sin equipos registrados."), `${p.equipos.length}`);
@@ -781,6 +800,7 @@
       if (!Object.keys(body).length) { $("#pf-ok").textContent = "No hay cambios por guardar."; return; }
       try { await api(`/clientes/${id}`, { method: "PUT", body }); await pintar(true); $("#pf-ok").textContent = "Cambios guardados. Quedaron en el historial y se le avisó al cliente."; } catch (e) { err(e); }
     };
+    $("#cl-clave").onclick = () => darClaveTemporal("clientes", id, p.nombre);
     $("#cl-ses").onclick = () => confirm("¿Cerrar su sesión en todos sus teléfonos? Tendrá que volver a entrar.") && api(`/clientes/${id}/cerrar-sesiones`, { body: {} }).then(() => pintar(true)).catch(err);
   }
 

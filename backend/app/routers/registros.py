@@ -205,3 +205,33 @@ def eliminar(tipo: str, rid: int, body: Eliminar, user: User = Depends(panel), d
         raise HTTPException(404, "Tipo de registro no válido")
     db.commit()
     return {"ok": True, "nombre": nombre, "codigo": codigo}
+
+
+# ---------- Contraseña temporal para entrar a la app ----------
+@router.post("/{tipo}/{rid}/clave-temporal")
+def clave_temporal(tipo: str, rid: int, user: User = Depends(panel), db: Session = Depends(get_db)):
+    """Le da al cliente o al profesional una contraseña temporal para entrar a la app con su teléfono
+    (por la entrada «Ya tengo cuenta» o, en modo equipo, «Entrar · Equipo AHA HOME»). Se muestra una sola vez,
+    se entrega en persona y la app le pide cambiarla por una propia al entrar. Cierra sus sesiones abiertas."""
+    from .ceo import _clave_generada
+    from ..security import hash_password
+    if tipo == "clientes":
+        exigir_permiso(user, "editar_clientes")
+        u = db.get(User, rid)
+        if not u or u.rol != "cliente" or u.eliminado_en:
+            raise HTTPException(404, "Cliente no encontrado")
+    elif tipo == "profesionales":
+        exigir_permiso(user, "altas_tecnicos")
+        t = db.get(Tecnico, rid)
+        if not t or t.es_ayudante or t.user.eliminado_en:
+            raise HTTPException(404, "Profesional no encontrado (los ayudantes no usan la app)")
+        u = t.user
+        db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="le asignó una contraseña temporal para entrar a la app"))
+    else:
+        raise HTTPException(404, "Tipo de registro no válido")
+    if not u.telefono:
+        raise HTTPException(422, "Primero registra su teléfono: con él entra a la app")
+    clave = _clave_generada()
+    u.password_hash, u.clave_temporal, u.sesiones_desde = hash_password(clave), True, ahora()
+    db.commit()
+    return {"clave": clave, "telefono": u.telefono}

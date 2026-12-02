@@ -92,3 +92,26 @@ def test_no_se_elimina_con_ordenes_en_curso(client):
         assert r.status_code == 409 and "en curso" in r.json()["detail"]
     r = client.post(f"/panel-api/registros/empresas/{tienda}/eliminar", json={"motivo": "prueba de órdenes", "confirmacion": f"EMP-{tienda:06d}"}, headers=ceo)
     assert r.status_code == 409 and "en curso" in r.json()["detail"]
+
+
+def test_contrasena_temporal_para_entrar_a_la_app(client):
+    from app import config
+    ceo = login(client, "ceo@ahahome.test")
+    cid = client.post("/panel-api/registros/clientes", json={"nombre": "Cliente Piloto", "telefono": "0414-6667788"}, headers=ceo).json()["id"]
+    # Creado desde el panel: no tiene contraseña y no puede entrar
+    assert client.post("/auth/login", json={"usuario": "04146667788", "password": "loquesea1"}).status_code == 401
+    r = client.post(f"/panel-api/registros/clientes/{cid}/clave-temporal", json={}, headers=ceo).json()
+    entra = client.post("/auth/login", json={"usuario": "0414-6667788", "password": r["clave"]})
+    assert entra.status_code == 200 and entra.json()["usuario"]["clave_temporal"] is True and entra.json()["usuario"]["rol"] == "cliente"
+    tok = {"Authorization": "Bearer " + entra.json()["token"]}
+    assert client.post("/yo/contrasena", json={"actual": r["clave"], "nueva": "MiClave2026", "repetir": "MiClave2026"}, headers=tok).status_code == 200
+    assert client.post("/auth/login", json={"usuario": "04146667788", "password": "MiClave2026"}).json()["usuario"]["clave_temporal"] is False
+    # El profesional también entra con teléfono y contraseña (además de su clave de 6 dígitos)
+    tid = client.post("/panel-api/registros/profesionales", json={"nombre": "Pro Piloto", "cedula": "V-22333444", "telefono": "0424-1110000",
+                                                                  "tienda_id": 1, "actividad": "instalador"}, headers=ceo).json()["tecnico_id"]
+    r = client.post(f"/panel-api/registros/profesionales/{tid}/clave-temporal", json={}, headers=ceo).json()
+    e = client.post("/auth/login", json={"usuario": "04241110000", "password": r["clave"]})
+    assert e.status_code == 200 and e.json()["usuario"]["rol"] == "tecnico"
+    # Sin permiso no se puede
+    _permisos("supervisor@ahahome.test", ["ver_clientes"])
+    assert client.post(f"/panel-api/registros/clientes/{cid}/clave-temporal", json={}, headers=login(client, "supervisor@ahahome.test")).status_code == 403
