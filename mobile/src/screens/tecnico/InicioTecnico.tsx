@@ -129,7 +129,7 @@ export default function InicioTecnico() {
   const colorGuardia = !hoy ? C.gris : hoy.ausente ? C.error : hoy.de_guardia || hoy.respaldo_activo ? C.ok : C.gris;
 
   return (
-    <Pantalla titulo="AHA HOME" subtitulo={hoy?.tienda} volver={false} onRefresh={cargar}
+    <Pantalla titulo={esAyudante ? "AHA HOME Ayudante" : "AHA HOME Técnico"} subtitulo={hoy?.tienda} volver={false} onRefresh={cargar}
       izquierda={<HamburguesaTecnico />} derecha={<Campana />} abajo={<MenuTecnico activo="inicio" />}>
       <AvisoPanel />
       {!hoy ? (error ? <Aviso texto={error} /> : <Cargando />) : (
@@ -159,13 +159,14 @@ export default function InicioTecnico() {
               </View>
               {esAyudante && hoy.jefe ? <Text style={{ color: C.gris, fontSize: 13 }}>Sales con: {hoy.jefe.nombre}</Text> : null}
             </View>
-            {hoy.supervisor ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={`Llamar al supervisor ${hoy.supervisor.nombre}`}
-                onPress={() => Linking.openURL(`tel:${hoy.supervisor!.telefono}`)}
-                style={{ minHeight: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: C.naranja, flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Ionicons name="call" size={17} color={C.blanco} /><Text style={{ color: C.blanco, fontWeight: "900", fontSize: 13 }}>SUPERVISOR</Text>
-              </Pressable>
-            ) : null}
+            {/* contacto siempre a mano: llama al supervisor; si no hay uno con teléfono, abre el chat con AHA HOME */}
+            <Pressable accessibilityRole="button"
+              accessibilityLabel={hoy.supervisor?.telefono ? `Llamar al supervisor ${hoy.supervisor.nombre}` : "Hablar con AHA HOME"}
+              onPress={() => (hoy.supervisor?.telefono ? Linking.openURL(`tel:${hoy.supervisor.telefono}`) : nav.push("soporte"))}
+              style={{ minHeight: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: C.naranja, flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Ionicons name={hoy.supervisor?.telefono ? "call" : "headset"} size={17} color={C.blanco} />
+              <Text style={{ color: C.blanco, fontWeight: "900", fontSize: 13 }}>{hoy.supervisor?.telefono ? "SUPERVISOR" : "AHA HOME"}</Text>
+            </Pressable>
           </Tarjeta>
 
           {!esAyudante && hoy.verificado ? (
@@ -197,7 +198,7 @@ export default function InicioTecnico() {
                 <TarjetaOrden key={p.id} o={p} ancho={anchoTarjeta} esAyudante={esAyudante} cargando={cargando} accion={accion} retirar={retirar} />
               ))}
             </ScrollView>
-          ) : <Aviso tono="info" texto={hoy.completadas ? `¡Listo por hoy! Completaste ${hoy.completadas} orden(es).` : "No tienes órdenes para hoy."} />}
+          ) : <SinOrden completadas={hoy.completadas} deGuardia={hoy.de_guardia || hoy.respaldo_activo} />}
 
           {hoy.pendientes.length ? (
             <Text style={{ fontSize: 15, fontWeight: "900", color: C.texto }}>ÓRDENES PENDIENTES <Text style={{ fontWeight: "500", color: C.gris }}>(hoy)</Text></Text>
@@ -210,6 +211,46 @@ export default function InicioTecnico() {
         </>
       )}
     </Pantalla>
+  );
+}
+
+/** Sin orden activa: la misma tarjeta de la orden (cabecera azul), con lo que puede hacer mientras tanto. */
+function SinOrden({ completadas, deGuardia }: { completadas: number; deGuardia: boolean }) {
+  const nav = useNav();
+  const hoyTxt = new Date().toLocaleDateString("es-VE", { weekday: "long", day: "numeric", month: "long" });
+  const Atajo = ({ icono, texto, ruta }: { icono: React.ComponentProps<typeof Ionicons>["name"]; texto: string; ruta: string }) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={texto} onPress={() => nav.push(ruta as any)}
+      style={({ pressed }) => ({ flex: 1, minHeight: 74, borderRadius: 14, borderWidth: 1, borderColor: C.linea, backgroundColor: pressed ? "#EEF0F7" : C.blanco,
+        alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 4 })}>
+      <Ionicons name={icono} size={22} color={C.marino} />
+      <Text style={{ fontSize: 12.5, fontWeight: "800", color: C.texto, textAlign: "center" }}>{texto}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ backgroundColor: C.blanco, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: C.linea }}>
+      <View style={{ backgroundColor: C.marino, paddingVertical: 10, paddingHorizontal: 12, alignItems: "center" }}>
+        <Text style={{ color: C.blanco, fontSize: 17, fontWeight: "900" }}>{completadas ? "¡LISTO POR HOY!" : "SIN ORDEN ACTIVA"}</Text>
+        <Text style={{ color: "#DCDEF0", fontSize: 12.5 }}>{hoyTxt.charAt(0).toUpperCase() + hoyTxt.slice(1)}</Text>
+      </View>
+      <View style={{ padding: 14, gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: completadas ? "#E3F4EA" : "#F1F4D2", alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name={completadas ? "checkmark-done" : "calendar-clear-outline"} size={26} color={completadas ? C.ok : C.marino} />
+          </View>
+          <Text style={{ flex: 1, color: C.texto, fontSize: 14.5 }}>
+            {completadas ? `Completaste ${completadas} orden(es) hoy. ¡Buen trabajo!`
+              : deGuardia ? "Estás de guardia. Cuando te asignen una orden aparecerá aquí con su hora, el cliente y los botones de cada paso."
+              : "No tienes órdenes para hoy. Cuando te asignen una, aparecerá aquí con su hora, el cliente y los botones de cada paso."}
+          </Text>
+        </View>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Atajo icono="map-outline" texto="Mi ruta" ruta="mapaTecnico" />
+          <Atajo icono="document-text-outline" texto="Órdenes" ruta="ordenesTecnico" />
+          <Atajo icono="school-outline" texto="Formación" ruta="formacion" />
+          <Atajo icono="wallet-outline" texto="Cuenta de pago" ruta="cuentaPago" />
+        </View>
+      </View>
+    </View>
   );
 }
 

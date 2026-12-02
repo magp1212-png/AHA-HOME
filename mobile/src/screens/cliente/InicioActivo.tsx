@@ -15,6 +15,8 @@ import { useNav } from "../../nav";
 import { useSession } from "../../session";
 import type { Orden } from "../../types";
 import { Avatar, C, Logo, useAvisos } from "../../ui";
+import { AvisoPanel } from "../../AvisoPanel";
+import { AvisoCorreo } from "./AvisoCorreo";
 
 const vidrio = { backgroundColor: "rgba(255,255,255,0.82)", borderWidth: 1, borderColor: "rgba(255,255,255,0.95)",
   shadowColor: "#21244D", shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 3 } as const;
@@ -325,6 +327,9 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
           <Logo size={34} conFondo={false} />
           <Text style={{ fontWeight: "900", color: C.marino, fontSize: 15 }}>AHA HOME</Text>
         </View>
+
+        <AvisoPanel />
+        <AvisoCorreo />
 
         <View style={{ flexDirection: "row", gap: 10 }}>
           <Acceso dibujo={<Calendario size={74} />} titulo="Programar instalación" sub={o?.reprogramar?.puede ? "Elige día y hora" : "Ver tu cita"} onPress={programar} />
