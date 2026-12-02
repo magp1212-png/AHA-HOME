@@ -47,7 +47,8 @@ export type Orden = {
 };
 
 export type CuentaPago = { banco: string; tipo: string; numero: string; titular: string; cedula: string; pago_movil_telefono: string;
-                           pago_movil_banco: string; registrada: boolean };
+                           pago_movil_banco: string; registrada: boolean; banco_texto?: string; pago_movil_banco_texto?: string;
+                           modalidad?: "cuenta" | "pago_movil" | "ambos"; modalidad_texto?: string; desde_app?: boolean };
 
 export type Presupuesto = {
   id: number; orden_id: number; codigo: string; estado: string; estado_texto: string;

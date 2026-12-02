@@ -46,7 +46,8 @@ export default function RegistroCliente() {
       </Tarjeta>
       <Tarjeta>
         <Campo etiqueta="Nombre y apellido" value={f.nombre} onChangeText={set("nombre")} />
-        <Campo etiqueta="Número de cédula" value={f.cedula} onChangeText={set("cedula")} placeholder="V-12.345.678" autoCapitalize="characters" />
+        <Campo etiqueta="Número de cédula (solo los números)" value={f.cedula} onChangeText={(v) => set("cedula")(v.replace(/\D/g, ""))} placeholder="12345678"
+          keyboardType="number-pad" maxLength={9} />
         <Campo etiqueta="Teléfono" value={f.telefono} onChangeText={set("telefono")} keyboardType="phone-pad" placeholder="0414 000 0000" />
         <Campo etiqueta="Correo" value={f.email} onChangeText={set("email")} keyboardType="email-address" autoCapitalize="none" />
         <Campo etiqueta="Contraseña (mínimo 6)" value={f.password} onChangeText={set("password")} secureTextEntry />

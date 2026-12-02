@@ -214,7 +214,7 @@
   function nuevoCliente() {
     cajonFin("Nuevo cliente", `<p class="total">Queda registrado sin clave, como cuando lo registra la caja. Cuando entre a la app con su teléfono crea su propia clave.</p>
       ${campoReg("rn", "Nombre y apellido", { max: 120, ph: "María González" })}${campoReg("rt", "Teléfono", { tipo: "tel", max: 30, ph: "0414-1234567" })}
-      ${campoReg("rc", "Cédula", { opc: true, max: 20, ph: "V-12345678" })}${campoReg("re", "Correo", { opc: true, max: 160, ph: "correo@ejemplo.com" })}`,
+      ${campoReg("rc", "Cédula (solo los números)", { opc: true, max: 12, ph: "12345678" })}${campoReg("re", "Correo", { opc: true, max: 160, ph: "correo@ejemplo.com" })}`,
       () => guardarYAbrir("/panel-api/registros/clientes", { nombre: valReg("rn"), telefono: valReg("rt"), cedula: valReg("rc") || null, email: valReg("re") || null }), "Clientes");
   }
   function formEmpresa(e, alGuardar) {
@@ -248,7 +248,7 @@
   async function nuevoProfesional(actividad) {
     const ts = await api("/admin/tiendas").catch(() => []);
     cajonFin(actividad === "conductor" ? "Nuevo conductor" : "Nuevo técnico instalador", `<p class="total">Queda registrado y <b>pendiente</b>: termina su registro en la app (escaneo facial, huella y datos de pago) y luego se le da el alta en Verificaciones, donde recibe su clave.</p>
-      ${campoReg("pn", "Nombre y apellido", { max: 120, ph: "José Pérez" })}${campoReg("pc", "Cédula", { max: 20, ph: "V-12345678" })}
+      ${campoReg("pn", "Nombre y apellido", { max: 120, ph: "José Pérez" })}${campoReg("pc", "Cédula (solo los números)", { max: 12, ph: "12345678" })}
       ${campoReg("pt", "Teléfono", { tipo: "tel", max: 30, ph: "0414-1234567" })}${campoReg("pe", "Correo", { opc: true, max: 160 })}
       <label class="flab">Empresa aliada (tienda)</label><select class="finp" id="pti">${ts.map((t) => `<option value="${t.id}">${esc(t.nombre)} · ${esc(t.zona)}</option>`).join("")}</select>
       <label class="flab">Qué hace</label><select class="finp" id="pac"><option value="instalador" ${actividad === "instalador" ? "selected" : ""}>Técnico instalador</option><option value="conductor" ${actividad === "conductor" ? "selected" : ""}>Conductor (traslado)</option><option value="ambos">Conduce e instala</option></select>
@@ -373,6 +373,64 @@
   new MutationObserver(() => { const m = document.querySelector(".main"); if (m && m.querySelector("td:not([data-nc])")) noCortar(m); })
     .observe(document.getElementById("app") || document.body, { childList: true, subtree: true });
 
+  // Contraseña temporal para que el cliente o el profesional entren a la app con su teléfono (se muestra una sola vez)
+  function darClaveTemporal(tipo, id, nombre) {
+    const c = cajonFin(`Contraseña temporal para ${esc(nombre)}`, `<p class="total">Se genera una contraseña nueva para que entre a la app con <b>su teléfono</b>.
+        Se muestra <b>una sola vez</b>: entrégasela en persona, nunca por chat ni correo. Al entrar, la app le pide cambiarla por una propia.
+        Si ya tenía una contraseña, deja de servir y se cierran sus sesiones abiertas.</p><div id="ct-res"></div>`,
+      async () => {
+        const r = await api(`/panel-api/registros/${tipo}/${id}/clave-temporal`, { body: {} });
+        const res = document.getElementById("ct-res");
+        res.innerHTML = `<div class="card quieta pf-clave" role="alert" style="margin-top:12px"><div><b>Teléfono: ${esc(r.telefono)}</b><span class="total">Contraseña temporal (respeta mayúsculas y minúsculas):</span></div>
+          <div class="pf-clave-n" style="font-size:28px;letter-spacing:.08em">${esc(r.clave)}</div></div>
+          <ol class="total" style="margin:10px 0 0 18px;line-height:1.6"><li>Abre la app AHA HOME.</li><li>Toca <b>Entrar</b> («Entrar · Equipo AHA HOME» mientras siga el modo de pruebas).</li>
+          <li>Escribe el teléfono y esta contraseña.</li><li>La app le pide crear su contraseña propia (8 caracteres o más, con una letra y un número).</li></ol>`;
+        const b = c.querySelector("#fg"); b.textContent = "Listo, ya la entregué"; b.onclick = () => { c.remove(); pintar(true); };
+        throw Object.assign(new Error(""), { silencioso: true });  // deja el cajón abierto para que se vea la contraseña
+      }, "Acceso a la app");
+    const b = c.querySelector("#fg"); b.textContent = "Generar contraseña";
+  }
+
+  // Botón «‹ Volver» de los perfiles (vidrio, como los demás botones): regresa a la pantalla de donde se vino
+  // (la tabla conserva su búsqueda, página y orden) o, si se entró directo, al listado del módulo.
+  function cabeceraPerfil(destino, modulo) {
+    const previa = S.rutaAnterior && S.rutaAnterior !== S.ruta && !/^(empresa|cliente|profesional)-\d+$/.test(S.rutaAnterior) ? S.rutaAnterior : destino;
+    const nombre = TITULOS[previa]?.[1] || (previa === destino ? modulo : "la pantalla anterior");
+    return `<div class="perfil-top"><a class="btn-volver" href="#${esc(previa)}" title="Volver a ${esc(nombre)} (Esc)"><span aria-hidden="true">‹</span> Volver<span class="bv-a">a ${esc(nombre)}</span></a>
+      <div class="migas"><a href="#${esc(destino)}" style="color:inherit">${esc(modulo)}</a> › <b>Perfil</b></div></div>`;
+  }
+
+  // Perfiles en dos columnas parejas: las tarjetas de abajo de la columna más larga pasan al final de la más corta
+  // mientras eso reduzca la diferencia (las de arriba no se mueven). Se recalcula al cambiar el tamaño o al cargar fotos.
+  function equilibrarColumnas(raiz = document) {
+    raiz.querySelectorAll(".pf-cols").forEach((cols) => {
+      const [a, b] = cols.children; if (!a || !b) return;
+      if (!cols.dataset.orden) {  // el reparto original, para volver a él antes de recalcular
+        [...a.children].forEach((x, i) => { x.dataset.col = "0"; x.dataset.pos = i; });
+        [...b.children].forEach((x, i) => { x.dataset.col = "1"; x.dataset.pos = i; });
+        cols.dataset.orden = "1";
+      }
+      const orden = (col) => [...cols.querySelectorAll(`[data-col="${col}"]`)].sort((x, y) => x.dataset.pos - y.dataset.pos);
+      orden(0).forEach((x) => a.appendChild(x)); orden(1).forEach((x) => b.appendChild(x));
+      if (getComputedStyle(cols).gridTemplateColumns.split(" ").length < 2) return;  // en pantallas angostas va una sola columna
+      const alto = (c) => c.getBoundingClientRect().height;
+      for (let n = 0; n < 12; n++) {
+        const [larga, corta] = alto(a) >= alto(b) ? [a, b] : [b, a];
+        const dif = alto(larga) - alto(corta);
+        // De la mitad de abajo de la columna larga, la tarjeta que mejor empareja al pasarla al final de la corta
+        const cand = [...larga.children].slice(Math.max(1, Math.floor(larga.children.length / 2)));
+        let mejor = null, resto = dif;
+        for (const x of cand) { const r = Math.abs(dif - 2 * (x.getBoundingClientRect().height + 14)); if (r < resto) { resto = r; mejor = x; } }
+        if (!mejor || resto >= dif - 8) break;  // ya no se empareja más
+        corta.appendChild(mejor);
+      }
+    });
+  }
+  let _eqT; window.addEventListener("resize", () => { clearTimeout(_eqT); _eqT = setTimeout(() => equilibrarColumnas(), 150); });
+  new MutationObserver(() => { const c = document.querySelector(".main .pf-cols:not([data-orden])"); if (c) requestAnimationFrame(() => {
+    equilibrarColumnas(); c.querySelectorAll("img").forEach((im) => im.complete || im.addEventListener("load", () => equilibrarColumnas(), { once: true })); }); })
+    .observe(document.getElementById("app") || document.body, { childList: true, subtree: true });
+
   // ---------- Visor flotante de archivos (fotos y PDF) sin salir del panel ----------
   // Ventana que se puede mover (arrastrando la barra), cambiar de tamaño y maximizar; con zoom, giro y paso entre archivos.
   function enlazarVisor(raiz) {
@@ -495,9 +553,21 @@
     const espec = p.instala && !p.es_ayudante ? bloque("🔧 Módulo técnico instalador", `<div class="pf-sub">Especialidades</div>` + `<div class="pf-tags">${p.catalogo.especialidades.map((e) => `<label class="pf-tag"><input type="checkbox" data-esp="${esc(e)}" ${p.especialidades.includes(e) ? "checked" : ""} ${dis}>${esc(e)}</label>`).join("")}</div>`
       + campo("Herramientas propias", "herramientas", p.herramientas, { ancho: true, ph: "Ej.: bomba de vacío, manómetros, taladro" }), tipoPerfil === "mixto" ? "perfil mixto" : "") : "";
 
-    const cuenta = p.es_ayudante ? "" : bloque("Cuenta de pago", campo("Banco", "c.banco", c.banco) + lista("Tipo", "c.tipo", c.tipo, [["corriente", "Corriente"], ["ahorro", "Ahorro"]], { vacio: "—" })
-      + campo("Número (20 dígitos)", "c.numero", c.numero, { ancho: true }) + campo("Titular", "c.titular", c.titular) + campo("Cédula del titular", "c.cedula", c.cedula)
-      + campo("Pago móvil: teléfono", "c.pago_movil_telefono", c.pago_movil_telefono) + campo("Pago móvil: banco", "c.pago_movil_banco", c.pago_movil_banco), c.registrada ? "✓ registrada" : "sin registrar");
+    // Bancos de Venezuela con su código (0134 · Banesco). Si tenía un banco escrito a mano de antes, se conserva como opción.
+    const bancos = (actual) => [...(actual && !p.catalogo.bancos.some((x) => x.codigo === actual) ? [[actual, `${actual} (escrito a mano: elige uno de la lista)`]] : []),
+      ...p.catalogo.bancos.map((x) => [x.codigo, `${x.codigo} · ${x.nombre}`])];
+    const mod = c.modalidad || "ambos";
+    const cuenta = p.es_ayudante ? "" : bloque("Cuenta de pago",
+      lista("Cómo se le paga", "c.modalidad", mod, [["cuenta", "Cuenta bancaria"], ["pago_movil", "Solo pago móvil"], ["ambos", "Cuenta bancaria y pago móvil"]])
+      + lista("Quién carga los datos", "c.desde_app", String(!!c.desde_app), [["false", "La oficina (aquí en el panel)"], ["true", "El profesional desde su app"]])
+      + `<div class="cp-sec" data-cp="cuenta" ${mod === "pago_movil" ? "hidden" : ""}><div class="pf-sub">Cuenta bancaria</div>`
+      + lista("Banco", "c.banco", c.banco, bancos(c.banco), { vacio: "Elige el banco…", ancho: true }) + lista("Tipo", "c.tipo", c.tipo, [["corriente", "Corriente"], ["ahorro", "Ahorro"]], { vacio: "—" })
+      + campo("Número (20 dígitos)", "c.numero", c.numero, { ph: "0134 0000 00 0000000000" }) + campo("Titular", "c.titular", c.titular) + campo("Cédula del titular", "c.cedula", c.cedula, { ph: "12345678" }) + `</div>`
+      + `<div class="cp-sec" data-cp="pm" ${mod === "cuenta" ? "hidden" : ""}><div class="pf-sub">Pago móvil</div>`
+      + campo("Teléfono", "c.pago_movil_telefono", c.pago_movil_telefono, { ph: "0414-1234567" }) + lista("Banco", "c.pago_movil_banco", c.pago_movil_banco, bancos(c.pago_movil_banco), { vacio: "Elige el banco…" })
+      + `<div class="pf-nota total" style="grid-column:1/-1">Usa la cédula del titular de arriba${mod === "pago_movil" ? " (escríbela aunque no tenga cuenta bancaria)" : ""}.</div></div>`
+      + (c.desde_app ? `<div class="pf-nota total" style="grid-column:1/-1">📱 Puede cargar o cambiar estos datos desde su app; cada cambio queda en su historial.</div>` : ""),
+      c.registrada ? `✓ ${esc(c.modalidad_texto || "registrada")}` : "sin registrar");
 
     const img = (u, t) => `<div class="pf-foto">${u ? `<a href="${esc(u)}" target="_blank" data-visor="${esc(t)}"><img src="${esc(u)}" alt="" style="width:96px;height:96px;border-radius:18px;object-fit:cover"></a>` : `<div class="pf-cedimg">—</div>`}<small>${t}</small></div>`;
     const res = { coincide: ["ok", "Coincide"], no_coincide: ["mal", "No coincide"], revision_manual: ["pend", "Revisar a mano"], oficina: ["ok", "Verificado en persona"] }[idn.resultado] || ["neutro", "Pendiente"];
@@ -509,7 +579,7 @@
         <div class="fila"><span>Resultado</span><span>${chip(res[0], res[1])}${idn.similitud ? ` ${idn.similitud}%` : ""}</span></div>
         <div class="fila"><span>Intentos</span><span>${idn.intentos}</span></div><div class="fila"><span>Huella</span><span>${idn.huella ? "✓ Registrada" : "Sin registrar"}</span></div>
         <div class="fila"><span>Alta</span><span>${idn.alta_en ? `${fecha(idn.alta_en)}${idn.alta_por ? " · " + esc(idn.alta_por) : ""}` : "Todavía no"}</span></div></div></div>
-      ${ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px"><button class="btn sec chico" id="pf-scan">Pedir nuevo escaneo</button>${!p.es_ayudante && idn.resultado !== "oficina" && puedeHacer("altas_tecnicos") ? `<button class="btn sec chico" data-req-persona>Verificar en persona</button>` : ""}${p.es_ayudante ? "" : `<button class="btn sec chico" id="pf-pin">Asignar nueva clave de acceso</button>`}
+      ${ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px"><button class="btn sec chico" id="pf-scan">Pedir nuevo escaneo</button>${!p.es_ayudante && idn.resultado !== "oficina" && puedeHacer("altas_tecnicos") ? `<button class="btn sec chico" data-req-persona>Verificar en persona</button>` : ""}${p.es_ayudante ? "" : `<button class="btn sec chico" id="pf-pin">Asignar nueva clave de acceso</button>${puedeHacer("altas_tecnicos") ? `<button class="btn sec chico" id="pf-ctmp">🔑 Contraseña temporal para la app</button>` : ""}`}
         ${!p.verificado && puedeHacer("altas_tecnicos") ? `${p.es_ayudante ? "" : `<select class="sel" id="pf-gr" style="height:32px">${p.catalogo.grupos.map((g) => `<option>${g}</option>`).join("")}</select>`}<button class="btn pri chico" id="pf-alta">Aprobar y dar de alta</button>` : ""}</div>` : ""}`);
 
     const tiposDoc = Object.entries(p.catalogo.tipos_documento).filter(([k]) => p.conduce || !DOCS_CONDUCIR.includes(k));
@@ -570,7 +640,7 @@
       : (p.alta_excepciones || []).length ? `<div class="card quieta req-alta req-exc"><div class="req-cab"><span class="req-ic" aria-hidden="true">!</span><div><b>Tiene el alta, pero se le dio con ${p.alta_excepciones.length} requisito(s) pendiente(s)</b><small>${esc(p.alta_excepciones.join(" · "))}</small></div></div></div>` : "";
 
     const tono = p.estado === "Validado" ? "ok" : p.estado === "Pendiente" ? "pend" : "mal";
-    main.innerHTML = `<div class="migas"><a href="#${desde}" style="color:inherit">${modulo}</a> › <b>Perfil</b></div>
+    main.innerHTML = `${cabeceraPerfil(desde, modulo)}
       <div class="card quieta pf-cab">${p.foto_perfil ? `<a href="${esc(p.foto_perfil)}" data-visor="Foto de perfil" title="Ver la foto"><img src="${esc(p.foto_perfil)}" alt="" style="width:72px;height:72px;border-radius:22px;object-fit:cover"></a>` : `<span class="pf-av grande" style="background:linear-gradient(135deg,#7AA2FF,#3B5BDB)">${ini(p.nombre)}</span>`}
         <div class="pf-cabt"><h2>${esc(p.nombre)} <span class="pf-id grande">${esc(p.codigo)}</span><button class="pf-copiar" id="pf-cp" title="Copiar el código">⧉</button></h2>
           <div class="pf-chips">${chip("info", p.actividad)}${chip(tono, p.estado)}${p.conduce && !p.es_ayudante ? chip(p.licencia.nivel, "Licencia: " + p.licencia.texto) : ""}${(p.alta_excepciones || []).length ? chip("pend", `Alta con ${p.alta_excepciones.length} pendiente(s)`) : ""}${pendientes ? chip("mal", `Faltan ${pendientes} documento(s)`) : chip("ok", "Expediente completo")}${p.grupo ? chip("neutro", p.grupo === "RETEN" ? "Retén" : "Grupo " + p.grupo) : ""}${sv.calificacion ? `<span class="pf-star">★ ${sv.calificacion}</span>` : ""}<span class="total">· ${esc(p.tienda)}</span></div></div>
@@ -614,6 +684,16 @@
       if (!confirm("¿Asignarle una clave de acceso nueva? La anterior deja de funcionar y se cierra su sesión en el teléfono.")) return;
       try { const r = await api(`/profesionales/${id}/pin`, { body: {} }); S.claveNueva = { id, clave: r.clave || r.pin }; pintar(true); } catch (e) { err(e); }
     };
+    const selMod = main.querySelector('[data-k="c.modalidad"]');
+    if (selMod) {
+      const cp = (k) => main.querySelector(`.cp-sec[data-cp="${k}"]`);
+      const verSec = () => { cp("cuenta").hidden = selMod.value === "pago_movil"; cp("pm").hidden = selMod.value === "cuenta"; };
+      selMod.addEventListener("change", verSec);
+      // Los 4 primeros dígitos de la cuenta dicen el banco: se elige solo
+      const num = main.querySelector('[data-k="c.numero"]'), selB = main.querySelector('[data-k="c.banco"]');
+      if (num && selB) num.addEventListener("input", () => { const d = num.value.replace(/\D/g, "").slice(0, 4); if (d.length === 4 && [...selB.options].some((o) => o.value === d)) selB.value = d; });
+    }
+    const ctmp = $("#pf-ctmp"); if (ctmp) ctmp.onclick = () => darClaveTemporal("profesionales", id, p.nombre);
     const okc = $("#pf-clave-ok"); if (okc) okc.onclick = () => { S.claveNueva = null; pintar(true); };
     const darAlta = (extra = {}) => api(`/supervisor/tecnicos/${id}/alta`, { body: { ...(p.es_ayudante ? { jefe_id: p.jefe?.id } : { grupo: ($("#pf-gr") || $("#fz-gr"))?.value }), ...extra } })
       .then((r) => { S.cache = {}; if (r.clave) S.claveNueva = { id, clave: r.clave }; pintar(true); });
@@ -711,7 +791,7 @@
     const resenas = bloque("Reseñas de sus servicios", e.resenas.map((x) => fila(`${"★".repeat(x.estrellas)}${"☆".repeat(5 - x.estrellas)} <b>${esc(x.orden)}</b> · ${esc(x.profesional)}${x.comentario ? `<br><small class="total">«${esc(x.comentario)}»</small>` : ""}`, `<span class="total">${fmt("", x.fecha)}</span>`)).join("") || vacio("Todavía no hay reseñas."));
     const incid = e.incidencias.length ? bloque("Incidencias abiertas", e.incidencias.map((x) => fila(`<b>${esc(x.orden)}</b> · ${esc(x.texto)}`, `<span class="total">${fmt("", x.creado)}</span>`)).join("") + `<a class="total" href="#reportes">Abrir Reportes ›</a>`, `${e.incidencias.length}`) : "";
 
-    main.innerHTML = `<div class="migas"><a href="#empresas" style="color:inherit">Empresas aliadas</a> › <b>Perfil</b></div>
+    main.innerHTML = `${cabeceraPerfil("empresas", "Empresas aliadas")}
       <div class="card quieta pf-cab"><span class="pf-av grande" style="background:linear-gradient(135deg,#CFD72A,#8E9418);color:#21244D">${esc(ini)}</span>
         <div class="pf-cabt"><h2>${esc(e.nombre)} <span class="pf-id grande">${esc(e.codigo)}</span></h2>
           <div class="pf-chips">${chip("info", "Empresa aliada")}${chip("neutro", "Zona " + e.zona)}${chip("neutro", `${r.ordenes} orden(es)`)}${r.calificacion ? chip("ok", "★ " + r.calificacion) : ""}${e.qrs.length ? "" : chip("pend", "Sin QR")}${e.incidencias.length ? chip("mal", `${e.incidencias.length} incidencia(s) abierta(s)`) : ""}</div>
@@ -740,12 +820,28 @@
     const tono = (e) => ESTADO_TONO(String(e));
 
     const datos = bloque("Datos personales", campo("Código", "", p.codigo, { fijo: true }) + campo("Registrado el", "", fecha(p.registrado), { fijo: true })
-      + campo("Nombre y apellido", "nombre", p.nombre, { ancho: true }) + campo("Cédula", "cedula", p.cedula, { ph: "V-12.345.678" })
+      + campo("Nombre y apellido", "nombre", p.nombre, { ancho: true }) + campo("Cédula", "cedula", p.cedula, { ph: "12345678 (la V- se pone sola)" })
       + campo("Teléfono", "telefono", p.telefono) + campo("Correo", "email", p.email, { ancho: true }));
-    const cuenta = bloque("Cuenta en la app", fila("Correo verificado", c.correo_verificado ? "✓ Sí" : chip("pend", "Sin verificar"))
-      + fila("Último acceso", c.ultimo_acceso ? fecha(c.ultimo_acceso) : "Nunca ha entrado") + fila("Avisos en el teléfono", c.notificaciones ? "✓ Activados" : "No activados")
-      + fila("Acceso", c.con_clave ? "Con clave propia" : "Sin clave (registrado en caja)")
-      + (ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px"><button class="btn sec chico" id="cl-ses">Cerrar su sesión en todos sus teléfonos</button></div>` : ""));
+    // Verificación de identidad y acceso a la app: el mismo bloque que en el perfil del profesional
+    const idn = p.identidad || {};
+    const imgId = (u, t) => `<div class="pf-foto">${u ? `<a href="${esc(u)}" target="_blank" data-visor="${esc(t)}"><img src="${esc(u)}" alt="" style="width:96px;height:96px;border-radius:18px;object-fit:cover"></a>` : `<div class="pf-cedimg">—</div>`}<small>${t}</small></div>`;
+    const acceso = !c.con_clave ? chip("mal", "Sin contraseña: no puede entrar") : c.clave_temporal ? chip("pend", "Contraseña temporal (debe cambiarla)") : chip("ok", "Contraseña propia");
+    const cuenta = bloque("Verificación de identidad", `<div class="pf-ver">${imgId(idn.foto, "Foto al registrarse")}${imgId(idn.foto_cedula, "Con su cédula")}
+        <div class="pf-verd">${fila("Cédula", p.cedula ? `<b>${esc(p.cedula)}</b>` : chip("pend", "Sin cédula"))}
+        ${fila("Resultado", idn.resultado === "oficina" ? chip("ok", "Verificado en persona") : chip("neutro", "Pendiente"))}
+        ${idn.verificado_en ? fila("Verificó", `${fecha(idn.verificado_en)}${idn.verificado_por ? " · " + esc(idn.verificado_por) : ""}`) : ""}
+        ${fila("Acceso a la app", acceso)}${fila("Correo verificado", c.correo_verificado ? "✓ Sí" : chip("pend", "Sin verificar"))}
+        ${fila("Último acceso", c.ultimo_acceso ? fecha(c.ultimo_acceso) : "Nunca ha entrado")}${fila("Avisos en el teléfono", c.notificaciones ? "✓ Activados" : "No activados")}</div></div>
+      ${idn.nota ? `<div class="pf-nota total" style="grid-column:1/-1">Nota de la verificación: ${esc(idn.nota)}</div>` : ""}
+      <div class="pf-nota total" style="grid-column:1/-1">En producción el cliente hará la verificación facial desde la app, como el profesional. Mientras tanto, la oficina puede verificarlo en persona.</div>
+      ${ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px">
+          <button class="btn sec chico" id="cl-clave">🔑 ${c.con_clave ? "Reiniciar contraseña (temporal)" : "Asignar contraseña temporal"}</button>
+          ${idn.resultado !== "oficina" ? `<button class="btn sec chico" id="cl-persona">Verificar en persona</button>` : ""}
+          <button class="btn sec chico" id="cl-ses">Cerrar su sesión en todos sus teléfonos</button></div>
+        <div class="pf-grupo" style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
+          <select class="sel" id="cl-ft" style="height:36px"><option value="foto_cedula">Foto con su cédula</option><option value="foto">Foto del cliente</option></select>
+          <input type="file" id="cl-ff" accept="image/*"><button class="btn sec chico" id="cl-fs">Subir foto</button></div>` : ""}`,
+      idn.resultado === "oficina" ? "✓ verificado" : "pendiente");
     const dirs = bloque("Dónde se le presta el servicio", p.direcciones.map((d) => `<div class="pf-doc"><span class="pf-dic">📍</span><div><b>${esc(d.direccion)}</b><small>${esc(d.zona || "")} · ${d.veces} servicio(s) · último ${fmt("", d.ultima)}</small></div>
         ${d.lat && d.lng ? `<a class="btn sec chico" href="https://www.google.com/maps?q=${d.lat},${d.lng}" target="_blank" rel="noopener">Mapa</a>` : ""}</div>`).join("") || vacio("Todavía no tiene servicios."), `${p.direcciones.length}`);
     const equipos = bloque("Sus equipos", p.equipos.map((e) => `<div class="pf-doc"><span class="pf-dic">🔌</span><div><b>${esc(e.tipo)}${e.marca ? " · " + esc(e.marca) : ""}${e.modelo ? " " + esc(e.modelo) : ""}</b><small>${esc(e.orden)} · ${fmt("", e.fecha)}${e.serial ? " · serial " + esc(e.serial) : ""}${e.garantia ? " · garantía " + esc(e.garantia) : ""}</small></div>${e.instalado ? chip("ok", "Instalado") : chip("neutro", "Solo traslado")}</div>`).join("") || vacio("Sin equipos registrados."), `${p.equipos.length}`);
@@ -762,16 +858,35 @@
       + `<a class="total" href="#mensajeria">Abrir Mensajería ›</a>`);
     const historial = bloque("Historial de cambios", p.cambios.map((x) => fila(`<b>${esc(x.quien)}</b> ${esc(x.texto)}${x.antes || x.despues ? `<br><small class="total">${esc(x.antes || "—")} → ${esc(x.despues || "—")}</small>` : ""}`, `<span class="total">${fecha(x.en)}</span>`)).join("") || vacio("Sin cambios registrados."));
 
-    main.innerHTML = `<div class="migas"><a href="#clientes" style="color:inherit">Clientes</a> › <b>Perfil</b></div>
+    main.innerHTML = `${cabeceraPerfil("clientes", "Clientes")}
       <div class="card quieta pf-cab">${p.foto ? `<img src="${esc(p.foto)}" alt="" style="width:72px;height:72px;border-radius:22px;object-fit:cover">` : `<span class="pf-av grande" style="background:linear-gradient(135deg,#2BD4A4,#1F8F73)">${esc(ini)}</span>`}
         <div class="pf-cabt"><h2>${esc(p.nombre)} <span class="pf-id grande">${esc(p.codigo)}</span><button class="pf-copiar" id="pf-cp" title="Copiar el código">⧉</button></h2>
           <div class="pf-chips">${chip("info", "Cliente")}${chip(p.activo ? "ok" : "mal", p.activo ? "Activo" : "Inactivo")}${c.correo_verificado ? "" : chip("pend", "Correo sin verificar")}${chip("neutro", `${r.ordenes} orden(es)`)}${r.calificacion_dada ? `<span class="pf-star">★ ${r.calificacion_dada}</span>` : ""}<span class="total">· desde ${fecha(p.registrado)}</span></div></div>
         <div class="pf-cabacc">${puedeActivar() ? `<button class="btn ${p.activo ? "rojo" : "sec"}" id="pf-act">${p.activo ? "Desactivar cuenta" : "Activar cuenta"}</button>` : ""}${ed ? `<button class="btn pri" id="pf-gu">Guardar cambios</button>` : `<span class="total">Solo lectura: pídele al CEO el permiso «Agregar y editar clientes».</span>`}${p.puede_eliminar ? `<button class="btn rojo" id="pf-del">Eliminar</button>` : ""}</div></div>
-      <p class="error" id="pf-err"></p><p class="total" id="pf-ok" style="color:var(--verde)"></p>
+      <div id="pf-err" hidden></div><p class="total" id="pf-ok" style="color:var(--verde)"></p>${(() => {
+        // Lo que le falta para usar la app, con un botón para resolver cada cosa (igual que el alta del profesional)
+        const req = p.requisitos_app || [];
+        if (!req.length) return "";
+        const acc = (q) => q.clave === "clave" ? (ed ? `<button class="btn sec chico" data-rq="clave">Asignar contraseña temporal</button>` : "")
+          : q.clave === "telefono" || q.clave === "cedula" ? (ed ? `<button class="btn sec chico" data-rq="${q.clave}">Completar</button>` : "")
+          : q.clave === "prueba" ? (S.yo?.es_ceo ? `<a class="btn sec chico" href="#usuarios">Abrir Cuentas de prueba</a>` : `<span class="total">Lo agrega el CEO</span>`)
+          : `<span class="total">La cambia él en la app</span>`;
+        const bloquea = req.some((q) => ["clave", "telefono", "prueba"].includes(q.clave));
+        return `<div class="card quieta req-alta ${bloquea ? "" : "req-exc"}" id="pf-req"><div class="req-cab"><span class="req-ic" aria-hidden="true">${req.length}</span>
+          <div><b>${bloquea ? "Todavía no puede usar la app" : "Pendiente en su cuenta"}</b><small>${bloquea ? "Resuelve esto para que pueda entrar con su teléfono." : "Puede entrar a la app; esto queda por completar."}</small></div></div>
+          <ol class="req-lista">${req.map((q, n) => `<li style="--k:${n}"><span>${esc(q.texto)}</span><span class="req-acc">${acc(q)}</span></li>`).join("")}</ol></div>`;
+      })()}
       <div class="pf-cols"><div>${datos}${cuenta}${dirs}${equipos}${historial}</div><div>${kpis}${ordenes}${pagos}${resenas}${soporte}</div></div>`;
 
-    const err = (e) => { $("#pf-err").textContent = e.message; $("#pf-ok").textContent = ""; window.scrollTo(0, 0); };
+    const err = (e) => { avisoError($("#pf-err"), e); $("#pf-ok").textContent = ""; };
     $("#pf-cp").onclick = () => { navigator.clipboard?.writeText(p.codigo); $("#pf-ok").textContent = "Código copiado: " + p.codigo; };
+    enlazarVisor(main);
+    main.querySelectorAll("[data-rq]").forEach((b) => (b.onclick = () => {
+      if (b.dataset.rq === "clave") return darClaveTemporal("clientes", id, p.nombre);
+      const x = main.querySelector(`[data-k="${b.dataset.rq}"]`); if (!x) return;
+      const caja = x.closest(".pf-b"); caja.scrollIntoView({ behavior: "smooth", block: "center" });
+      caja.classList.remove("resalta"); void caja.offsetWidth; caja.classList.add("resalta"); setTimeout(() => x.focus(), 450);
+    }));
     const act = $("#pf-act"); if (act) act.onclick = () => api(`/admin/usuarios/${p.id}/activo`, { body: { activo: !p.activo } }).then(() => pintar(true)).catch(err);
     const del = $("#pf-del"); if (del) del.onclick = () => eliminarRegistro("clientes", p.id, p.nombre, p.codigo, "clientes");
     if (!ed) return;
@@ -780,6 +895,16 @@
       const body = {}; main.querySelectorAll("[data-k]").forEach((x) => { if (x.dataset.k && !x.readOnly && x.value !== orig[x.dataset.k]) body[x.dataset.k] = x.value; });
       if (!Object.keys(body).length) { $("#pf-ok").textContent = "No hay cambios por guardar."; return; }
       try { await api(`/clientes/${id}`, { method: "PUT", body }); await pintar(true); $("#pf-ok").textContent = "Cambios guardados. Quedaron en el historial y se le avisó al cliente."; } catch (e) { err(e); }
+    };
+    $("#cl-clave").onclick = () => darClaveTemporal("clientes", id, p.nombre);
+    const persona = $("#cl-persona");
+    if (persona) persona.onclick = () => cajonFin(`Verificar en persona a ${esc(p.nombre)}`,
+      `<p class="total">Confírmalo solo si lo tienes enfrente y comprobaste que su cara coincide con la de su cédula original. Queda anotado con tu nombre y la fecha.</p>
+       <label class="flab">Nota <span class="total">(opcional)</span></label><input class="finp" id="vc-n" maxlength="200" placeholder="Ej.: cédula original revisada en la tienda">`,
+      () => api(`/panel-api/registros/clientes/${id}/verificacion-oficina`, { body: { nota: valReg("vc-n") } }), "Verificación de identidad");
+    $("#cl-fs").onclick = async () => {
+      const f = $("#cl-ff").files[0]; if (!f) return err(new Error("Elige la foto."));
+      try { const url = await subirArchivo(f); await api(`/panel-api/registros/clientes/${id}/foto`, { body: { tipo: $("#cl-ft").value, url } }); pintar(true); } catch (e) { err(e); }
     };
     $("#cl-ses").onclick = () => confirm("¿Cerrar su sesión en todos sus teléfonos? Tendrá que volver a entrar.") && api(`/clientes/${id}/cerrar-sesiones`, { body: {} }).then(() => pintar(true)).catch(err);
   }
@@ -2940,6 +3065,12 @@
 
   window.addEventListener("hashchange", () => { if (S.ruta === "mensajeria" && location.hash !== "#mensajeria") soltarChat(); });
   window.addEventListener("beforeunload", () => soltarChat(true));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !/^(empresa|cliente|profesional)-\d+$/.test(S.ruta)) return;
+    if (document.querySelector(".cajon, .visor") || !document.getElementById("camm")?.hidden || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+    document.querySelector(".btn-volver")?.click();
+  });
+  window.addEventListener("hashchange", (e) => { const ant = (e.oldURL || "").split("#")[1] || ""; if (ant && ant !== location.hash.slice(1)) S.rutaAnterior = ant; });
   window.addEventListener("hashchange", () => { S.ruta = location.hash.slice(1) || "inicio"; document.querySelector(".cajon")?.remove(); window.scrollTo(0, 0); pintar(true); });
   document.addEventListener("keydown", (e) => { if (e.key === "/" && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); $("#bg")?.focus(); } });
   pintar();

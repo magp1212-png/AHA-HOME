@@ -15,11 +15,11 @@ def _permisos(email, permisos):
 
 def test_cliente_se_agrega_y_se_elimina_con_motivo_y_codigo(client):
     ceo = login(client, "ceo@ahahome.test")
-    r = client.post("/panel-api/registros/clientes", json={"nombre": "Ana  Prueba", "telefono": "0414-555 1234", "cedula": "v12345678"}, headers=ceo)
+    r = client.post("/panel-api/registros/clientes", json={"nombre": "Ana  Prueba", "telefono": "0414-555 1234", "cedula": "12345678"}, headers=ceo)
     assert r.status_code == 200, r.text
     cid, cod = r.json()["id"], r.json()["codigo"]
     assert r.json()["ir"] == f"cliente-{cid}"
-    assert client.get(f"/clientes/{cid}", headers=ceo).json()["cedula"] == "V-12345678"
+    assert client.get(f"/clientes/{cid}", headers=ceo).json()["cedula"] == "V-12.345.678"
     # Teléfono repetido y datos inválidos
     assert client.post("/panel-api/registros/clientes", json={"nombre": "Otra", "telefono": "04145551234"}, headers=ceo).status_code == 409
     assert client.post("/panel-api/registros/clientes", json={"nombre": "Otra", "telefono": "0414-1", "email": "malo"}, headers=ceo).status_code == 422
@@ -92,3 +92,45 @@ def test_no_se_elimina_con_ordenes_en_curso(client):
         assert r.status_code == 409 and "en curso" in r.json()["detail"]
     r = client.post(f"/panel-api/registros/empresas/{tienda}/eliminar", json={"motivo": "prueba de órdenes", "confirmacion": f"EMP-{tienda:06d}"}, headers=ceo)
     assert r.status_code == 409 and "en curso" in r.json()["detail"]
+
+
+def test_contrasena_temporal_para_entrar_a_la_app(client):
+    from app import config
+    ceo = login(client, "ceo@ahahome.test")
+    cid = client.post("/panel-api/registros/clientes", json={"nombre": "Cliente Piloto", "telefono": "0414-6667788"}, headers=ceo).json()["id"]
+    # Creado desde el panel: no tiene contraseña y no puede entrar
+    assert client.post("/auth/login", json={"usuario": "04146667788", "password": "loquesea1"}).status_code == 401
+    r = client.post(f"/panel-api/registros/clientes/{cid}/clave-temporal", json={}, headers=ceo).json()
+    entra = client.post("/auth/login", json={"usuario": "0414-6667788", "password": r["clave"]})
+    assert entra.status_code == 200 and entra.json()["usuario"]["clave_temporal"] is True and entra.json()["usuario"]["rol"] == "cliente"
+    tok = {"Authorization": "Bearer " + entra.json()["token"]}
+    assert client.post("/yo/contrasena", json={"actual": r["clave"], "nueva": "MiClave2026", "repetir": "MiClave2026"}, headers=tok).status_code == 200
+    assert client.post("/auth/login", json={"usuario": "04146667788", "password": "MiClave2026"}).json()["usuario"]["clave_temporal"] is False
+    # El profesional también entra con teléfono y contraseña (además de su clave de 6 dígitos)
+    tid = client.post("/panel-api/registros/profesionales", json={"nombre": "Pro Piloto", "cedula": "V-22333444", "telefono": "0424-1110000",
+                                                                  "tienda_id": 1, "actividad": "instalador"}, headers=ceo).json()["tecnico_id"]
+    r = client.post(f"/panel-api/registros/profesionales/{tid}/clave-temporal", json={}, headers=ceo).json()
+    e = client.post("/auth/login", json={"usuario": "04241110000", "password": r["clave"]})
+    assert e.status_code == 200 and e.json()["usuario"]["rol"] == "tecnico"
+    # Sin permiso no se puede
+    _permisos("supervisor@ahahome.test", ["ver_clientes"])
+    assert client.post(f"/panel-api/registros/clientes/{cid}/clave-temporal", json={}, headers=login(client, "supervisor@ahahome.test")).status_code == 403
+
+
+def test_verificacion_de_identidad_del_cliente(client):
+    ceo = login(client, "ceo@ahahome.test")
+    cid = client.post("/panel-api/registros/clientes", json={"nombre": "Cliente Identidad", "telefono": "0414-6660011", "cedula": "15111222"}, headers=ceo).json()["id"]
+    p = client.get(f"/clientes/{cid}", headers=ceo).json()
+    assert p["identidad"]["resultado"] == "" and p["cuenta"]["con_clave"] is False
+    assert client.post(f"/panel-api/registros/clientes/{cid}/foto", json={"tipo": "foto_cedula", "url": "/archivos/ced.jpg"}, headers=ceo).status_code == 200
+    assert client.post(f"/panel-api/registros/clientes/{cid}/foto", json={"tipo": "otra", "url": "/archivos/x.jpg"}, headers=ceo).status_code == 422
+    assert client.post(f"/panel-api/registros/clientes/{cid}/verificacion-oficina", json={"nota": "cédula original"}, headers=ceo).status_code == 200
+    client.post(f"/panel-api/registros/clientes/{cid}/clave-temporal", json={}, headers=ceo)
+    p = client.get(f"/clientes/{cid}", headers=ceo).json()
+    assert p["identidad"]["foto_cedula"] == "/archivos/ced.jpg" and p["identidad"]["resultado"] == "oficina" and p["identidad"]["nota"] == "cédula original"
+    assert p["identidad"]["verificado_por"] and p["cuenta"]["clave_temporal"] is True and p["cedula"] == "V-15.111.222"
+    # Reiniciar: la contraseña anterior deja de servir
+    vieja = client.post(f"/panel-api/registros/clientes/{cid}/clave-temporal", json={}, headers=ceo).json()["clave"]
+    nueva = client.post(f"/panel-api/registros/clientes/{cid}/clave-temporal", json={}, headers=ceo).json()["clave"]
+    assert client.post("/auth/login", json={"usuario": "04146660011", "password": vieja}).status_code == 401
+    assert client.post("/auth/login", json={"usuario": "04146660011", "password": nueva}).status_code == 200
