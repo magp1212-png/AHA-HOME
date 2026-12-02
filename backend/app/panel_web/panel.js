@@ -385,10 +385,19 @@
           <div class="pf-clave-n" style="font-size:28px;letter-spacing:.08em">${esc(r.clave)}</div></div>
           <ol class="total" style="margin:10px 0 0 18px;line-height:1.6"><li>Abre la app AHA HOME.</li><li>Toca <b>Entrar</b> («Entrar · Equipo AHA HOME» mientras siga el modo de pruebas).</li>
           <li>Escribe el teléfono y esta contraseña.</li><li>La app le pide crear su contraseña propia (8 caracteres o más, con una letra y un número).</li></ol>`;
-        const b = c.querySelector("#fg"); b.textContent = "Listo, ya la entregué"; b.onclick = () => c.remove();
+        const b = c.querySelector("#fg"); b.textContent = "Listo, ya la entregué"; b.onclick = () => { c.remove(); pintar(true); };
         throw Object.assign(new Error(""), { silencioso: true });  // deja el cajón abierto para que se vea la contraseña
       }, "Acceso a la app");
     const b = c.querySelector("#fg"); b.textContent = "Generar contraseña";
+  }
+
+  // Botón «‹ Volver» de los perfiles (vidrio, como los demás botones): regresa a la pantalla de donde se vino
+  // (la tabla conserva su búsqueda, página y orden) o, si se entró directo, al listado del módulo.
+  function cabeceraPerfil(destino, modulo) {
+    const previa = S.rutaAnterior && S.rutaAnterior !== S.ruta && !/^(empresa|cliente|profesional)-\d+$/.test(S.rutaAnterior) ? S.rutaAnterior : destino;
+    const nombre = TITULOS[previa]?.[1] || (previa === destino ? modulo : "la pantalla anterior");
+    return `<div class="perfil-top"><a class="btn-volver" href="#${esc(previa)}" title="Volver a ${esc(nombre)} (Esc)"><span aria-hidden="true">‹</span> Volver<span class="bv-a">a ${esc(nombre)}</span></a>
+      <div class="migas"><a href="#${esc(destino)}" style="color:inherit">${esc(modulo)}</a> › <b>Perfil</b></div></div>`;
   }
 
   // ---------- Visor flotante de archivos (fotos y PDF) sin salir del panel ----------
@@ -588,7 +597,7 @@
       : (p.alta_excepciones || []).length ? `<div class="card quieta req-alta req-exc"><div class="req-cab"><span class="req-ic" aria-hidden="true">!</span><div><b>Tiene el alta, pero se le dio con ${p.alta_excepciones.length} requisito(s) pendiente(s)</b><small>${esc(p.alta_excepciones.join(" · "))}</small></div></div></div>` : "";
 
     const tono = p.estado === "Validado" ? "ok" : p.estado === "Pendiente" ? "pend" : "mal";
-    main.innerHTML = `<div class="migas"><a href="#${desde}" style="color:inherit">${modulo}</a> › <b>Perfil</b></div>
+    main.innerHTML = `${cabeceraPerfil(desde, modulo)}
       <div class="card quieta pf-cab">${p.foto_perfil ? `<a href="${esc(p.foto_perfil)}" data-visor="Foto de perfil" title="Ver la foto"><img src="${esc(p.foto_perfil)}" alt="" style="width:72px;height:72px;border-radius:22px;object-fit:cover"></a>` : `<span class="pf-av grande" style="background:linear-gradient(135deg,#7AA2FF,#3B5BDB)">${ini(p.nombre)}</span>`}
         <div class="pf-cabt"><h2>${esc(p.nombre)} <span class="pf-id grande">${esc(p.codigo)}</span><button class="pf-copiar" id="pf-cp" title="Copiar el código">⧉</button></h2>
           <div class="pf-chips">${chip("info", p.actividad)}${chip(tono, p.estado)}${p.conduce && !p.es_ayudante ? chip(p.licencia.nivel, "Licencia: " + p.licencia.texto) : ""}${(p.alta_excepciones || []).length ? chip("pend", `Alta con ${p.alta_excepciones.length} pendiente(s)`) : ""}${pendientes ? chip("mal", `Faltan ${pendientes} documento(s)`) : chip("ok", "Expediente completo")}${p.grupo ? chip("neutro", p.grupo === "RETEN" ? "Retén" : "Grupo " + p.grupo) : ""}${sv.calificacion ? `<span class="pf-star">★ ${sv.calificacion}</span>` : ""}<span class="total">· ${esc(p.tienda)}</span></div></div>
@@ -730,7 +739,7 @@
     const resenas = bloque("Reseñas de sus servicios", e.resenas.map((x) => fila(`${"★".repeat(x.estrellas)}${"☆".repeat(5 - x.estrellas)} <b>${esc(x.orden)}</b> · ${esc(x.profesional)}${x.comentario ? `<br><small class="total">«${esc(x.comentario)}»</small>` : ""}`, `<span class="total">${fmt("", x.fecha)}</span>`)).join("") || vacio("Todavía no hay reseñas."));
     const incid = e.incidencias.length ? bloque("Incidencias abiertas", e.incidencias.map((x) => fila(`<b>${esc(x.orden)}</b> · ${esc(x.texto)}`, `<span class="total">${fmt("", x.creado)}</span>`)).join("") + `<a class="total" href="#reportes">Abrir Reportes ›</a>`, `${e.incidencias.length}`) : "";
 
-    main.innerHTML = `<div class="migas"><a href="#empresas" style="color:inherit">Empresas aliadas</a> › <b>Perfil</b></div>
+    main.innerHTML = `${cabeceraPerfil("empresas", "Empresas aliadas")}
       <div class="card quieta pf-cab"><span class="pf-av grande" style="background:linear-gradient(135deg,#CFD72A,#8E9418);color:#21244D">${esc(ini)}</span>
         <div class="pf-cabt"><h2>${esc(e.nombre)} <span class="pf-id grande">${esc(e.codigo)}</span></h2>
           <div class="pf-chips">${chip("info", "Empresa aliada")}${chip("neutro", "Zona " + e.zona)}${chip("neutro", `${r.ordenes} orden(es)`)}${r.calificacion ? chip("ok", "★ " + r.calificacion) : ""}${e.qrs.length ? "" : chip("pend", "Sin QR")}${e.incidencias.length ? chip("mal", `${e.incidencias.length} incidencia(s) abierta(s)`) : ""}</div>
@@ -781,16 +790,34 @@
       + `<a class="total" href="#mensajeria">Abrir Mensajería ›</a>`);
     const historial = bloque("Historial de cambios", p.cambios.map((x) => fila(`<b>${esc(x.quien)}</b> ${esc(x.texto)}${x.antes || x.despues ? `<br><small class="total">${esc(x.antes || "—")} → ${esc(x.despues || "—")}</small>` : ""}`, `<span class="total">${fecha(x.en)}</span>`)).join("") || vacio("Sin cambios registrados."));
 
-    main.innerHTML = `<div class="migas"><a href="#clientes" style="color:inherit">Clientes</a> › <b>Perfil</b></div>
+    main.innerHTML = `${cabeceraPerfil("clientes", "Clientes")}
       <div class="card quieta pf-cab">${p.foto ? `<img src="${esc(p.foto)}" alt="" style="width:72px;height:72px;border-radius:22px;object-fit:cover">` : `<span class="pf-av grande" style="background:linear-gradient(135deg,#2BD4A4,#1F8F73)">${esc(ini)}</span>`}
         <div class="pf-cabt"><h2>${esc(p.nombre)} <span class="pf-id grande">${esc(p.codigo)}</span><button class="pf-copiar" id="pf-cp" title="Copiar el código">⧉</button></h2>
           <div class="pf-chips">${chip("info", "Cliente")}${chip(p.activo ? "ok" : "mal", p.activo ? "Activo" : "Inactivo")}${c.correo_verificado ? "" : chip("pend", "Correo sin verificar")}${chip("neutro", `${r.ordenes} orden(es)`)}${r.calificacion_dada ? `<span class="pf-star">★ ${r.calificacion_dada}</span>` : ""}<span class="total">· desde ${fecha(p.registrado)}</span></div></div>
         <div class="pf-cabacc">${puedeActivar() ? `<button class="btn ${p.activo ? "rojo" : "sec"}" id="pf-act">${p.activo ? "Desactivar cuenta" : "Activar cuenta"}</button>` : ""}${ed ? `<button class="btn pri" id="pf-gu">Guardar cambios</button>` : `<span class="total">Solo lectura: pídele al CEO el permiso «Agregar y editar clientes».</span>`}${p.puede_eliminar ? `<button class="btn rojo" id="pf-del">Eliminar</button>` : ""}</div></div>
-      <p class="error" id="pf-err"></p><p class="total" id="pf-ok" style="color:var(--verde)"></p>
+      <div id="pf-err" hidden></div><p class="total" id="pf-ok" style="color:var(--verde)"></p>${(() => {
+        // Lo que le falta para usar la app, con un botón para resolver cada cosa (igual que el alta del profesional)
+        const req = p.requisitos_app || [];
+        if (!req.length) return "";
+        const acc = (q) => q.clave === "clave" ? (ed ? `<button class="btn sec chico" data-rq="clave">Asignar contraseña temporal</button>` : "")
+          : q.clave === "telefono" || q.clave === "cedula" ? (ed ? `<button class="btn sec chico" data-rq="${q.clave}">Completar</button>` : "")
+          : q.clave === "prueba" ? (S.yo?.es_ceo ? `<a class="btn sec chico" href="#usuarios">Abrir Cuentas de prueba</a>` : `<span class="total">Lo agrega el CEO</span>`)
+          : `<span class="total">La cambia él en la app</span>`;
+        const bloquea = req.some((q) => ["clave", "telefono", "prueba"].includes(q.clave));
+        return `<div class="card quieta req-alta ${bloquea ? "" : "req-exc"}" id="pf-req"><div class="req-cab"><span class="req-ic" aria-hidden="true">${req.length}</span>
+          <div><b>${bloquea ? "Todavía no puede usar la app" : "Pendiente en su cuenta"}</b><small>${bloquea ? "Resuelve esto para que pueda entrar con su teléfono." : "Puede entrar a la app; esto queda por completar."}</small></div></div>
+          <ol class="req-lista">${req.map((q, n) => `<li style="--k:${n}"><span>${esc(q.texto)}</span><span class="req-acc">${acc(q)}</span></li>`).join("")}</ol></div>`;
+      })()}
       <div class="pf-cols"><div>${datos}${cuenta}${dirs}${equipos}${historial}</div><div>${kpis}${ordenes}${pagos}${resenas}${soporte}</div></div>`;
 
-    const err = (e) => { $("#pf-err").textContent = e.message; $("#pf-ok").textContent = ""; window.scrollTo(0, 0); };
+    const err = (e) => { avisoError($("#pf-err"), e); $("#pf-ok").textContent = ""; };
     $("#pf-cp").onclick = () => { navigator.clipboard?.writeText(p.codigo); $("#pf-ok").textContent = "Código copiado: " + p.codigo; };
+    main.querySelectorAll("[data-rq]").forEach((b) => (b.onclick = () => {
+      if (b.dataset.rq === "clave") return darClaveTemporal("clientes", id, p.nombre);
+      const x = main.querySelector(`[data-k="${b.dataset.rq}"]`); if (!x) return;
+      const caja = x.closest(".pf-b"); caja.scrollIntoView({ behavior: "smooth", block: "center" });
+      caja.classList.remove("resalta"); void caja.offsetWidth; caja.classList.add("resalta"); setTimeout(() => x.focus(), 450);
+    }));
     const act = $("#pf-act"); if (act) act.onclick = () => api(`/admin/usuarios/${p.id}/activo`, { body: { activo: !p.activo } }).then(() => pintar(true)).catch(err);
     const del = $("#pf-del"); if (del) del.onclick = () => eliminarRegistro("clientes", p.id, p.nombre, p.codigo, "clientes");
     if (!ed) return;
@@ -2960,6 +2987,12 @@
 
   window.addEventListener("hashchange", () => { if (S.ruta === "mensajeria" && location.hash !== "#mensajeria") soltarChat(); });
   window.addEventListener("beforeunload", () => soltarChat(true));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !/^(empresa|cliente|profesional)-\d+$/.test(S.ruta)) return;
+    if (document.querySelector(".cajon, .visor") || !document.getElementById("camm")?.hidden || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+    document.querySelector(".btn-volver")?.click();
+  });
+  window.addEventListener("hashchange", (e) => { const ant = (e.oldURL || "").split("#")[1] || ""; if (ant && ant !== location.hash.slice(1)) S.rutaAnterior = ant; });
   window.addEventListener("hashchange", () => { S.ruta = location.hash.slice(1) || "inicio"; document.querySelector(".cajon")?.remove(); window.scrollTo(0, 0); pintar(true); });
   document.addEventListener("keydown", (e) => { if (e.key === "/" && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); $("#bg")?.focus(); } });
   pintar();

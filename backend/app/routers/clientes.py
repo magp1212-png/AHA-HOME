@@ -39,6 +39,23 @@ def ordenes_de(db: Session, u: User) -> list[Orden]:
     return db.scalars(select(Orden).where(or_(*cond)).order_by(Orden.id.desc())).all()
 
 
+def requisitos_app(db: Session, u: User) -> list[dict]:
+    """Lo que le falta al cliente para poder entrar y usar la app, con una clave para que el panel ofrezca cómo resolverlo."""
+    from .. import config
+    falta = []
+    if not u.telefono:
+        falta.append({"clave": "telefono", "texto": "Teléfono: con él entra a la app y lo contactan el profesional y la caja"})
+    if not u.password_hash:
+        falta.append({"clave": "clave", "texto": "Contraseña: se registró sin clave (en la caja o en el panel) y no puede entrar a la app"})
+    elif u.clave_temporal:
+        falta.append({"clave": "clave_temporal", "texto": "Tiene una contraseña temporal: al entrar a la app debe cambiarla por una propia"})
+    if config.bloqueado_por_modo_equipo(db, u.rol, u.email, u.telefono):
+        falta.append({"clave": "prueba", "texto": "No está en «Cuentas de prueba»: mientras siga el modo equipo, la app no lo deja entrar"})
+    if not u.cedula:
+        falta.append({"clave": "cedula", "texto": "Cédula o RIF: la pide la factura de sus servicios"})
+    return falta
+
+
 def vista(db: Session, u: User, user: User) -> dict:
     ords = ordenes_de(db, u)
     cuenta = Counter(o.estado for o in ords)
@@ -71,6 +88,7 @@ def vista(db: Session, u: User, user: User) -> dict:
     return {
         "id": u.id, "codigo": codigos.cliente(u), "nombre": u.nombre, "cedula": u.cedula or "", "telefono": u.telefono or "", "email": u.email or "",
         "foto": u.foto, "registrado": _iso(u.creado), "activo": u.activo,
+        "requisitos_app": requisitos_app(db, u),
         "cuenta": {"correo_verificado": u.email_verificado, "ultimo_acceso": _iso(u.ultimo_acceso_en), "ultimo_ip": u.ultimo_ip or "",
                    "notificaciones": bool(u.push_token), "con_clave": bool(u.password_hash)},
         "resumen": {"ordenes": len(ords), "completadas": cuenta.get("completado", 0), "en_curso": sum(v for k, v in cuenta.items() if k not in ("completado", "cancelado", "entrega_fallida")),
