@@ -2217,6 +2217,8 @@
     const inp = (ruta, l, v, extra = "") => `<label class="flab">${l}</label><input class="finp" data-r="${ruta}" value="${esc(v)}" ${extra}>`;
     if (S.disSec === "marca") {
       f.innerHTML = inp("marca.nombre", "Nombre de la app", D.marca.nombre, 'maxlength="30"') + inp("marca.eslogan", "Eslogan", D.marca.eslogan, 'maxlength="60"') + `<div class="total" style="margin:-4px 0 8px">Por ahora la app no muestra el eslogan en ninguna pantalla.</div>` +
+        `<label class="flab">Estilo</label><div class="fin-acc">${[["clasico", "Clásico"], ["glass", "Glass (vidrio)"]].map(([k, t]) => `<button class="btn ${(D.marca.estilo || "clasico") === k ? "pri" : "sec"}" data-est="${k}">${t}</button>`).join("")}</div>
+        <div class="total" style="margin:2px 0 8px">Glass: tarjetas translúcidas, menú de abajo flotante y encabezado redondeado. Lo muestran las apps desde la versión 1.2.6.</div>` +
         `<label class="flab">Colores</label><div class="colores">${[["marino", "Principal (azul marino)"], ["lima", "Acento (lima)"], ["naranja", "Botones de acción (naranja)"], ["fondo", "Fondo de pantallas"]]
           .map(([k, t]) => `<div class="color"><input type="color" data-c="${k}" value="${D.marca.colores[k]}" title="Elegir el color en la paleta" aria-label="${t}: elegir en la paleta"><span><b>${t}</b><input class="hex" data-hex="${k}" value="${D.marca.colores[k]}" maxlength="7" spellcheck="false" autocomplete="off" aria-label="${t}: código del color" placeholder="#RRGGBB"></span></div>`).join("")}</div>
         <div class="total" style="margin:2px 0 6px">Toca el cuadro para elegir en la paleta o escribe el código (por ejemplo #21244D).</div>
@@ -2230,6 +2232,7 @@
         h.onchange = h.onblur = () => { const v = hexValido(h.value); if (v) { D.marca.colores[k] = v; paleta.value = v; h.value = v; cambio(); } else h.value = D.marca.colores[k]; h.classList.remove("malo"); };
         h.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); h.blur(); } };
       });
+      f.querySelectorAll("[data-est]").forEach((x) => (x.onclick = () => { D.marca.estilo = x.dataset.est; formDiseno(D, cambio); cambio(); }));
       $("#dfab").onclick = () => { D.marca.colores = { ...S.dis.defecto.marca.colores }; formDiseno(D, cambio); cambio(); };
     } else if (S.disSec === "portada") {
       f.innerHTML = inp("portada.titulo", "Título", D.portada.titulo, 'maxlength="60"') + `<label class="flab">Texto debajo del título</label><textarea class="finp" rows="3" data-r="portada.subtitulo" maxlength="180">${esc(D.portada.subtitulo)}</textarea>` +

@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 
 import { api } from "./api";
-import { C } from "./ui";
+import { C, ESTILO } from "./ui";
 
 export type ItemMenu = { id: string; texto: string; visible: boolean };
 export type Interfaz = {
   version: number;
-  marca: { nombre: string; eslogan: string; colores: { marino: string; lima: string; naranja: string; fondo: string } };
+  marca: { nombre: string; eslogan: string; estilo?: "clasico" | "glass"; colores: { marino: string; lima: string; naranja: string; fondo: string } };
   portada: { titulo: string; subtitulo: string; pasos: { titulo: string; detalle: string }[]; boton_crear: string; boton_entrar: string };
   menus: Record<"cliente" | "cliente_lateral" | "tecnico", ItemMenu[]>;
   aviso: { activo: boolean; texto: string; tono: "info" | "ok" | "alerta"; para: string[] };
@@ -21,6 +21,7 @@ function aplicar(i: Interfaz) {
   actual = i;
   const c = i.marca?.colores;
   if (c) Object.assign(C, { marino: c.marino, lima: c.lima, naranja: c.naranja, fondo: c.fondo });
+  ESTILO.glass = i.marca?.estilo === "glass";
   oyentes.forEach((f) => f(i));
 }
 

@@ -11,7 +11,7 @@ import { BotonChat } from "../cliente/InicioActivo";
 import { useNav } from "../../nav";
 import { useSession } from "../../session";
 import type { Orden, Persona } from "../../types";
-import { Aviso, Boton, C, Campana, Cargando, Etiqueta, MenuHamburguesa, Pantalla, Tarjeta, Texto, Titulo } from "../../ui";
+import { Aviso, Boton, C, Campana, Cargando, Etiqueta, MenuHamburguesa, Pantalla, superficie, Tarjeta, Texto, Titulo } from "../../ui";
 import { AvisoPanel } from "../../AvisoPanel";
 
 export type Hoy = {
@@ -248,14 +248,14 @@ function SinOrden({ completadas, deGuardia }: { completadas: number; deGuardia: 
   const hoyTxt = new Date().toLocaleDateString("es-VE", { weekday: "long", day: "numeric", month: "long" });
   const Atajo = ({ icono, texto, ruta }: { icono: React.ComponentProps<typeof Ionicons>["name"]; texto: string; ruta: string }) => (
     <Pressable accessibilityRole="button" accessibilityLabel={texto} onPress={() => nav.push(ruta as any)}
-      style={({ pressed }) => ({ flex: 1, minHeight: 74, borderRadius: 14, borderWidth: 1, borderColor: C.linea, backgroundColor: pressed ? "#EEF0F7" : C.blanco,
+      style={({ pressed }) => ({ flex: 1, minHeight: 74, ...superficie(14), borderRadius: 14, ...(pressed ? { backgroundColor: "#EEF0F7" } : null),
         alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 4 })}>
       <Ionicons name={icono} size={22} color={C.marino} />
       <Text style={{ fontSize: 12.5, fontWeight: "800", color: C.texto, textAlign: "center" }}>{texto}</Text>
     </Pressable>
   );
   return (
-    <View style={{ backgroundColor: C.blanco, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: C.linea }}>
+    <View style={{ ...superficie(16), overflow: "hidden" }}>
       <View style={{ backgroundColor: C.marino, paddingVertical: 10, paddingHorizontal: 12, alignItems: "center" }}>
         <Text style={{ color: C.blanco, fontSize: 17, fontWeight: "900" }}>{completadas ? "¡LISTO POR HOY!" : "SIN ORDEN ACTIVA"}</Text>
         <Text style={{ color: "#DCDEF0", fontSize: 12.5 }}>{hoyTxt.charAt(0).toUpperCase() + hoyTxt.slice(1)}</Text>
@@ -315,7 +315,7 @@ function TarjetaOrden({ o, activa, ancho, esAyudante, cargando, accion, retirar 
     ] : []),
   ];
   return (
-    <View style={{ width: ancho, backgroundColor: C.blanco, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: C.linea, opacity: activa ? 1 : 0.92 }}>
+    <View style={{ width: ancho, ...superficie(16), overflow: "hidden", opacity: activa ? 1 : 0.92 }}>
       <View style={{ backgroundColor: C.marino, paddingVertical: 10, paddingHorizontal: 12, flexDirection: "row", alignItems: "center" }}>
         <View style={{ width: 44 }} />
         <View style={{ flex: 1, alignItems: "center" }}>

@@ -20,7 +20,7 @@ router = APIRouter(tags=["diseño"])
 # Lo que se puede cambiar desde el panel, con los valores con que arranca la app
 SUBTITULO_ANTERIOR = "Desde la caja de Damasco hasta tu casa, con tu compra instalada y sin cajas que botar."
 DEFECTO = {
-    "marca": {"nombre": "AHA HOME", "eslogan": "Hacemos todo por ti",
+    "marca": {"nombre": "AHA HOME", "eslogan": "Hacemos todo por ti", "estilo": "clasico",
               "colores": {"marino": "#21244D", "lima": "#CFD72A", "naranja": "#C8461B", "fondo": "#F4F7FB"}},
     "portada": {"titulo": "Hacemos todo por ti", "subtitulo": "Desde la compra en tu tienda hasta tu casa, con tu compra instalada y sin cajas que botar.",
                 "pasos": [{"titulo": "Retiramos tu compra", "detalle": "en la tienda"}, {"titulo": "La llevamos a tu casa", "detalle": "con seguimiento en vivo"},
@@ -52,6 +52,7 @@ def limpiar(datos: dict | None) -> dict:
     m = d.get("marca") or {}
     out["marca"]["nombre"] = _texto(m.get("nombre"), DEFECTO["marca"]["nombre"], 30)
     out["marca"]["eslogan"] = _texto(m.get("eslogan"), DEFECTO["marca"]["eslogan"], 60)
+    out["marca"]["estilo"] = m.get("estilo") if m.get("estilo") in ("clasico", "glass") else "clasico"
     for k, v in (m.get("colores") or {}).items():
         if k in out["marca"]["colores"] and isinstance(v, str) and HEX.match(v):
             out["marca"]["colores"][k] = v.upper()

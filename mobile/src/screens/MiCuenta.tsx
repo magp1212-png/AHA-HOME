@@ -10,7 +10,7 @@ import { MenuCliente, MenuTecnico } from "../menus";
 import { ComunicacionDirecta } from "../fusion";
 import MiUbicacion from "./tecnico/MiUbicacion";
 import type { CuentaPago } from "../types";
-import { Aviso, Avatar, Boton, C, Campana, Campo, Casilla, type Icono, Pantalla, Tarjeta, Texto } from "../ui";
+import { Aviso, Avatar, Boton, C, Campana, Campo, Casilla, ESTILO, type Icono, Pantalla, superficie, Tarjeta, Texto } from "../ui";
 
 /** Mi perfil · Datos personales (AHA HOGAR v2): la cédula no se cambia desde la app. */
 function DatosPersonales() {
@@ -128,7 +128,8 @@ function Modulo({ icono, titulo, abierto, onPress, children }: { icono: Icono; t
   return (
     <View style={{ gap: 10 }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: abierto }} onPress={onPress}
-        style={({ pressed }) => ({ minHeight: 52, borderRadius: 26, borderWidth: 1.5, borderColor: C.marino, backgroundColor: pressed ? "#EEF0F7" : C.blanco,
+        style={({ pressed }) => ({ minHeight: 52, borderRadius: 26, borderWidth: 1.5, ...(ESTILO.glass ? { ...superficie(26), borderColor: "rgba(33,36,77,0.22)" } : { borderColor: C.marino, backgroundColor: C.blanco }),
+          ...(pressed ? { backgroundColor: "#EEF0F7" } : null),
           flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 44 })}>
         <Ionicons name={icono} size={19} color={C.marino} />
         <Text style={{ color: C.marino, fontWeight: "800", fontSize: 16 }}>{titulo}</Text>
