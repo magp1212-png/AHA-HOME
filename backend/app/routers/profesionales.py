@@ -127,6 +127,7 @@ def vista(db: Session, t: Tecnico, user: User) -> dict:
         "catalogo": {"especialidades": list(ESPECIALIDADES), "vehiculos": list(TIPOS_VEHICULO), "grupos": list(GRUPOS),
                      "tiendas": [{"id": x.id, "nombre": x.nombre} for x in db.scalars(select(Tienda).order_by(Tienda.id))],
                      "municipios": municipios.catalogo(),
+                     "bancos": [{"codigo": c, "nombre": n} for c, n in __import__("app.models", fromlist=["BANCOS_VE"]).BANCOS_VE],
                      "tipos_documento": ({} if t.es_ayudante else {"selfie_cedula": "Foto con la cédula (verificación de identidad)", "foto_rostro": "Foto del rostro (verificación de identidad)"}) | TIPOS_DOCUMENTO, "formacion_tipos": formacion.TIPOS, "formacion_areas": formacion.AREAS,
                      "jefes": [{"id": x.id, "nombre": x.user.nombre, "codigo": codigos.profesional(x)} for x in db.scalars(select(Tecnico).where(Tecnico.es_ayudante.is_(False), Tecnico.tienda_id == t.tienda_id))]},
         "puede_editar": "editar_profesionales" in permisos_de(user), "puede_eliminar": "eliminar_registros" in permisos_de(user),
@@ -157,7 +158,7 @@ class Edicion(BaseModel):
     especialidades: list[str] | None = None
     herramientas: str | None = Field(default=None, max_length=250)
     certificaciones: str | None = Field(default=None, max_length=250)
-    cuenta: dict[str, str] | None = None
+    cuenta: dict[str, str | bool] | None = None
 
 
 ETIQUETAS = {"nombre": "el nombre", "cedula": "la cédula", "telefono": "el teléfono", "email": "el correo", "fecha_nacimiento": "la fecha de nacimiento",
@@ -166,7 +167,8 @@ ETIQUETAS = {"nombre": "el nombre", "cedula": "la cédula", "telefono": "el tel�
              "tipo": "el tipo de vehículo", "placa": "la placa", "marca": "la marca del vehículo", "modelo": "el modelo del vehículo", "anio": "el año del vehículo",
              "color": "el color del vehículo", "capacidad": "la capacidad de carga", "licencia_grado": "el grado de licencia",
              "banco": "el banco", "numero": "el número de cuenta", "titular": "el titular de la cuenta", "pago_movil_telefono": "el pago móvil",
-             "pago_movil_banco": "el banco del pago móvil"}
+             "pago_movil_banco": "el banco del pago móvil", "modalidad_texto": "la forma de pago", "banco_texto": "el banco",
+             "pago_movil_banco_texto": "el banco del pago móvil", "desde_app": "si carga su cuenta desde la app"}
 
 
 @router.put("/{tid}")
@@ -275,9 +277,13 @@ def editar(tid: int, body: Edicion, user: User = Depends(_EQUIPO), db: Session =
     if body.cuenta is not None:
         from .presupuestos import Cuenta, guardar_cuenta_de
         antes = cuenta_tecnico(t)
-        guardar_cuenta_de(t, Cuenta(**{k: body.cuenta.get(k, antes.get(k, "")) or "" for k in ("banco", "tipo", "numero", "titular", "cedula", "pago_movil_telefono", "pago_movil_banco")}))
-        for k in ("banco", "numero", "titular", "pago_movil_telefono", "pago_movil_banco"):
-            anota(k, antes.get(k), cuenta_tecnico(t).get(k), ocultar=k in ("numero",))
+        guardar_cuenta_de(t, Cuenta(**{k: body.cuenta.get(k, antes.get(k, "")) or "" for k in ("modalidad", "banco", "tipo", "numero", "titular", "cedula", "pago_movil_telefono", "pago_movil_banco")}))
+        if "desde_app" in body.cuenta:  # la oficina le permite (o no) cargar su cuenta desde la app
+            t.cuenta_desde_app = str(body.cuenta["desde_app"]).lower() in ("true", "1", "si", "sí")
+        despues = cuenta_tecnico(t)
+        for k in ("modalidad_texto", "banco_texto", "numero", "titular", "pago_movil_telefono", "pago_movil_banco_texto"):
+            anota(k, antes.get(k), despues.get(k), ocultar=k in ("numero",))
+        anota("desde_app", "permitido" if antes.get("desde_app") else "no permitido", "permitido" if despues.get("desde_app") else "no permitido")
     for texto, antes, despues in cambios:
         db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto=texto, antes=antes, despues=despues))
     if cambios:

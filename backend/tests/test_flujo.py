@@ -552,7 +552,7 @@ def test_inspeccion_presupuesto_pago_materiales_y_propina(client):
     with SessionLocal() as db:
         tt = db.get(Tecnico, o["tecnico"]["id"]); tt.pago_movil_telefono = tt.pago_movil_banco = ""; db.commit()
     assert client.post(f"/tecnico/ordenes/{o['id']}/presupuesto", json=pres, headers=tecnico).status_code == 422
-    assert client.put("/tecnico/cuenta-bancaria", json={"pago_movil_telefono": "0424"}, headers=tecnico).status_code == 405
+    assert client.put("/tecnico/cuenta-bancaria", json={"pago_movil_telefono": "0424"}, headers=tecnico).status_code == 403  # sin permiso de la oficina no la cambia (1.2.5: con permiso sí)
     oficina = login(client, "tecsup@ahahome.test")
     url = f"/supervisor/tecnicos/{o['tecnico']['id']}/cuenta-bancaria"
     assert client.put(url, json={"banco": "Banesco", "numero": "123"}, headers=oficina).status_code == 422
