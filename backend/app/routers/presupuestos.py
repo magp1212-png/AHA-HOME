@@ -15,6 +15,7 @@ from ..db import get_db
 from ..deps import require, exigir_permiso
 from ..models import ESTADO_PRESUPUESTO_TEXTO, METODOS_PAGO, Orden, Presupuesto, Tecnico, User, ahora
 from ..notificar import notificar
+from ..avisos_push import aviso
 from .precios import precio_inspeccion_centavos
 from .tasa import cobro, info_pago
 from .ordenes import normalizar_franja, obtener
@@ -229,7 +230,7 @@ def enviar_presupuesto(orden_id: int, body: NuevoPresupuesto, user: User = Depen
     db.add(p)
     db.flush()
     svc.registrar(db, o, o.estado, user, f"Presupuesto enviado: USD {dinero(p.total_centavos)} (materiales {dinero(mat)}, mano de obra {dinero(mo)}, inspección {dinero(p.inspeccion_centavos)})")
-    notificar(db, o.cliente_id, "Tu presupuesto está listo", f"{o.codigo}: total USD {dinero(p.total_centavos)}. Ábrelo en la app para aceptarlo.", o.id)
+    aviso(db, o.cliente_id, "presupuesto_listo", o.id, codigo=o.codigo, total=dinero(p.total_centavos))
     _avisar(db, _control(db, o), "Presupuesto por aprobar", f"{o.codigo} · {user.nombre} · USD {dinero(p.total_centavos)}", o.id)
     db.commit()
     db.refresh(p)
@@ -360,7 +361,7 @@ def _listo(db: Session, p: Presupuesto, actor: User) -> None:
     p.orden.pausa_desde = None  # termina la pausa por inspección: pasa a confirmación de retiro
     nota = "materiales a cargo del cliente" if p.compra_cliente else f"materiales pagados al técnico ({p.materiales_referencia})"
     svc.registrar(db, p.orden, p.orden.estado, actor, f"Pago confirmado, {nota}: listo para instalar")
-    notificar(db, p.tecnico.user_id, "¡Listo para instalar!", f"{p.orden.codigo}: ya puedes retirar e instalar.", p.orden_id)
+    aviso(db, p.tecnico.user_id, "listo_instalar", p.orden_id, codigo=p.orden.codigo)
     for a in p.orden.ayudantes:
         notificar(db, a.user_id, "¡Listo para instalar!", f"{p.orden.codigo}: sales con {p.tecnico.user.nombre}.", p.orden_id)
     lista = ", ".join(i["descripcion"] for i in p.items if i["tipo"] == "material")

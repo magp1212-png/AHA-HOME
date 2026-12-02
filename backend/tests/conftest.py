@@ -15,6 +15,7 @@ os.environ["AHAHOME_PBKDF2_ITER"] = "1000"
 os.environ["AHAHOME_CEREBRO_MODO"] = "automatico"  # las pruebas de siempre: el cerebro asigna solo
 os.environ["AHAHOME_GEOCODIFICAR"] = "0"
 os.environ["AHAHOME_OFERTAS"] = "0"
+os.environ["AHAHOME_CAMPANAS"] = "0"  # las pruebas envían las programadas a mano
 os.environ["AHAHOME_RUTAS"] = "0"  # las pruebas no consultan el servidor de rutas
 os.environ["AHAHOME_SOLO_EQUIPO"] = "0"  # las pruebas nunca corren en modo «solo equipo», aunque la PC lo tenga activado
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))

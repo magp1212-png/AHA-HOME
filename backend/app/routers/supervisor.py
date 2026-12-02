@@ -13,6 +13,7 @@ from ..deps import current_user, require, exigir_permiso
 from ..models import (ConfigSistema, DOCUMENTOS_OBLIGATORIOS, GRUPOS, ROLES, TIPOS_DOCUMENTO, Documento, Incidencia, Orden, PerfilCambio, Tecnico, Tienda, documentos_pendientes,
                       User, ahora)
 from ..notificar import notificar
+from ..avisos_push import aviso
 from ..security import hash_password
 from .auth import limpiar_tel, perfil
 
@@ -331,7 +332,7 @@ def dar_de_alta(tec_id: int, body: Alta, user: User = Depends(control), db: Sess
     if not t.es_ayudante:  # la oficina le asigna su clave de acceso a la app
         clave = nueva_clave(t)
         db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="le asignó su clave de acceso al darle el alta"))
-    notificar(db, t.user_id, "¡Bienvenido a AHA HOME!", f"Tu alta está lista: {t.tienda.nombre}, {grupo_txt}. Entra a la app con tu teléfono y la clave que te entregaron en la oficina.")
+    aviso(db, t.user_id, "bienvenida_profesional", tienda=t.tienda.nombre, grupo=grupo_txt)
     db.commit()
     return tecnico_dict(db, t, asignacion.hoy().isoformat()) | ({"clave": clave} if clave else {})
 

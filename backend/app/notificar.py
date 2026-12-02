@@ -14,7 +14,7 @@ EXPO_URL = "https://exp.host/--/api/v2/push/send"
 
 def _enviar_push(token: str, titulo: str, texto: str, data: dict) -> None:
     try:
-        httpx.post(EXPO_URL, json={"to": token, "title": titulo, "body": texto, "data": data, "sound": "default"}, timeout=10)
+        httpx.post(EXPO_URL, json={"to": token, "title": titulo, "body": texto, "data": data, "sound": "default", "channelId": "ordenes"}, timeout=10)
     except httpx.HTTPError as e:  # nunca debe tumbar la operación principal
         log.warning("push falló: %s", e)
 

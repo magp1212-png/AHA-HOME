@@ -14,6 +14,7 @@ from ..db import get_db
 from ..deps import require
 from ..models import Incidencia, Orden, Tecnico, Tienda, User, ahora, con_retiro, orden_ayudantes
 from ..notificar import notificar
+from ..avisos_push import aviso
 from ..security import hash_password, make_token
 from .auth import limpiar_tel, perfil
 from .ordenes import obtener
@@ -333,7 +334,7 @@ def confirmar_cita(orden_id: int, user: User = Depends(solo_tecnico), db: Sessio
     svc.exigir_estado(o, "tecnico_asignado")
     o.oferta_vence = None  # aceptó a tiempo
     svc.registrar(db, o, "cita_confirmada", user, f"Cita confirmada para {o.fecha} {o.franja}")
-    notificar(db, o.cliente_id, "Cita confirmada", f"{o.codigo}: te visitamos el {o.fecha} entre {o.franja}.", o.id)
+    aviso(db, o.cliente_id, "cita_confirmada", o.id, codigo=o.codigo, fecha=o.fecha, franja=o.franja)
     db.commit()
     return svc.vista(o, "tecnico")
 
@@ -403,8 +404,7 @@ def _salida(db: Session, o: Orden, user: User, nota: str) -> None:
     from .. import llegada as viaje
     viaje.iniciar_viaje(db, o)  # hora estimada de llegada: se le dice al cliente
     equipo = svc.nombres_cuadrilla(o)
-    notificar(db, o.cliente_id, "Tu servicio va en camino",
-              f"{equipo} va hacia tu casa. Abre la app para ver su foto.", o.id)
+    aviso(db, o.cliente_id, "en_camino", o.id, equipo=equipo, codigo=o.codigo)
     svc.avisar_seguimiento(db, o, f"{o.codigo} en ruta", nota)
 
 
