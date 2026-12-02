@@ -1,4 +1,4 @@
-// Menú ☰ como bandeja lateral: entra deslizándose de derecha a izquierda, con la foto, el nombre y el símbolo
+// Menú ☰ como bandeja lateral: entra deslizándose de izquierda a derecha, con la foto, el nombre y el símbolo
 // de verificado arriba, las secciones en el medio y «Cerrar sesión» al final.
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
@@ -19,20 +19,20 @@ export function MenuBandeja({ items, claro }: { items: ItemBandeja[]; claro?: bo
   const avisos = useAvisos();
   const ancho = Math.min(width * 0.84, 340);
   const [visible, setVisible] = useState(false);
-  const x = useRef(new Animated.Value(ancho)).current;
+  const x = useRef(new Animated.Value(-ancho)).current;
 
   useEffect(() => {
     if (!visible) return;
-    x.setValue(ancho);
+    x.setValue(-ancho);
     Animated.timing(x, { toValue: 0, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [visible]);
   function cerrar(despues?: () => void) {
-    Animated.timing(x, { toValue: ancho, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => {
+    Animated.timing(x, { toValue: -ancho, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => {
       setVisible(false);
       despues?.();
     });
   }
-  const fondo = x.interpolate({ inputRange: [0, ancho], outputRange: [1, 0] });
+  const fondo = x.interpolate({ inputRange: [-ancho, 0], outputRange: [0, 1] });
   const verificado = !!perfil?.identidad_verificada;
   const grupo = perfil?.tecnico?.grupo ? (perfil.tecnico.grupo === "RETEN" ? "Retén" : `Grupo ${perfil.tecnico.grupo}`) : null;
 
@@ -48,9 +48,9 @@ export function MenuBandeja({ items, claro }: { items: ItemBandeja[]; claro?: bo
         <Animated.View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(16,18,40,0.5)", opacity: fondo }}>
           <Pressable accessibilityLabel="Cerrar menú" style={{ flex: 1 }} onPress={() => cerrar()} />
         </Animated.View>
-        <Animated.View accessibilityViewIsModal style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: ancho, backgroundColor: C.blanco,
-          borderTopLeftRadius: 26, borderBottomLeftRadius: 26, overflow: "hidden", transform: [{ translateX: x }],
-          shadowColor: "#0E1030", shadowOpacity: 0.3, shadowRadius: 24, shadowOffset: { width: -8, height: 0 }, elevation: 16 }}>
+        <Animated.View accessibilityViewIsModal style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: ancho, backgroundColor: C.blanco,
+          borderTopRightRadius: 26, borderBottomRightRadius: 26, overflow: "hidden", transform: [{ translateX: x }],
+          shadowColor: "#0E1030", shadowOpacity: 0.3, shadowRadius: 24, shadowOffset: { width: 8, height: 0 }, elevation: 16 }}>
           {/* cabecera: foto, nombre y verificado */}
           <View style={{ backgroundColor: C.marino, paddingTop: insets.top + 18, paddingBottom: 20, paddingHorizontal: 20, gap: 10 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>

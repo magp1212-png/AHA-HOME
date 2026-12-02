@@ -316,6 +316,7 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
       <View style={{ position: "absolute", top: -60, right: -120, width: 320, height: 320, borderRadius: 160, backgroundColor: "#DCE0F7", opacity: 0.7 }} />
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: insets.bottom + 120, gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <HamburguesaCliente claro />
           <Pressable accessibilityRole="button" accessibilityLabel="Mi cuenta" onPress={() => nav.push("miCuenta")}
             style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", ...vidrio }}>
             <Text style={{ fontWeight: "900", color: C.marino }}>{ini}</Text>
@@ -324,8 +325,7 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
             <Text style={{ fontSize: 20, fontWeight: "800", color: C.texto }}>Hola, {nombre}</Text>
             <Text style={{ fontSize: 13, color: C.gris }}>Bienvenido a AHA HOME</Text>
           </View>
-          <Logo size={34} conFondo={false} />
-          <HamburguesaCliente claro />
+          <Logo size={38} conFondo={false} />
         </View>
 
         <AvisoPanel />
