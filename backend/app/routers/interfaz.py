@@ -46,7 +46,10 @@ DEFECTO = {
     # Temas de temporada: se activan solos entre sus fechas (o cada año en esas fechas) y cambian colores, estilo,
     # decoración y saludo en la app del cliente, del profesional o de ambos
     "temas": [],
+    # Notificaciones push: textos de los avisos automáticos (vacío = el de fábrica) y horario silencioso de las campañas
+    "push": {"avisos": {}, "silencio": {"activo": True, "desde": "21:00", "hasta": "08:00"}, "sonido": True},
 }
+HORA = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 DECORACIONES = ("ninguna", "navidad", "ano_nuevo", "carnaval", "san_valentin", "madres", "padres", "patria", "halloween", "black_friday", "aniversario", "fiesta")
 FECHA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MENUS_FIJOS = {"cliente": "inicio", "cliente_lateral": "inicio", "tecnico": "inicio"}  # siempre visibles: sin ellos nadie vuelve al inicio
@@ -96,7 +99,25 @@ def limpiar(datos: dict | None) -> dict:
         "tecnico": {"banners": bool(it.get("banners", True)), "titulo_banners": _texto(it.get("titulo_banners"), dtc["titulo_banners"], 40)},
     }
     out["temas"] = [t for t in (_tema(x) for x in (d.get("temas") or [])[:30] if isinstance(x, dict)) if t]
+    out["push"] = _push(d.get("push") or {})
     return out
+
+
+def _push(p: dict) -> dict:
+    from ..avisos_push import CATALOGO
+    avisos = {}
+    for k, v in (p.get("avisos") or {}).items():
+        if k not in CATALOGO or not isinstance(v, dict):
+            continue
+        t, x = str(v.get("titulo") or "").strip()[:60], str(v.get("texto") or "").strip()[:180]
+        t, x = ("" if t == CATALOGO[k]["titulo"] else t), ("" if x == CATALOGO[k]["texto"] else x)  # igual al de fábrica: no se guarda
+        if t or x:
+            avisos[k] = {"titulo": t, "texto": x}
+    s, ds = p.get("silencio") or {}, DEFECTO["push"]["silencio"]
+    return {"avisos": avisos, "sonido": bool(p.get("sonido", True)),
+            "silencio": {"activo": bool(s.get("activo", ds["activo"])),
+                         "desde": s.get("desde") if HORA.match(str(s.get("desde") or "")) else ds["desde"],
+                         "hasta": s.get("hasta") if HORA.match(str(s.get("hasta") or "")) else ds["hasta"]}}
 
 
 def _tema(t: dict) -> dict | None:
@@ -137,6 +158,7 @@ def con_tema(datos: dict, hoy: dt.date | None = None) -> dict:
     out = copy.deepcopy(datos)
     t = tema_de_hoy(datos, hoy)
     out.pop("temas", None)
+    out.pop("push", None)  # textos de avisos y horario: solo los usa el servidor
     out["tema"] = None
     if t:
         out["tema"] = {"id": t["id"], "nombre": t["nombre"], "decoracion": t["decoracion"], "saludo": t["saludo"], "para": t["para"],
@@ -177,7 +199,14 @@ def _vista(db: Session) -> dict:
     datos_bor = limpiar(bor.datos) if bor else datos_pub
     return {"publicada": datos_pub, "borrador": datos_bor, "hay_cambios": datos_bor != datos_pub, "defecto": DEFECTO,
             "version": pub.id if pub else 0, "hoy": asignacion.hoy().isoformat(), "tema_hoy": tema_de_hoy(datos_pub), "decoraciones": list(DECORACIONES),
+            "avisos_push": _catalogo(),
             "historial": [{"id": h.id, "estado": h.estado, "nota": h.nota, "en": h.creado.isoformat() + "Z", "por": nombres.get(h.creado_por, "—")} for h in hist]}
+
+
+def _catalogo() -> list[dict]:
+    from ..avisos_push import CATALOGO, EJEMPLOS
+    return [{"clave": k, **{c: v[c] for c in ("para", "nombre", "cuando", "titulo", "texto", "vars")}, "ejemplos": {x: EJEMPLOS[x] for x in v["vars"]}}
+            for k, v in CATALOGO.items()]
 
 
 @router.get("/admin/interfaz")

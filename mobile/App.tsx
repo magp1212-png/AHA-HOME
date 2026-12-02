@@ -4,6 +4,7 @@ import { ActivityIndicator, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { NavProvider, Route } from "./src/nav";
+import { ToquePush } from "./src/notifications";
 import Expediente from "./src/screens/control/Expediente";
 import Analitica from "./src/screens/control/Analitica";
 import Control from "./src/screens/control/Control";
@@ -61,7 +62,7 @@ function Router() {
   if (token && bloqueado) return <Desbloqueo />;
   if (token && perfil?.clave_temporal) return <NavProvider key="clave" initial={{ name: "cambioClave" }}>{() => <CambioClave />}</NavProvider>;
   return (
-    <NavProvider key={token ? `in-${perfil?.rol}` : "out"} initial={token ? inicioPara(perfil?.rol) : { name: "inicio" }}>
+    <NavProvider key={token ? `in-${perfil?.rol}` : "out"} initial={token ? inicioPara(perfil?.rol) : { name: "inicio" }} extra={token ? <ToquePush /> : null}>
       {(r) => {
         const p = r.params ?? {};
         switch (r.name) {
