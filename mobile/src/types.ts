@@ -2,7 +2,7 @@ export type Rol = "cliente" | "agente" | "tecnico" | "ayudante" | "tecnico_super
 
 export type Perfil = { es_ceo?: boolean; clave_temporal?: boolean; permisos?: string[];
   id: number; nombre: string; telefono: string | null; email: string | null; rol: Rol; cedula: string | null; tienda_id: number | null;
-  foto: string | null; email_verificado: boolean; verificacion_vence: string | null;
+  foto: string | null; email_verificado: boolean; verificacion_vence: string | null; identidad_verificada?: boolean;
   tecnico?: { id: number; grupo: string | null; tienda: string; zona: string; verificado: boolean; tiene_pin: boolean;
               onboarding_completo: boolean; es_ayudante: boolean; jefe: string | null };
 };

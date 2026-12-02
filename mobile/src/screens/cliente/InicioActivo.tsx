@@ -10,7 +10,7 @@ import { api, fileUrl } from "../../api";
 import { Calendario, Camion, Campana, Equipos } from "../../ilustraciones";
 import ConfirmarPin from "../../ConfirmarPin";
 import MapaReal, { type PuntoMapa, type RutaMapa } from "../../MapaReal";
-import { MenuFlotanteCliente } from "../../menus";
+import { HamburguesaCliente, MenuFlotanteCliente } from "../../menus";
 import { useNav } from "../../nav";
 import { useSession } from "../../session";
 import type { Orden } from "../../types";
@@ -325,7 +325,7 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
             <Text style={{ fontSize: 13, color: C.gris }}>Bienvenido a AHA HOME</Text>
           </View>
           <Logo size={34} conFondo={false} />
-          <Text style={{ fontWeight: "900", color: C.marino, fontSize: 15 }}>AHA HOME</Text>
+          <HamburguesaCliente claro />
         </View>
 
         <AvisoPanel />

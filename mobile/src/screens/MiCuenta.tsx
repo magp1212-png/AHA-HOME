@@ -9,7 +9,8 @@ import { useSession } from "../session";
 import { MenuCliente, MenuTecnico } from "../menus";
 import { ComunicacionDirecta } from "../fusion";
 import MiUbicacion from "./tecnico/MiUbicacion";
-import { Aviso, Avatar, Boton, C, Campana, Campo, Casilla, Pantalla, Tarjeta, Texto } from "../ui";
+import type { CuentaPago } from "../types";
+import { Aviso, Avatar, Boton, C, Campana, Campo, Casilla, type Icono, Pantalla, Tarjeta, Texto } from "../ui";
 
 /** Mi perfil · Datos personales (AHA HOGAR v2): la cédula no se cambia desde la app. */
 function DatosPersonales() {
@@ -65,23 +66,76 @@ export function Seguridad({ alCambiar }: { alCambiar?: () => void } = {}) {
   );
 }
 
-/** El profesional no tiene contraseña propia: entra con la clave que le da la oficina y puede abrir la app con su huella. */
-function AccesoProfesional() {
+/** Abrir la app con la huella (si el teléfono la tiene). */
+function Huella() {
   const { huellaActiva, usarHuella } = useSession();
   const [bio, setBio] = useState(false);
   useEffect(() => { biometriaDisponible().then(setBio); }, []);
   return (
     <Tarjeta>
-      <Texto negrita>Tu clave de acceso</Texto>
-      <Texto gris size={14}>Te la asigna la oficina de AHA HOME. Si la olvidaste o crees que otra persona la conoce, pide una nueva en la oficina: la anterior deja de funcionar.</Texto>
+      <Texto negrita>Abrir con mi huella</Texto>
       {bio ? (
-        <>
-          <Texto negrita>Abrir con mi huella</Texto>
-          <Casilla texto={huellaActiva ? "Activado: la app se abre con tu huella" : "Usar mi huella para abrir la app"} marcado={huellaActiva}
-            onPress={async () => { if (huellaActiva || (await confirmarIdentidad("Confirma tu huella para activarla"))) await usarHuella(!huellaActiva); }} />
-        </>
+        <Casilla texto={huellaActiva ? "Activado: la app se abre con tu huella" : "Usar mi huella para abrir la app"} marcado={huellaActiva}
+          onPress={async () => { if (huellaActiva || (await confirmarIdentidad("Confirma tu huella para activarla"))) await usarHuella(!huellaActiva); }} />
       ) : <Texto gris size={13}>Este teléfono no tiene huella configurada. Actívala en los ajustes del teléfono para abrir la app con tu huella.</Texto>}
     </Tarjeta>
+  );
+}
+
+/** Datos bancarios del profesional: resumen de su cuenta y pago móvil; se editan en «Datos financieros». */
+function DatosBancarios() {
+  const nav = useNav();
+  const [c, setC] = useState<CuentaPago | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api<CuentaPago>("/tecnico/cuenta-bancaria").then(setC).catch((e) => setError(e.message)); }, []);
+  if (error) return <Aviso texto={error} />;
+  if (!c) return <Texto gris>Cargando…</Texto>;
+  const oculto = (n: string) => (n && n.length > 8 ? `${n.slice(0, 4)} •••• •••• ${n.slice(-4)}` : n || "—");
+  const Fila = ({ e, v }: { e: string; v: string }) => (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: C.linea }}>
+      <Text style={{ color: C.gris, fontSize: 13.5 }}>{e}</Text>
+      <Text style={{ color: C.texto, fontSize: 14, fontWeight: "700", flexShrink: 1, textAlign: "right" }}>{v || "—"}</Text>
+    </View>
+  );
+  const conCuenta = c.modalidad !== "pago_movil", conMovil = c.modalidad !== "cuenta";
+  return (
+    <Tarjeta>
+      {!c.registrada ? <Aviso tono="info" texto="Todavía no hay datos para pagarte. Cárgalos en la oficina o, si te lo permitieron, desde «Datos financieros»." /> : null}
+      <Fila e="Forma de pago" v={c.modalidad_texto ?? ""} />
+      {conCuenta ? (
+        <>
+          <Fila e="Banco" v={c.banco_texto || c.banco} />
+          <Fila e="Tipo" v={c.tipo ? c.tipo.charAt(0).toUpperCase() + c.tipo.slice(1) : ""} />
+          <Fila e="Número de cuenta" v={oculto(c.numero)} />
+          <Fila e="Titular" v={c.titular} />
+          <Fila e="Cédula del titular" v={c.cedula} />
+        </>
+      ) : null}
+      {conMovil ? (
+        <>
+          <Fila e="Pago móvil · banco" v={c.pago_movil_banco_texto || c.pago_movil_banco} />
+          <Fila e="Pago móvil · teléfono" v={c.pago_movil_telefono} />
+        </>
+      ) : null}
+      <Texto gris size={12.5}>{c.desde_app ? "Puedes cambiar estos datos desde la app." : "Estos datos los carga la oficina de AHA HOME. Para cambiarlos, escribe a Hablar con AHA HOME."}</Texto>
+      <Boton titulo={c.desde_app ? "Editar mis datos bancarios" : "Ver mis datos financieros"} tipo="secundario" icono="wallet-outline" onPress={() => nav.push("cuentaPago")} />
+    </Tarjeta>
+  );
+}
+
+/** Módulo del perfil: tarjeta blanca redondeada (como los botones de abajo) que se abre y se cierra. */
+function Modulo({ icono, titulo, abierto, onPress, children }: { icono: Icono; titulo: string; abierto: boolean; onPress: () => void; children: React.ReactNode }) {
+  return (
+    <View style={{ gap: 10 }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: abierto }} onPress={onPress}
+        style={({ pressed }) => ({ minHeight: 52, borderRadius: 26, borderWidth: 1.5, borderColor: C.marino, backgroundColor: pressed ? "#EEF0F7" : C.blanco,
+          flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 44 })}>
+        <Ionicons name={icono} size={19} color={C.marino} />
+        <Text style={{ color: C.marino, fontWeight: "800", fontSize: 16 }}>{titulo}</Text>
+        <Ionicons name={abierto ? "chevron-up" : "chevron-down"} size={18} color={C.marino} style={{ position: "absolute", right: 18 }} />
+      </Pressable>
+      {abierto ? children : null}
+    </View>
   );
 }
 
@@ -94,7 +148,8 @@ export default function MiCuenta() {
   const nav = useNav();
   const [confirmar, setConfirmar] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [seccion, setSeccion] = useState<"datos" | "seguridad">("datos");
+  const [abierto, setAbierto] = useState<"datos" | "seguridad" | "banco" | null>(null);
+  const abrir = (k: "datos" | "seguridad" | "banco") => setAbierto((a) => (a === k ? null : k));
 
   async function eliminar() {
     try { await api("/yo/eliminar", { body: {} }); await salir(); } catch (e: any) { setError(e.message); }
@@ -111,21 +166,23 @@ export default function MiCuenta() {
         <Texto gris>{[perfil.telefono, perfil.email].filter(Boolean).join(" · ")}</Texto>
       </Tarjeta>
       {perfil.rol === "tecnico" ? <MiUbicacion /> : null}
-      <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: "#EEF2F7", borderRadius: 14, padding: 4 }}>
-        {([["datos", "Datos personales"], ["seguridad", perfil.rol === "tecnico" ? "Acceso y huella" : "Contraseña y seguridad"]] as const).map(([k, t]) => (
-          <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: seccion === k }} onPress={() => setSeccion(k)}
-            style={{ flex: 1, minHeight: 44, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: seccion === k ? C.marino : "transparent" }}>
-            <Text style={{ fontWeight: "800", fontSize: 13.5, color: seccion === k ? C.lima : C.marino }}>{t}</Text>
-          </Pressable>
-        ))}
-      </View>
-      {seccion === "datos" ? <DatosPersonales /> : perfil.rol === "tecnico" ? <AccesoProfesional /> : <Seguridad />}
+      <Modulo icono="person-circle-outline" titulo="Datos personales" abierto={abierto === "datos"} onPress={() => abrir("datos")}>
+        <DatosPersonales />
+      </Modulo>
+      <Modulo icono="lock-closed-outline" titulo="Acceso y seguridad" abierto={abierto === "seguridad"} onPress={() => abrir("seguridad")}>
+        <Seguridad />
+        <Huella />
+      </Modulo>
+      {perfil.rol === "tecnico" ? (
+        <Modulo icono="card-outline" titulo="Datos bancarios" abierto={abierto === "banco"} onPress={() => abrir("banco")}>
+          <DatosBancarios />
+        </Modulo>
+      ) : null}
       {perfil.rol === "tecnico" || perfil.rol === "ayudante" ? <ComunicacionDirecta /> : null}
       {perfil.rol === "tecnico" ? (
         <>
           <Boton titulo="Mis ayudantes" tipo="secundario" icono="people-outline" onPress={() => nav.push("ayudantes")} />
           <Boton titulo="Mis títulos y cursos" tipo="secundario" icono="school-outline" onPress={() => nav.push("formacion")} />
-          <Boton titulo="Mi cuenta de pago" tipo="secundario" icono="card-outline" onPress={() => nav.push("cuentaPago")} />
         </>
       ) : null}
       <Boton titulo="Términos de uso" tipo="secundario" icono="document-text-outline" onPress={() => Linking.openURL(getServer() + "/legal/terminos")} />

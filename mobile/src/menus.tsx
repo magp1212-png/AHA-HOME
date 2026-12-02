@@ -8,7 +8,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { segunPanel, useInterfaz } from "./interfaz";
 import { useNav } from "./nav";
 import { useSession } from "./session";
-import { C, type Icono, MenuHamburguesa, MenuInferior, useAvisos } from "./ui";
+import { MenuBandeja } from "./bandeja";
+import { C, type Icono, MenuInferior, useAvisos } from "./ui";
 
 type ItemInferior = { id: string; icono: Icono; texto: string; activo?: boolean; onPress: () => void; aviso?: number };
 
@@ -26,22 +27,19 @@ export function MenuCliente({ activo }: { activo: "inicio" | "pedidos" | "avisos
   );
 }
 
-export function HamburguesaCliente() {
+export function HamburguesaCliente({ claro }: { claro?: boolean } = {}) {
   const nav = useNav();
-  const { salir } = useSession();
   const ui = useInterfaz();
   return (
-    <MenuHamburguesa opciones={[
-      ...segunPanel("cliente_lateral", [
-        { id: "inicio", icono: "home-outline" as const, texto: "Inicio", onPress: () => nav.reset("cliente") },
-        { id: "pedidos", icono: "receipt-outline" as const, texto: "Mis pedidos", onPress: () => nav.push("misPedidos") },
-        { id: "mensajes", icono: "chatbubbles-outline" as const, texto: "Mensajes", onPress: () => nav.push("mensajes") },
-        { id: "avisos", icono: "notifications-outline" as const, texto: "Avisos", onPress: () => nav.push("notificaciones") },
-        { id: "soporte", icono: "headset-outline" as const, texto: "Soporte AHA HOME", onPress: () => nav.push("soporte") },
-        { id: "cuenta", icono: "person-outline" as const, texto: "Mi cuenta", onPress: () => nav.push("miCuenta") },
-      ], ui),
-      { icono: "log-out-outline", texto: "Cerrar sesión", onPress: salir, peligro: true },
-    ]} />
+    <MenuBandeja claro={claro} items={segunPanel("cliente_lateral", [
+      { id: "inicio", icono: "home-outline" as const, texto: "Inicio", onPress: () => nav.reset("cliente") },
+      { id: "pedidos", icono: "receipt-outline" as const, texto: "Mis pedidos", onPress: () => nav.push("misPedidos") },
+      { id: "avisos", icono: "notifications-outline" as const, texto: "Notificaciones", onPress: () => nav.push("notificaciones"), avisos: true },
+      { id: "mensajes", icono: "chatbubbles-outline" as const, texto: "Mensajes", onPress: () => nav.push("mensajes") },
+      { id: "equipos", icono: "tv-outline" as const, texto: "Mis equipos", onPress: () => nav.push("misEquipos") },
+      { id: "soporte", icono: "headset-outline" as const, texto: "Hablar con AHA HOME", onPress: () => nav.push("soporte") },
+      { id: "cuenta", icono: "person-outline" as const, texto: "Mi perfil", onPress: () => nav.push("miCuenta") },
+    ], ui)} />
   );
 }
 
@@ -60,21 +58,20 @@ export function MenuTecnico({ activo }: { activo: "inicio" | "ordenes" | "mapa" 
 
 export function HamburguesaTecnico() {
   const nav = useNav();
-  const { salir, perfil } = useSession();
+  const { perfil } = useSession();
   const esAyudante = perfil?.rol === "ayudante";
   return (
-    <MenuHamburguesa opciones={[
+    <MenuBandeja items={[
       { icono: "home-outline", texto: "Inicio", onPress: () => nav.reset("tecnico") },
       { icono: "document-text-outline", texto: "Mis órdenes", onPress: () => nav.push("ordenesTecnico") },
-      { icono: "notifications-outline", texto: "Avisos", onPress: () => nav.push("notificaciones") },
+      { icono: "notifications-outline", texto: "Notificaciones", onPress: () => nav.push("notificaciones"), avisos: true },
       ...(!esAyudante ? [
         { icono: "people-outline" as const, texto: "Mis ayudantes", onPress: () => nav.push("ayudantes") },
         { icono: "school-outline" as const, texto: "Mis títulos y cursos", onPress: () => nav.push("formacion") },
-        { icono: "card-outline" as const, texto: "Mi cuenta de pago", onPress: () => nav.push("cuentaPago") },
+        { icono: "wallet-outline" as const, texto: "Datos financieros", onPress: () => nav.push("cuentaPago") },
       ] : []),
       { icono: "headset-outline", texto: "Hablar con AHA HOME", onPress: () => nav.push("soporte") },
       { icono: "person-outline", texto: "Mi perfil", onPress: () => nav.push("perfilTecnico") },
-      { icono: "log-out-outline", texto: "Cerrar sesión", onPress: salir, peligro: true },
     ]} />
   );
 }
