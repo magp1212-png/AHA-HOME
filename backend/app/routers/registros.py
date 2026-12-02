@@ -233,3 +233,42 @@ def clave_temporal(tipo: str, rid: int, user: User = Depends(panel), db: Session
     u.password_hash, u.clave_temporal, u.sesiones_desde = hash_password(clave), True, ahora()
     db.commit()
     return {"clave": clave, "telefono": u.telefono}
+
+
+# ---------- Verificación de identidad del cliente (desde el panel) ----------
+class FotoCliente(BaseModel):
+    tipo: str  # foto | foto_cedula
+    url: str = Field(min_length=10, max_length=200)
+
+
+@router.post("/clientes/{cid}/foto")
+def foto_cliente(cid: int, body: FotoCliente, user: User = Depends(panel), db: Session = Depends(get_db)):
+    """La oficina sube la foto del cliente o la foto con su cédula (las mismas que tomaría la app al registrarse)."""
+    exigir_permiso(user, "editar_clientes")
+    u = db.get(User, cid)
+    if not u or u.rol != "cliente" or u.eliminado_en:
+        raise HTTPException(404, "Cliente no encontrado")
+    if body.tipo not in ("foto", "foto_cedula") or not body.url.startswith("/archivos/"):
+        raise HTTPException(422, "Foto inválida")
+    if body.tipo == "foto":
+        u.foto = body.url
+    else:
+        u.foto_cedula = body.url
+    db.commit()
+    return {"ok": True}
+
+
+class VerificacionCliente(BaseModel):
+    nota: str = Field(default="", max_length=200)
+
+
+@router.post("/clientes/{cid}/verificacion-oficina")
+def verificar_cliente(cid: int, body: VerificacionCliente, user: User = Depends(panel), db: Session = Depends(get_db)):
+    """La oficina comprobó en persona que el cliente es quien dice ser (cara y cédula original)."""
+    exigir_permiso(user, "editar_clientes")
+    u = db.get(User, cid)
+    if not u or u.rol != "cliente" or u.eliminado_en:
+        raise HTTPException(404, "Cliente no encontrado")
+    u.identidad_oficina_en, u.identidad_oficina_por, u.identidad_nota = ahora(), user.id, body.nota.strip()
+    db.commit()
+    return {"ok": True}

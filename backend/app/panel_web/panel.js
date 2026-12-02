@@ -791,10 +791,26 @@
     const datos = bloque("Datos personales", campo("Código", "", p.codigo, { fijo: true }) + campo("Registrado el", "", fecha(p.registrado), { fijo: true })
       + campo("Nombre y apellido", "nombre", p.nombre, { ancho: true }) + campo("Cédula", "cedula", p.cedula, { ph: "12345678 (la V- se pone sola)" })
       + campo("Teléfono", "telefono", p.telefono) + campo("Correo", "email", p.email, { ancho: true }));
-    const cuenta = bloque("Cuenta en la app", fila("Correo verificado", c.correo_verificado ? "✓ Sí" : chip("pend", "Sin verificar"))
-      + fila("Último acceso", c.ultimo_acceso ? fecha(c.ultimo_acceso) : "Nunca ha entrado") + fila("Avisos en el teléfono", c.notificaciones ? "✓ Activados" : "No activados")
-      + fila("Acceso", c.con_clave ? "Con clave propia" : "Sin clave (registrado en caja)")
-      + (ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px"><button class="btn sec chico" id="cl-clave">🔑 Asignar contraseña temporal</button><button class="btn sec chico" id="cl-ses">Cerrar su sesión en todos sus teléfonos</button></div>` : ""));
+    // Verificación de identidad y acceso a la app: el mismo bloque que en el perfil del profesional
+    const idn = p.identidad || {};
+    const imgId = (u, t) => `<div class="pf-foto">${u ? `<a href="${esc(u)}" target="_blank" data-visor="${esc(t)}"><img src="${esc(u)}" alt="" style="width:96px;height:96px;border-radius:18px;object-fit:cover"></a>` : `<div class="pf-cedimg">—</div>`}<small>${t}</small></div>`;
+    const acceso = !c.con_clave ? chip("mal", "Sin contraseña: no puede entrar") : c.clave_temporal ? chip("pend", "Contraseña temporal (debe cambiarla)") : chip("ok", "Contraseña propia");
+    const cuenta = bloque("Verificación de identidad", `<div class="pf-ver">${imgId(idn.foto, "Foto al registrarse")}${imgId(idn.foto_cedula, "Con su cédula")}
+        <div class="pf-verd">${fila("Cédula", p.cedula ? `<b>${esc(p.cedula)}</b>` : chip("pend", "Sin cédula"))}
+        ${fila("Resultado", idn.resultado === "oficina" ? chip("ok", "Verificado en persona") : chip("neutro", "Pendiente"))}
+        ${idn.verificado_en ? fila("Verificó", `${fecha(idn.verificado_en)}${idn.verificado_por ? " · " + esc(idn.verificado_por) : ""}`) : ""}
+        ${fila("Acceso a la app", acceso)}${fila("Correo verificado", c.correo_verificado ? "✓ Sí" : chip("pend", "Sin verificar"))}
+        ${fila("Último acceso", c.ultimo_acceso ? fecha(c.ultimo_acceso) : "Nunca ha entrado")}${fila("Avisos en el teléfono", c.notificaciones ? "✓ Activados" : "No activados")}</div></div>
+      ${idn.nota ? `<div class="pf-nota total" style="grid-column:1/-1">Nota de la verificación: ${esc(idn.nota)}</div>` : ""}
+      <div class="pf-nota total" style="grid-column:1/-1">En producción el cliente hará la verificación facial desde la app, como el profesional. Mientras tanto, la oficina puede verificarlo en persona.</div>
+      ${ed ? `<div class="pf-cabacc" style="grid-column:1/-1;margin-top:8px">
+          <button class="btn sec chico" id="cl-clave">🔑 ${c.con_clave ? "Reiniciar contraseña (temporal)" : "Asignar contraseña temporal"}</button>
+          ${idn.resultado !== "oficina" ? `<button class="btn sec chico" id="cl-persona">Verificar en persona</button>` : ""}
+          <button class="btn sec chico" id="cl-ses">Cerrar su sesión en todos sus teléfonos</button></div>
+        <div class="pf-grupo" style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
+          <select class="sel" id="cl-ft" style="height:36px"><option value="foto_cedula">Foto con su cédula</option><option value="foto">Foto del cliente</option></select>
+          <input type="file" id="cl-ff" accept="image/*"><button class="btn sec chico" id="cl-fs">Subir foto</button></div>` : ""}`,
+      idn.resultado === "oficina" ? "✓ verificado" : "pendiente");
     const dirs = bloque("Dónde se le presta el servicio", p.direcciones.map((d) => `<div class="pf-doc"><span class="pf-dic">📍</span><div><b>${esc(d.direccion)}</b><small>${esc(d.zona || "")} · ${d.veces} servicio(s) · último ${fmt("", d.ultima)}</small></div>
         ${d.lat && d.lng ? `<a class="btn sec chico" href="https://www.google.com/maps?q=${d.lat},${d.lng}" target="_blank" rel="noopener">Mapa</a>` : ""}</div>`).join("") || vacio("Todavía no tiene servicios."), `${p.direcciones.length}`);
     const equipos = bloque("Sus equipos", p.equipos.map((e) => `<div class="pf-doc"><span class="pf-dic">🔌</span><div><b>${esc(e.tipo)}${e.marca ? " · " + esc(e.marca) : ""}${e.modelo ? " " + esc(e.modelo) : ""}</b><small>${esc(e.orden)} · ${fmt("", e.fecha)}${e.serial ? " · serial " + esc(e.serial) : ""}${e.garantia ? " · garantía " + esc(e.garantia) : ""}</small></div>${e.instalado ? chip("ok", "Instalado") : chip("neutro", "Solo traslado")}</div>`).join("") || vacio("Sin equipos registrados."), `${p.equipos.length}`);
@@ -833,6 +849,7 @@
 
     const err = (e) => { avisoError($("#pf-err"), e); $("#pf-ok").textContent = ""; };
     $("#pf-cp").onclick = () => { navigator.clipboard?.writeText(p.codigo); $("#pf-ok").textContent = "Código copiado: " + p.codigo; };
+    enlazarVisor(main);
     main.querySelectorAll("[data-rq]").forEach((b) => (b.onclick = () => {
       if (b.dataset.rq === "clave") return darClaveTemporal("clientes", id, p.nombre);
       const x = main.querySelector(`[data-k="${b.dataset.rq}"]`); if (!x) return;
@@ -849,6 +866,15 @@
       try { await api(`/clientes/${id}`, { method: "PUT", body }); await pintar(true); $("#pf-ok").textContent = "Cambios guardados. Quedaron en el historial y se le avisó al cliente."; } catch (e) { err(e); }
     };
     $("#cl-clave").onclick = () => darClaveTemporal("clientes", id, p.nombre);
+    const persona = $("#cl-persona");
+    if (persona) persona.onclick = () => cajonFin(`Verificar en persona a ${esc(p.nombre)}`,
+      `<p class="total">Confírmalo solo si lo tienes enfrente y comprobaste que su cara coincide con la de su cédula original. Queda anotado con tu nombre y la fecha.</p>
+       <label class="flab">Nota <span class="total">(opcional)</span></label><input class="finp" id="vc-n" maxlength="200" placeholder="Ej.: cédula original revisada en la tienda">`,
+      () => api(`/panel-api/registros/clientes/${id}/verificacion-oficina`, { body: { nota: valReg("vc-n") } }), "Verificación de identidad");
+    $("#cl-fs").onclick = async () => {
+      const f = $("#cl-ff").files[0]; if (!f) return err(new Error("Elige la foto."));
+      try { const url = await subirArchivo(f); await api(`/panel-api/registros/clientes/${id}/foto`, { body: { tipo: $("#cl-ft").value, url } }); pintar(true); } catch (e) { err(e); }
+    };
     $("#cl-ses").onclick = () => confirm("¿Cerrar su sesión en todos sus teléfonos? Tendrá que volver a entrar.") && api(`/clientes/${id}/cerrar-sesiones`, { body: {} }).then(() => pintar(true)).catch(err);
   }
 

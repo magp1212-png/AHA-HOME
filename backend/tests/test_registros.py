@@ -115,3 +115,22 @@ def test_contrasena_temporal_para_entrar_a_la_app(client):
     # Sin permiso no se puede
     _permisos("supervisor@ahahome.test", ["ver_clientes"])
     assert client.post(f"/panel-api/registros/clientes/{cid}/clave-temporal", json={}, headers=login(client, "supervisor@ahahome.test")).status_code == 403
+
+
+def test_verificacion_de_identidad_del_cliente(client):
+    ceo = login(client, "ceo@ahahome.test")
+    cid = client.post("/panel-api/registros/clientes", json={"nombre": "Cliente Identidad", "telefono": "0414-6660011", "cedula": "15111222"}, headers=ceo).json()["id"]
+    p = client.get(f"/clientes/{cid}", headers=ceo).json()
+    assert p["identidad"]["resultado"] == "" and p["cuenta"]["con_clave"] is False
+    assert client.post(f"/panel-api/registros/clientes/{cid}/foto", json={"tipo": "foto_cedula", "url": "/archivos/ced.jpg"}, headers=ceo).status_code == 200
+    assert client.post(f"/panel-api/registros/clientes/{cid}/foto", json={"tipo": "otra", "url": "/archivos/x.jpg"}, headers=ceo).status_code == 422
+    assert client.post(f"/panel-api/registros/clientes/{cid}/verificacion-oficina", json={"nota": "cédula original"}, headers=ceo).status_code == 200
+    client.post(f"/panel-api/registros/clientes/{cid}/clave-temporal", json={}, headers=ceo)
+    p = client.get(f"/clientes/{cid}", headers=ceo).json()
+    assert p["identidad"]["foto_cedula"] == "/archivos/ced.jpg" and p["identidad"]["resultado"] == "oficina" and p["identidad"]["nota"] == "cédula original"
+    assert p["identidad"]["verificado_por"] and p["cuenta"]["clave_temporal"] is True and p["cedula"] == "V-15.111.222"
+    # Reiniciar: la contraseña anterior deja de servir
+    vieja = client.post(f"/panel-api/registros/clientes/{cid}/clave-temporal", json={}, headers=ceo).json()["clave"]
+    nueva = client.post(f"/panel-api/registros/clientes/{cid}/clave-temporal", json={}, headers=ceo).json()["clave"]
+    assert client.post("/auth/login", json={"usuario": "04146660011", "password": vieja}).status_code == 401
+    assert client.post("/auth/login", json={"usuario": "04146660011", "password": nueva}).status_code == 200

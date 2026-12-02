@@ -146,6 +146,11 @@ class User(Base):
     eliminado_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     eliminado_por: Mapped[int | None] = mapped_column(Integer, nullable=True)
     eliminado_motivo: Mapped[str] = mapped_column(String(200), default="")
+    # Verificación de identidad del cliente (en producción se hará con biometría facial en la app, como el profesional)
+    foto_cedula: Mapped[str] = mapped_column(String(200), default="")             # foto con su cédula (la sube la oficina o la app)
+    identidad_oficina_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)  # la oficina lo verificó en persona
+    identidad_oficina_por: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    identidad_nota: Mapped[str] = mapped_column(String(200), default="")
 
     tecnico: Mapped["Tecnico | None"] = relationship(back_populates="user", uselist=False, foreign_keys="Tecnico.user_id")
 
