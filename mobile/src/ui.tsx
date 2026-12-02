@@ -94,9 +94,11 @@ export function Pantalla({ titulo, subtitulo, children, volver = true, derecha, 
       </ScrollView>
       {pie ? <View style={{ padding: 16, paddingBottom: (abajo ? 16 : 16 + insets.bottom), borderTopWidth: 1, borderTopColor: C.linea, backgroundColor: C.blanco }}>{pie}</View> : null}
       {abajo ? (ESTILO.glass ? (
-        <View style={{ position: "absolute", left: 14, right: 14, bottom: insets.bottom + 12, borderRadius: 32, overflow: "hidden", zIndex: 10,
-          backgroundColor: "rgba(255,255,255,0.97)", borderWidth: 1, borderColor: "rgba(255,255,255,0.95)",
-          shadowColor: C.marino, shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 8 }}>{abajo}</View>
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 14, paddingBottom: insets.bottom + 12, zIndex: 10, elevation: 10 }}>
+          <VeloInferior color={fondo} />
+          <View style={{ borderRadius: 32, overflow: "hidden", backgroundColor: C.blanco,
+            shadowColor: C.marino, shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 8 }}>{abajo}</View>
+        </View>
       ) : <View style={{ paddingBottom: insets.bottom, backgroundColor: C.blanco, borderTopWidth: 1, borderTopColor: C.linea }}>{abajo}</View>) : null}
     </View>
   );
@@ -307,6 +309,16 @@ export function BotonCuenta() {
       style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
       <Ionicons name="person-circle-outline" size={26} color={C.blanco} />
     </Pressable>
+  );
+}
+
+/** Velo a todo el ancho detrás del menú flotante: lo que pasa por detrás se desvanece y no asoma por los lados. */
+export function VeloInferior({ color = C.fondo }: { color?: string }) {
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: -28 }}>
+      {[0.2, 0.45, 0.7, 0.9].map((o) => <View key={o} style={{ height: 7, backgroundColor: color, opacity: o }} />)}
+      <View style={{ flex: 1, backgroundColor: color }} />
+    </View>
   );
 }
 
