@@ -10,12 +10,13 @@ import Svg, { G, Path, Rect } from "react-native-svg";
 
 import { fileUrl } from "./api";
 import { useNav } from "./nav";
+import { DecoracionTema } from "./temporada";
 
 export const C = {
   marino: "#21244D", marinoOscuro: "#1A1C3D", marinoSuave: "#2E3266", lima: "#CFD72A", limaSuave: "#F1F3D4",
   fondo: "#F4F7FB", blanco: "#FFFFFF", texto: "#1A1C3D", gris: "#4A5568", linea: "#E2E8F0", borde: "#CBD5E1",
   ok: "#167A45", okSuave: "#E7F6EE", alerta: "#C2410C", alertaSuave: "#FFF1E8", error: "#B42318", errorSuave: "#FDECEC",
-  naranja: "#C8461B", naranjaSuave: "#FFF4EC",
+  naranja: "#C8461B", naranjaSuave: "#FFF4EC", oscuro: "#121A2E",
 };
 
 /** Estilo visual de la app, elegido en el panel (Diseño de la app): «clasico» o «glass» (vidrio translúcido). */
@@ -70,6 +71,7 @@ export function Pantalla({ titulo, subtitulo, children, volver = true, derecha, 
   return (
     <View style={{ flex: 1, backgroundColor: fondo }}>
       <FondoVidrio />
+      <DecoracionTema />
       <View style={{ backgroundColor: C.marino, paddingTop: insets.top + 8, paddingBottom: 14, paddingHorizontal: 8, flexDirection: "row", alignItems: "center",
         ...(ESTILO.glass ? { borderBottomLeftRadius: 26, borderBottomRightRadius: 26, shadowColor: C.marino, shadowOpacity: 0.25, shadowRadius: 16,
           shadowOffset: { width: 0, height: 8 }, elevation: 6, zIndex: 2 } : null) }}>

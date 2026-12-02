@@ -32,7 +32,7 @@ export async function setServer(url: string): Promise<void> {
 export const getServer = () => baseUrl;
 export const tieneToken = () => !!token;
 export const setToken = (t: string | null) => { token = t; };
-export const fileUrl = (path?: string | null) => (path ? (path.startsWith("http") ? path : baseUrl + path) : undefined);
+export const fileUrl = (path?: string | null) => (path ? (/^(https?|data):/.test(path) ? path : baseUrl + path) : undefined);
 
 export class ApiError extends Error {
   status: number;

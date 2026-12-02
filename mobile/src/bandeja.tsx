@@ -40,7 +40,7 @@ export function MenuBandeja({ items, claro }: { items: ItemBandeja[]; claro?: bo
     <>
       <Pressable accessibilityRole="button" accessibilityLabel="Menú" onPress={() => setVisible(true)}
         style={claro ? { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.82)",
-          borderWidth: 1, borderColor: "rgba(255,255,255,0.95)", shadowColor: "#21244D", shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 3 }
+          borderWidth: 1, borderColor: "rgba(255,255,255,0.95)", shadowColor: C.marino, shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 3 }
           : { width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
         <Ionicons name="menu" size={claro ? 24 : 28} color={claro ? C.marino : C.blanco} />
       </Pressable>

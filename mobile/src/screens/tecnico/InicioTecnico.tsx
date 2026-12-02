@@ -13,6 +13,9 @@ import { useSession } from "../../session";
 import type { Orden, Persona } from "../../types";
 import { Aviso, Boton, C, Campana, Cargando, Etiqueta, MenuHamburguesa, Pantalla, superficie, Tarjeta, Texto, Titulo } from "../../ui";
 import { AvisoPanel } from "../../AvisoPanel";
+import { CarruselAha, CarruselAliados, useBanners } from "../../banners";
+import { useInterfaz } from "../../interfaz";
+import { SaludoTema } from "../../temporada";
 
 export type Hoy = {
   fecha: string; rol: "tecnico" | "ayudante"; grupo: string | null; grupo_de_guardia_hoy: string; de_guardia: boolean; verificado: boolean;
@@ -125,12 +128,15 @@ export default function InicioTecnico() {
     } catch (x: any) { setError(x.message); }
   }
   const anchoTarjeta = Math.min(width, 560) - 32 - (hoy?.pendientes.length ? 28 : 0);
+  const banners = useBanners();
+  const ini = useInterfaz()?.inicio?.tecnico;
   const estadoGuardia = !hoy ? "" : hoy.ausente ? "NO DISPONIBLE" : hoy.respaldo_activo ? "RESPALDO ACTIVO" : hoy.de_guardia ? "ACTIVA" : "DESCANSO";
   const colorGuardia = !hoy ? C.gris : hoy.ausente ? C.error : hoy.de_guardia || hoy.respaldo_activo ? C.ok : C.gris;
 
   return (
     <Pantalla titulo={esAyudante ? "AHA HOME Ayudante" : "AHA HOME Técnico"} subtitulo={hoy?.tienda} volver={false} onRefresh={cargar}
       izquierda={<HamburguesaTecnico />} derecha={<Campana />} abajo={<MenuTecnico activo="inicio" />}>
+      <SaludoTema />
       <AvisoPanel />
       {!hoy ? (error ? <Aviso texto={error} /> : <Cargando />) : (
         <>
@@ -199,6 +205,15 @@ export default function InicioTecnico() {
           ) : null}
           {hoy.pendientes.map((p) => <FilaPendiente key={p.id} o={p} />)}
 
+          {/* novedades de AHA HOME para los profesionales (banners del panel con «para: profesional» o «todos») */}
+          {ini?.banners !== false && banners.aha.length + banners.aliados.length ? (
+            <>
+              <Text style={{ fontSize: 15, fontWeight: "900", color: C.texto }}>{(ini?.titulo_banners ?? "Novedades de AHA HOME").toUpperCase()}</Text>
+              <CarruselAha banners={banners.aha} />
+              <CarruselAliados banners={banners.aliados} titulo="" />
+            </>
+          ) : null}
+
           {!esAyudante && hoy.verificado && (hoy.de_guardia || hoy.respaldo_activo) && !hoy.ausente ? (
             <Boton titulo="No puedo trabajar hoy" tipo="peligro" icono="close-circle" onPress={() => accion("/tecnico/ausencia", { disponible: false, motivo: "Avisado desde la app" })} />
           ) : null}
@@ -210,7 +225,7 @@ export default function InicioTecnico() {
 
 /** Día de descanso: tarjeta oscura con interruptor para ofrecerse como respaldo (el centro de control lo activa si faltan técnicos). */
 function TarjetaRespaldo({ activo, cargando, onCambiar }: { activo: boolean; cargando: boolean; onCambiar: () => void }) {
-  const OSCURO = "#121A2E", LIMA = "#D2D82A";
+  const OSCURO = C.oscuro, LIMA = C.lima;  // siguen a los colores del panel
   return (
     <Pressable accessibilityRole="switch" accessibilityState={{ checked: activo, disabled: cargando }} disabled={cargando}
       accessibilityLabel={activo ? "Disponible como respaldo hoy. Toca para dejar de estarlo" : "Ofrecerme como respaldo hoy"} onPress={onCambiar}

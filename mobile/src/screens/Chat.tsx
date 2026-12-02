@@ -110,7 +110,7 @@ export default function ChatOrden({ id }: { id: number }) {
         ) : (
           <View key={m.id} style={{ maxWidth: "80%", alignSelf: m.mio ? "flex-end" : "flex-start", borderRadius: 18, padding: 10,
             borderBottomRightRadius: m.mio ? 6 : 18, borderBottomLeftRadius: m.mio ? 18 : 6,
-            backgroundColor: m.mio ? C.marino : C.blanco, shadowColor: "#21244D", shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 }}>
+            backgroundColor: m.mio ? C.marino : C.blanco, shadowColor: C.marino, shadowOpacity: 0.06, shadowRadius: 6, elevation: 1 }}>
             {!m.mio ? <Text style={{ fontSize: 11.5, fontWeight: "800", color: m.control ? C.ok : C.naranja, marginBottom: 2 }}>{m.autor?.split(" ")[0]} · {m.rol}</Text> : null}
             {m.foto ? <Image source={{ uri: fileUrl(m.foto) ?? undefined }} style={{ width: 200, height: 150, borderRadius: 12, marginBottom: m.texto ? 6 : 0 }} /> : null}
             {m.texto ? <Text style={{ fontSize: 15, color: m.mio ? C.blanco : C.texto }}>{m.texto}</Text> : null}
