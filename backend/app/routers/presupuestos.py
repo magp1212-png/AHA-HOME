@@ -460,7 +460,9 @@ def guardar_cuenta_de(t: Tecnico, body: Cuenta) -> None:
         raise HTTPException(422, "El teléfono del pago móvil debe tener 11 dígitos y empezar por 04 (ej.: 0414-1234567)")
     pm_banco = _banco(body.pago_movil_banco, t.pago_movil_banco, "del pago móvil")
     t.cuenta_banco, t.cuenta_tipo, t.cuenta_numero = banco, body.tipo.strip(), numero
-    t.cuenta_titular, t.cuenta_cedula = body.titular.strip(), body.cedula.strip()
+    from .tecnico import normalizar_cedula
+    ced = body.cedula.strip()
+    t.cuenta_titular, t.cuenta_cedula = body.titular.strip(), (normalizar_cedula(ced) if ced and not ced.upper().startswith(("J", "G", "P")) else ced)
     t.pago_movil_telefono, t.pago_movil_banco = tel, pm_banco
 
 

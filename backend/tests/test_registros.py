@@ -15,11 +15,11 @@ def _permisos(email, permisos):
 
 def test_cliente_se_agrega_y_se_elimina_con_motivo_y_codigo(client):
     ceo = login(client, "ceo@ahahome.test")
-    r = client.post("/panel-api/registros/clientes", json={"nombre": "Ana  Prueba", "telefono": "0414-555 1234", "cedula": "v12345678"}, headers=ceo)
+    r = client.post("/panel-api/registros/clientes", json={"nombre": "Ana  Prueba", "telefono": "0414-555 1234", "cedula": "12345678"}, headers=ceo)
     assert r.status_code == 200, r.text
     cid, cod = r.json()["id"], r.json()["codigo"]
     assert r.json()["ir"] == f"cliente-{cid}"
-    assert client.get(f"/clientes/{cid}", headers=ceo).json()["cedula"] == "V-12345678"
+    assert client.get(f"/clientes/{cid}", headers=ceo).json()["cedula"] == "V-12.345.678"
     # Teléfono repetido y datos inválidos
     assert client.post("/panel-api/registros/clientes", json={"nombre": "Otra", "telefono": "04145551234"}, headers=ceo).status_code == 409
     assert client.post("/panel-api/registros/clientes", json={"nombre": "Otra", "telefono": "0414-1", "email": "malo"}, headers=ceo).status_code == 422

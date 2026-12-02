@@ -214,7 +214,7 @@
   function nuevoCliente() {
     cajonFin("Nuevo cliente", `<p class="total">Queda registrado sin clave, como cuando lo registra la caja. Cuando entre a la app con su teléfono crea su propia clave.</p>
       ${campoReg("rn", "Nombre y apellido", { max: 120, ph: "María González" })}${campoReg("rt", "Teléfono", { tipo: "tel", max: 30, ph: "0414-1234567" })}
-      ${campoReg("rc", "Cédula", { opc: true, max: 20, ph: "V-12345678" })}${campoReg("re", "Correo", { opc: true, max: 160, ph: "correo@ejemplo.com" })}`,
+      ${campoReg("rc", "Cédula (solo los números)", { opc: true, max: 12, ph: "12345678" })}${campoReg("re", "Correo", { opc: true, max: 160, ph: "correo@ejemplo.com" })}`,
       () => guardarYAbrir("/panel-api/registros/clientes", { nombre: valReg("rn"), telefono: valReg("rt"), cedula: valReg("rc") || null, email: valReg("re") || null }), "Clientes");
   }
   function formEmpresa(e, alGuardar) {
@@ -248,7 +248,7 @@
   async function nuevoProfesional(actividad) {
     const ts = await api("/admin/tiendas").catch(() => []);
     cajonFin(actividad === "conductor" ? "Nuevo conductor" : "Nuevo técnico instalador", `<p class="total">Queda registrado y <b>pendiente</b>: termina su registro en la app (escaneo facial, huella y datos de pago) y luego se le da el alta en Verificaciones, donde recibe su clave.</p>
-      ${campoReg("pn", "Nombre y apellido", { max: 120, ph: "José Pérez" })}${campoReg("pc", "Cédula", { max: 20, ph: "V-12345678" })}
+      ${campoReg("pn", "Nombre y apellido", { max: 120, ph: "José Pérez" })}${campoReg("pc", "Cédula (solo los números)", { max: 12, ph: "12345678" })}
       ${campoReg("pt", "Teléfono", { tipo: "tel", max: 30, ph: "0414-1234567" })}${campoReg("pe", "Correo", { opc: true, max: 160 })}
       <label class="flab">Empresa aliada (tienda)</label><select class="finp" id="pti">${ts.map((t) => `<option value="${t.id}">${esc(t.nombre)} · ${esc(t.zona)}</option>`).join("")}</select>
       <label class="flab">Qué hace</label><select class="finp" id="pac"><option value="instalador" ${actividad === "instalador" ? "selected" : ""}>Técnico instalador</option><option value="conductor" ${actividad === "conductor" ? "selected" : ""}>Conductor (traslado)</option><option value="ambos">Conduce e instala</option></select>
@@ -531,7 +531,7 @@
       + lista("Quién carga los datos", "c.desde_app", String(!!c.desde_app), [["false", "La oficina (aquí en el panel)"], ["true", "El profesional desde su app"]])
       + `<div class="cp-sec" data-cp="cuenta" ${mod === "pago_movil" ? "hidden" : ""}><div class="pf-sub">Cuenta bancaria</div>`
       + lista("Banco", "c.banco", c.banco, bancos(c.banco), { vacio: "Elige el banco…", ancho: true }) + lista("Tipo", "c.tipo", c.tipo, [["corriente", "Corriente"], ["ahorro", "Ahorro"]], { vacio: "—" })
-      + campo("Número (20 dígitos)", "c.numero", c.numero, { ph: "0134 0000 00 0000000000" }) + campo("Titular", "c.titular", c.titular) + campo("Cédula del titular", "c.cedula", c.cedula, { ph: "V-12345678" }) + `</div>`
+      + campo("Número (20 dígitos)", "c.numero", c.numero, { ph: "0134 0000 00 0000000000" }) + campo("Titular", "c.titular", c.titular) + campo("Cédula del titular", "c.cedula", c.cedula, { ph: "12345678" }) + `</div>`
       + `<div class="cp-sec" data-cp="pm" ${mod === "cuenta" ? "hidden" : ""}><div class="pf-sub">Pago móvil</div>`
       + campo("Teléfono", "c.pago_movil_telefono", c.pago_movil_telefono, { ph: "0414-1234567" }) + lista("Banco", "c.pago_movil_banco", c.pago_movil_banco, bancos(c.pago_movil_banco), { vacio: "Elige el banco…" })
       + `<div class="pf-nota total" style="grid-column:1/-1">Usa la cédula del titular de arriba${mod === "pago_movil" ? " (escríbela aunque no tenga cuenta bancaria)" : ""}.</div></div>`
@@ -789,7 +789,7 @@
     const tono = (e) => ESTADO_TONO(String(e));
 
     const datos = bloque("Datos personales", campo("Código", "", p.codigo, { fijo: true }) + campo("Registrado el", "", fecha(p.registrado), { fijo: true })
-      + campo("Nombre y apellido", "nombre", p.nombre, { ancho: true }) + campo("Cédula", "cedula", p.cedula, { ph: "V-12.345.678" })
+      + campo("Nombre y apellido", "nombre", p.nombre, { ancho: true }) + campo("Cédula", "cedula", p.cedula, { ph: "12345678 (la V- se pone sola)" })
       + campo("Teléfono", "telefono", p.telefono) + campo("Correo", "email", p.email, { ancho: true }));
     const cuenta = bloque("Cuenta en la app", fila("Correo verificado", c.correo_verificado ? "✓ Sí" : chip("pend", "Sin verificar"))
       + fila("Último acceso", c.ultimo_acceso ? fecha(c.ultimo_acceso) : "Nunca ha entrado") + fila("Avisos en el teléfono", c.notificaciones ? "✓ Activados" : "No activados")

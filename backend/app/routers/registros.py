@@ -23,16 +23,14 @@ from .auth import limpiar_tel
 router = APIRouter(prefix="/panel-api/registros", tags=["panel"])
 panel = require("supervisor", "sistemas")
 CERRADOS = ("completado", ESTADO_CANCELADO, ESTADO_FALLIDA)
-CEDULA = re.compile(r"^[VEJPGvejpg]-?\d{5,10}$")
 
 
 def _cedula(c: str | None) -> str | None:
-    c = (c or "").strip().upper().replace(".", "").replace(" ", "")
-    if not c:
+    """Solo los números (12345678) o con su letra (V-/E-): se guarda como V-12.345.678, igual que el registro de la app."""
+    if not (c or "").strip():
         return None
-    if not CEDULA.match(c):
-        raise HTTPException(422, "Cédula inválida: usa el formato V-12345678")
-    return c if "-" in c else c[0] + "-" + c[1:]
+    from .tecnico import normalizar_cedula
+    return normalizar_cedula(c.strip())
 
 
 def _contacto(db: Session, telefono: str | None, email: str | None, salvo: int | None = None) -> tuple[str | None, str | None]:
