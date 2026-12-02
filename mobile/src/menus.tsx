@@ -1,6 +1,5 @@
 // Menú fijo abajo y menú ☰ del cliente y del técnico (diseño aprobado).
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import React from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,7 +7,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { segunPanel, useInterfaz } from "./interfaz";
 import { useNav } from "./nav";
 import { useSession } from "./session";
-import { C, type Icono, MenuHamburguesa, MenuInferior, useAvisos } from "./ui";
+import { MenuBandeja } from "./bandeja";
+import { C, type Icono, MenuInferior, useAvisos, VeloInferior } from "./ui";
 
 type ItemInferior = { id: string; icono: Icono; texto: string; activo?: boolean; onPress: () => void; aviso?: number };
 
@@ -26,22 +26,19 @@ export function MenuCliente({ activo }: { activo: "inicio" | "pedidos" | "avisos
   );
 }
 
-export function HamburguesaCliente() {
+export function HamburguesaCliente({ claro }: { claro?: boolean } = {}) {
   const nav = useNav();
-  const { salir } = useSession();
   const ui = useInterfaz();
   return (
-    <MenuHamburguesa opciones={[
-      ...segunPanel("cliente_lateral", [
-        { id: "inicio", icono: "home-outline" as const, texto: "Inicio", onPress: () => nav.reset("cliente") },
-        { id: "pedidos", icono: "receipt-outline" as const, texto: "Mis pedidos", onPress: () => nav.push("misPedidos") },
-        { id: "mensajes", icono: "chatbubbles-outline" as const, texto: "Mensajes", onPress: () => nav.push("mensajes") },
-        { id: "avisos", icono: "notifications-outline" as const, texto: "Avisos", onPress: () => nav.push("notificaciones") },
-        { id: "soporte", icono: "headset-outline" as const, texto: "Soporte AHA HOME", onPress: () => nav.push("soporte") },
-        { id: "cuenta", icono: "person-outline" as const, texto: "Mi cuenta", onPress: () => nav.push("miCuenta") },
-      ], ui),
-      { icono: "log-out-outline", texto: "Cerrar sesión", onPress: salir, peligro: true },
-    ]} />
+    <MenuBandeja claro={claro} items={segunPanel("cliente_lateral", [
+      { id: "inicio", icono: "home-outline" as const, texto: "Inicio", onPress: () => nav.reset("cliente") },
+      { id: "pedidos", icono: "receipt-outline" as const, texto: "Mis pedidos", onPress: () => nav.push("misPedidos") },
+      { id: "avisos", icono: "notifications-outline" as const, texto: "Notificaciones", onPress: () => nav.push("notificaciones"), avisos: true },
+      { id: "mensajes", icono: "chatbubbles-outline" as const, texto: "Mensajes", onPress: () => nav.push("mensajes") },
+      { id: "equipos", icono: "tv-outline" as const, texto: "Mis equipos", onPress: () => nav.push("misEquipos") },
+      { id: "soporte", icono: "headset-outline" as const, texto: "Hablar con AHA HOME", onPress: () => nav.push("soporte") },
+      { id: "cuenta", icono: "person-outline" as const, texto: "Mi perfil", onPress: () => nav.push("miCuenta") },
+    ], ui)} />
   );
 }
 
@@ -60,21 +57,20 @@ export function MenuTecnico({ activo }: { activo: "inicio" | "ordenes" | "mapa" 
 
 export function HamburguesaTecnico() {
   const nav = useNav();
-  const { salir, perfil } = useSession();
+  const { perfil } = useSession();
   const esAyudante = perfil?.rol === "ayudante";
   return (
-    <MenuHamburguesa opciones={[
+    <MenuBandeja items={[
       { icono: "home-outline", texto: "Inicio", onPress: () => nav.reset("tecnico") },
       { icono: "document-text-outline", texto: "Mis órdenes", onPress: () => nav.push("ordenesTecnico") },
-      { icono: "notifications-outline", texto: "Avisos", onPress: () => nav.push("notificaciones") },
+      { icono: "notifications-outline", texto: "Notificaciones", onPress: () => nav.push("notificaciones"), avisos: true },
       ...(!esAyudante ? [
         { icono: "people-outline" as const, texto: "Mis ayudantes", onPress: () => nav.push("ayudantes") },
         { icono: "school-outline" as const, texto: "Mis títulos y cursos", onPress: () => nav.push("formacion") },
-        { icono: "card-outline" as const, texto: "Mi cuenta de pago", onPress: () => nav.push("cuentaPago") },
+        { icono: "wallet-outline" as const, texto: "Datos financieros", onPress: () => nav.push("cuentaPago") },
       ] : []),
       { icono: "headset-outline", texto: "Hablar con AHA HOME", onPress: () => nav.push("soporte") },
       { icono: "person-outline", texto: "Mi perfil", onPress: () => nav.push("perfilTecnico") },
-      { icono: "log-out-outline", texto: "Cerrar sesión", onPress: salir, peligro: true },
     ]} />
   );
 }
@@ -112,11 +108,15 @@ export function MenuFlotanteCliente({ activo, onCentro }: { activo: "inicio" | "
     </View>
   );
   return (
-    <View pointerEvents="box-none" style={{ position: "absolute", left: 14, right: 14, bottom: insets.bottom + 12, alignItems: "center" }}>
-      <View style={{ width: "100%", maxWidth: 520, borderRadius: 35, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.95)",
-        shadowColor: "#21244D", shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 8,
-        backgroundColor: Platform.OS === "android" ? "rgba(255,255,255,0.94)" : "rgba(255,255,255,0.55)" }}>
-        {Platform.OS === "android" ? contenido : <BlurView intensity={60} tint="light">{contenido}</BlurView>}
+    <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 14, paddingBottom: insets.bottom + 12,
+      alignItems: "center", zIndex: 20, elevation: 20 }}>
+      {/* velo de fondo a todo el ancho: lo que pasa por detrás (banners oscuros) se desvanece y no asoma por los lados de la píldora */}
+      <VeloInferior />
+      {/* píldora opaca y sin borde interno */}
+      <View style={{ width: "100%", maxWidth: 520, borderRadius: 35, overflow: "hidden",
+        shadowColor: C.marino, shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 8,
+        backgroundColor: C.blanco }}>
+        {contenido}
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Rastreo de mi pedido en vivo" onPress={onCentro}
         style={({ pressed }) => ({ position: "absolute", top: -28, width: 74, height: 74, borderRadius: 37, backgroundColor: C.naranja,

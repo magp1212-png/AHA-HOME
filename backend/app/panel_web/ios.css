@@ -762,3 +762,30 @@ b.acento,.acento{color:var(--acento)}
 @media (max-width:640px){.btn-volver .bv-a{display:none}}
 .btn-volver .bv-a{margin-left:-2px}
 .cp-sec{display:contents}.cp-sec[hidden]{display:none}
+
+/* ===== Banners y aliados (gestión completa) y temas de temporada ===== */
+.bn-barra{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}.bn-barra .tabs{margin:0}
+.bn-grupo{margin-bottom:18px}.bn-gt{display:flex;gap:10px;align-items:baseline;margin-bottom:8px}.bn-gt b{font-size:16px}
+.bn-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+.bn-item{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:20px;background:var(--vidrio2);border:1px solid var(--filo)}.bn-item.apagado .bn-mini{opacity:.45;filter:grayscale(.6)}
+.bn-info{display:flex;flex-direction:column;gap:3px;min-width:0}.bn-chips{display:flex;gap:5px;flex-wrap:wrap}.bn-acc{display:flex;gap:8px}
+.bn{position:relative;border-radius:18px;overflow:hidden;font-family:-apple-system,Inter,sans-serif;letter-spacing:0;color:#fff}
+.bn-aha{display:flex;gap:10px;align-items:center;padding:12px}.bn-aha b{display:block;font-size:14px;font-weight:900}.bn-aha small{display:block;color:#DCDEF0;font-size:12px}
+.bn-logo{width:40px;height:40px;flex:none;border-radius:12px;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center}
+.bn-ali{height:130px;padding:13px}.bn-ali i{display:block;font-style:normal;font-size:9.5px;font-weight:900;letter-spacing:.6px;opacity:.85}
+.bn-ali b{display:block;font-size:17px;font-weight:800;max-width:62%;line-height:1.15;margin-top:4px}.bn-ali small{display:block;font-size:11px;max-width:62%;opacity:.9}
+.bn-btn{position:absolute;left:13px;bottom:13px;border-radius:13px;padding:5px 11px;font-size:10.5px;font-weight:900}
+.bn-logo2{position:absolute;right:13px;top:28px;width:72px;height:72px;border-radius:18px;border:2px dashed rgba(255,255,255,.6);background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;text-align:center;font-size:9.5px;font-weight:800;overflow:hidden}
+.bn-logo2.con{border:0;background:#fff}.bn-logo2 img{width:100%;height:100%;object-fit:contain}
+.bn-arte{height:130px;background:#21244D center/cover no-repeat}.bn-franja{position:absolute;left:0;right:0;bottom:0;padding:8px 12px;background:rgba(10,12,30,.55)}.bn-franja b{display:block;font-size:13.5px}.bn-franja small{display:block;font-size:11px;color:#E4E6F2}
+.bn-prev{padding:12px;border-radius:18px;background:#F4F7FB;margin:10px 0}
+.bn-col{width:38px;height:38px;border-radius:19px;border:2px solid var(--filo);cursor:pointer}.bn-col.on{outline:3px solid var(--texto,#fff);outline-offset:2px}
+.tp-bn .bn{transform-origin:left top}.tp-bn .bn-ali,.tp-bn .bn-arte{height:110px}.tp-bt{font-size:12.5px;margin-top:2px}
+.tm-lista{display:flex;flex-direction:column;gap:8px}.tm-item{display:flex;gap:10px;align-items:center;padding:11px;border-radius:16px;background:var(--vidrio2);border:1px solid var(--filo)}
+.tm-item .total{display:block}.tm-deco{font-size:22px;width:70px;flex:none;text-align:center}.tm-pt{display:inline-block;width:14px;height:14px;border-radius:7px;border:1px solid rgba(255,255,255,.4)}
+.tm-presets{display:flex;flex-wrap:wrap;gap:8px}.tm-pre{display:flex;gap:6px;align-items:center;padding:8px 12px;border-radius:14px;background:var(--vidrio2);border:1px solid var(--filo);color:inherit;font-weight:700;cursor:pointer}
+.tm-pre:hover{border-color:var(--lima,#CFD72A)}.tm-hoy{margin-top:6px;font-size:13px}
+.tp-tema{display:flex;gap:9px;align-items:center;padding:9px 11px;border-radius:16px;color:#fff;position:relative;z-index:1}.tp-tema span{font-size:20px}.tp-tema i{display:block;font-style:normal;font-size:9px;font-weight:900;letter-spacing:.5px}.tp-tema b{display:block;font-size:12px}
+.tp-deco{position:absolute;inset:0;pointer-events:none;z-index:0}.tp-deco span{position:absolute;font-size:20px;opacity:.25}
+.tp-deco .d0{top:17%;left:3%;transform:rotate(-12deg)}.tp-deco .d1{top:26%;right:5%}.tp-deco .d2{top:44%;left:2%}.tp-deco .d3{top:58%;right:3%;transform:rotate(-8deg)}.tp-deco .d4{top:72%;left:6%}.tp-deco .d5{top:82%;right:8%}
+.tp>*{position:relative}.tp>.tp-cab{position:absolute}.tp>.tp-flot,.tp>.tp-bar{position:absolute}.tp>.tp-deco{position:absolute}

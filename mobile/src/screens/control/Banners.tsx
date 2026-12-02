@@ -4,7 +4,7 @@ import { Image, Pressable, Switch, Text, View } from "react-native";
 import { api, fileUrl, subirFoto } from "../../api";
 import { tomarFoto } from "../../photo";
 import { Aviso, Boton, C, Campo, Cargando, Fila, Opcion, Pantalla, Seccion, Tarjeta, Texto } from "../../ui";
-import { COLOR_BANNER, TarjetaAliado, type Banner } from "../cliente/InicioActivo";
+import { COLORES_BANNER, colorBanner, TarjetaAliado, type Banner } from "../../banners";
 
 type BannerAdmin = Banner & { activo: boolean; orden: number; desde: string; hasta: string; clics: number };
 const VACIO: Omit<BannerAdmin, "id" | "clics"> = { tipo: "aliado", etiqueta: "ALIADO", titulo: "", texto: "", boton: "VER OFERTA", enlace: "",
@@ -66,9 +66,9 @@ export default function Banners() {
           {edit.tipo === "aliado" ? (
             <>
               <Seccion>COLOR</Seccion>
-              <Fila wrap>{(Object.keys(COLOR_BANNER) as Banner["color"][]).map((c) => (
+              <Fila wrap>{COLORES_BANNER.map((c) => (
                 <Pressable key={c} accessibilityRole="radio" accessibilityLabel={c} accessibilityState={{ checked: edit.color === c }} onPress={() => set("color")(c)}
-                  style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLOR_BANNER[c].fondo, borderWidth: edit.color === c ? 4 : 1, borderColor: edit.color === c ? C.marino : C.borde }} />
+                  style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colorBanner(c).fondo, borderWidth: edit.color === c ? 4 : 1, borderColor: edit.color === c ? C.marino : C.borde }} />
               ))}</Fila>
               <Boton titulo={edit.imagen ? "Cambiar logo del aliado" : "Subir logo del aliado"} tipo="secundario" icono="image-outline" onPress={logo} />
             </>
@@ -89,7 +89,7 @@ export default function Banners() {
   const grupo = (t: "aha" | "aliado") => (lista ?? []).filter((b) => b.tipo === t);
   const Fila_ = ({ b }: { b: BannerAdmin }) => (
     <Tarjeta style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 }}>
-      <View style={{ width: 46, height: 46, borderRadius: 12, overflow: "hidden", backgroundColor: COLOR_BANNER[b.color]?.fondo ?? C.lima, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: 46, height: 46, borderRadius: 12, overflow: "hidden", backgroundColor: colorBanner(b.color).fondo, alignItems: "center", justifyContent: "center" }}>
         {b.imagen ? <Image source={{ uri: fileUrl(b.imagen) ?? undefined }} style={{ width: 46, height: 46 }} resizeMode="contain" /> : null}
       </View>
       <Pressable style={{ flex: 1 }} onPress={() => setEdit(b)} accessibilityRole="button" accessibilityLabel={`Editar ${b.titulo}`}>

@@ -4,20 +4,24 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import { Image, Linking, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 
 import { api, fileUrl } from "../../api";
 import { Calendario, Camion, Campana, Equipos } from "../../ilustraciones";
 import ConfirmarPin from "../../ConfirmarPin";
 import MapaReal, { type PuntoMapa, type RutaMapa } from "../../MapaReal";
-import { MenuFlotanteCliente } from "../../menus";
+import { HamburguesaCliente, MenuFlotanteCliente } from "../../menus";
 import { useNav } from "../../nav";
 import { useSession } from "../../session";
 import type { Orden } from "../../types";
 import { Avatar, C, Logo, useAvisos } from "../../ui";
+import { AvisoPanel } from "../../AvisoPanel";
+import { AvisoCorreo } from "./AvisoCorreo";
+import { CarruselAha, CarruselAliados, useBanners } from "../../banners";
+import { useInterfaz } from "../../interfaz";
+import { DecoracionTema, SaludoTema } from "../../temporada";
 
 const vidrio = { backgroundColor: "rgba(255,255,255,0.82)", borderWidth: 1, borderColor: "rgba(255,255,255,0.95)",
-  shadowColor: "#21244D", shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 3 } as const;
+  shadowColor: C.marino, shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 3 } as const;
 
 const CORTO: Record<string, string> = { tecnico_asignado: "Técnico asignado", cita_confirmada: "Cita confirmada", en_ruta: "En camino",
   en_progreso: "En tu casa", completado: "Completado" };
@@ -29,43 +33,23 @@ const DESCRIPCION: Record<string, string> = {
   traslado_instalacion: "Retiramos tu compra en la tienda, la llevamos a tu casa, la desembalamos, la instalamos y nos llevamos las cajas.",
 };
 
-// Mensajes de AHA HOME y publicidad de aliados: los administra el superadmin desde el centro de control.
-export type Banner = { id: number; tipo: "aha" | "aliado"; etiqueta: string; titulo: string; texto: string; boton: string; enlace: string;
-                       imagen: string | null; color: "lima" | "azul" | "marino" | "naranja" | "verde" };
-export const COLOR_BANNER: Record<Banner["color"], { fondo: string; texto: string; boton: string; botonTexto: string }> = {
-  lima: { fondo: C.lima, texto: C.marino, boton: C.marino, botonTexto: C.lima },
-  azul: { fondo: "#2A78D6", texto: C.blanco, boton: C.blanco, botonTexto: "#1B4F95" },
-  marino: { fondo: C.marino, texto: C.blanco, boton: C.lima, botonTexto: C.marino },
-  naranja: { fondo: C.naranja, texto: C.blanco, boton: C.blanco, botonTexto: C.naranja },
-  verde: { fondo: "#1E8A4C", texto: C.blanco, boton: C.blanco, botonTexto: "#1E8A4C" },
-};
-function abrirBanner(b: Banner) {
-  api(`/banners/${b.id}/clic`, { body: {} }).catch(() => {});
-  if (b.enlace) Linking.openURL(b.enlace);
-}
-
 function Mapa({ o }: { o: Orden }) {
-  // Mapa esquemático: la estrella es la tienda donde compró; el pin verde, su casa; el camión, la cuadrilla.
-  const pos = o.estado === "en_ruta" ? [175, 112] : ["en_progreso", "completado"].includes(o.estado) ? [282, 70] : [70, 70];
-  const recorrido = o.estado === "en_ruta" ? "M70 70 C110 70 130 112 175 112" : ["en_progreso", "completado"].includes(o.estado)
-    ? "M70 70 C110 70 130 112 175 112 S250 100 292 58" : "";
+  // Siempre el mapa real de OpenStreetMap: la estrella es la tienda donde compró; el pin verde, su casa; el camión, la cuadrilla.
   const estado = o.estado === "en_ruta" ? "En camino a tu casa" : o.estado === "en_progreso" ? "La cuadrilla está en tu casa"
     : o.estado === "completado" ? "Servicio completado" : o.con_retiro_en_tienda ? `Por retirar · ${o.franja.replace("-", " – ")}` : `Cita · ${o.franja.replace("-", " – ")}`;
-  // Mapa real (OpenStreetMap) cuando hay coordenadas de la tienda y de la casa; si no, el esquema dibujado.
   const t = o.tienda, cl = o.cliente;
-  const real = t.lat && t.lng && cl.lat && cl.lng ? (() => {
-    const tienda: [number, number] = [t.lat!, t.lng!], casa: [number, number] = [cl.lat!, cl.lng!];
-    const camion: [number, number] | null = o.tecnico_gps ? [o.tecnico_gps.lat, o.tecnico_gps.lng]
-      : o.estado === "en_progreso" || o.estado === "completado" ? casa : o.estado === "en_ruta" ? tienda : null;
-    const puntos: PuntoMapa[] = [
-      { lat: tienda[0], lng: tienda[1], tipo: "tienda", titulo: `★ ${t.nombre}`, detalle: "Donde compraste", destacado: true },
-      { lat: casa[0], lng: casa[1], tipo: "casa", titulo: "Tu casa", detalle: cl.direccion },
-      ...(camion ? [{ lat: camion[0], lng: camion[1], tipo: "camion" as const, titulo: "Tu cuadrilla" }] : []),
-    ];
-    const rutas: RutaMapa[] = [{ desde: tienda, hasta: casa }];
-    if (o.estado === "en_ruta" && camion) rutas.push({ desde: tienda, hasta: camion, hecho: true });
-    return { puntos, rutas };
-  })() : null;
+  const tienda: [number, number] | null = t.lat && t.lng ? [t.lat, t.lng] : null;
+  const casa: [number, number] | null = cl.lat && cl.lng ? [cl.lat, cl.lng] : null;
+  // la cuadrilla: su GPS en vivo; si todavía no hay señal, en la tienda (va en camino) o en la casa (ya llegó)
+  const camion: [number, number] | null = o.tecnico_gps ? [o.tecnico_gps.lat, o.tecnico_gps.lng]
+    : o.estado === "en_progreso" || o.estado === "completado" ? casa : o.estado === "en_ruta" ? tienda : null;
+  const puntos: PuntoMapa[] = [
+    ...(tienda ? [{ lat: tienda[0], lng: tienda[1], tipo: "tienda" as const, titulo: `★ ${t.nombre}`, detalle: "Donde compraste", destacado: true }] : []),
+    ...(casa ? [{ lat: casa[0], lng: casa[1], tipo: "casa" as const, titulo: "Tu casa", detalle: cl.direccion }] : []),
+    ...(camion ? [{ lat: camion[0], lng: camion[1], tipo: "camion" as const, titulo: "Tu cuadrilla" }] : []),
+  ];
+  const rutas: RutaMapa[] = tienda && casa ? [{ desde: tienda, hasta: casa }] : [];
+  if (tienda && camion && o.estado === "en_ruta") rutas.push({ desde: tienda, hasta: camion, hecho: true });
   function verMapa() {
     const destino = o.cliente.lat && o.cliente.lng ? `${o.cliente.lat},${o.cliente.lng}` : `${o.cliente.direccion}, Caracas`;
     const origen = `${o.tienda.direccion || o.tienda.nombre}, Caracas`;
@@ -73,60 +57,22 @@ function Mapa({ o }: { o: Orden }) {
       : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origen)}&destination=${encodeURIComponent(destino)}`);
   }
   return (
-    <>
-    {real ? (
-      <View style={{ borderRadius: 24, overflow: "hidden", ...vidrio }}>
-        <MapaReal alto={220} interactivo={false} puntos={real.puntos} rutas={real.rutas} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Ver la ruta en el mapa" onPress={verMapa}
-          style={{ position: "absolute", left: 10, right: 10, bottom: 10, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.94)",
-            flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 }}>
-          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: C.naranja }} />
-          <Text style={{ flex: 1, fontSize: 13.5, color: C.texto, fontWeight: "600" }} numberOfLines={1}>{estado}</Text>
-          <Text style={{ fontWeight: "800", color: C.marino }}>Ver mapa ›</Text>
-        </Pressable>
-      </View>
-    ) : (
-    <Pressable accessibilityRole="button" accessibilityLabel="Ver la ruta en el mapa" onPress={verMapa}
-      style={{ borderRadius: 24, overflow: "hidden", ...vidrio }}>
-      <Svg width="100%" height={190} viewBox="0 0 358 190" preserveAspectRatio="xMidYMid slice">
-        <Rect width={358} height={190} fill="#E8EFE6" />
-        <Path d="M0 40 C80 30 160 55 240 40 S340 35 358 30 V0 H0Z" fill="#D5E6CC" />
-        <G stroke="#fff" strokeWidth={9} fill="none" strokeLinecap="round">
-          <Path d="M-10 120 C80 112 160 130 260 118 S340 110 370 116" /><Path d="M120 -10 L140 200" /><Path d="M250 -10 C240 60 270 130 255 200" />
-        </G>
-        <G stroke="#fff" strokeWidth={4} fill="none"><Path d="M-10 75 H370" /><Path d="M60 -10 V200" /><Path d="M310 -10 V200" /><Path d="M-10 165 H370" /></G>
-        <Path d="M70 70 C110 70 130 112 175 112 S250 100 292 58" stroke={C.marino} strokeWidth={5} fill="none" strokeLinecap="round" strokeDasharray="2 9" />
-        {recorrido ? <Path d={recorrido} stroke={C.naranja} strokeWidth={5} fill="none" strokeLinecap="round" /> : null}
-        <G transform="translate(70 70)">
-          <Circle r={20} fill={C.lima} opacity={0.35} /><Circle r={15} fill={C.marino} />
-          <Path d="M0 -9 L2.6 -2.8 L9.3 -2.8 L3.9 1.2 L5.9 7.6 L0 3.8 L-5.9 7.6 L-3.9 1.2 L-9.3 -2.8 L-2.6 -2.8Z" fill={C.lima} />
-        </G>
-        <G transform="translate(292 58)">
-          <Path d="M0 -26 C-11 -26 -17 -18 -17 -10 C-17 2 0 14 0 14 C0 14 17 2 17 -10 C17 -18 11 -26 0 -26Z" fill="#1E8A4C" />
-          <Path d="M-7 -10 L0 -16 L7 -10 V-3 H-7Z" fill="#fff" />
-        </G>
-        <G transform={`translate(${pos[0]} ${pos[1]})`}>
-          <Circle r={14} fill={C.naranja} stroke="#fff" strokeWidth={3} />
-          <Path d="M-7 -4h8v7h-8z M1 -1h3l3 3v1h-6z" fill="#fff" />
-        </G>
-      </Svg>
-      <View style={{ position: "absolute", left: 10, top: 10, backgroundColor: "rgba(255,255,255,0.88)", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 }}>
-        <Text style={{ fontSize: 12, fontWeight: "800", color: C.texto }}>★ {o.tienda.nombre}</Text>
-        <Text style={{ fontSize: 11, color: C.gris }}>donde compraste</Text>
-      </View>
-      <View style={{ position: "absolute", right: 10, top: 86, backgroundColor: "rgba(255,255,255,0.88)", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4, maxWidth: 150 }}>
-        <Text style={{ fontSize: 12, fontWeight: "800", color: C.texto }}>Tu casa</Text>
-        <Text style={{ fontSize: 11, color: C.gris }} numberOfLines={1}>{o.cliente.direccion}</Text>
-      </View>
-      <View style={{ position: "absolute", left: 10, right: 10, bottom: 10, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.9)",
-        flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 }}>
+    <View style={{ borderRadius: 24, overflow: "hidden", ...vidrio }}>
+      {/* sin coordenadas todavía, el mapa se centra en Caracas hasta que se confirme la ubicación de la casa */}
+      <MapaReal alto={220} interactivo={false} puntos={puntos} rutas={rutas} />
+      {!casa ? (
+        <View style={{ position: "absolute", left: 10, top: 10, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 }}>
+          <Text style={{ fontSize: 12, fontWeight: "800", color: C.texto }}>Ubicación de tu casa por confirmar</Text>
+        </View>
+      ) : null}
+      <Pressable accessibilityRole="button" accessibilityLabel="Ver la ruta en el mapa" onPress={verMapa}
+        style={{ position: "absolute", left: 10, right: 10, bottom: 10, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.94)",
+          flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 }}>
         <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: C.naranja }} />
         <Text style={{ flex: 1, fontSize: 13.5, color: C.texto, fontWeight: "600" }} numberOfLines={1}>{estado}</Text>
         <Text style={{ fontWeight: "800", color: C.marino }}>Ver mapa ›</Text>
-      </View>
-    </Pressable>
-    )}
-    </>
+      </Pressable>
+    </View>
   );
 }
 
@@ -276,8 +222,9 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
   const { perfil } = useSession();
   const avisos = useAvisos();
   const [chatNuevos, setChatNuevos] = useState(0);
-  const [banners, setBanners] = useState<{ aha: Banner[]; aliados: Banner[] }>({ aha: [], aliados: [] });
-  useEffect(() => { api<{ aha: Banner[]; aliados: Banner[] }>("/banners").then(setBanners).catch(() => {}); }, []);
+  const banners = useBanners();
+  const ui = useInterfaz();
+  const ini = ui?.inicio?.cliente;
   useEffect(() => {
     if (!o) return;
     let vivo = true;
@@ -287,9 +234,8 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
     return () => { vivo = false; clearInterval(t); };
   }, [o?.id]);
   const nombre = perfil?.nombre.split(" ")[0] ?? "";
-  const ini = (perfil?.nombre ?? "?").split(" ").filter(Boolean).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
+  const iniciales = (perfil?.nombre ?? "?").split(" ").filter(Boolean).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
   const accion = o ? pendiente(o) : null;
-  const anchoBanner = Math.min(width, 520) - 70;
 
   function programar() {
     if (o && o.reprogramar?.puede) nav.push("reprogramar", { id: o.id });
@@ -308,23 +254,28 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#F2F4F9" }}>
-      {/* brillo suave de fondo */}
-      <View style={{ position: "absolute", top: -120, left: -80, width: 360, height: 360, borderRadius: 180, backgroundColor: "#EEF2B8", opacity: 0.7 }} />
-      <View style={{ position: "absolute", top: -60, right: -120, width: 320, height: 320, borderRadius: 160, backgroundColor: "#DCE0F7", opacity: 0.7 }} />
+    <View style={{ flex: 1, backgroundColor: C.fondo }}>
+      {/* brillo suave de fondo: sigue a los colores del panel y del tema de temporada */}
+      <View style={{ position: "absolute", top: -120, left: -80, width: 360, height: 360, borderRadius: 180, backgroundColor: C.lima, opacity: 0.2 }} />
+      <View style={{ position: "absolute", top: -60, right: -120, width: 320, height: 320, borderRadius: 160, backgroundColor: C.marino, opacity: 0.1 }} />
+      <DecoracionTema />
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: insets.bottom + 120, gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <HamburguesaCliente claro />
           <Pressable accessibilityRole="button" accessibilityLabel="Mi cuenta" onPress={() => nav.push("miCuenta")}
             style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", ...vidrio }}>
-            <Text style={{ fontWeight: "900", color: C.marino }}>{ini}</Text>
+            <Text style={{ fontWeight: "900", color: C.marino }}>{iniciales}</Text>
           </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 20, fontWeight: "800", color: C.texto }}>Hola, {nombre}</Text>
-            <Text style={{ fontSize: 13, color: C.gris }}>Bienvenido a AHA HOME</Text>
+            <Text style={{ fontSize: 13, color: C.gris }} numberOfLines={1}>{ini?.saludo ?? "Bienvenido a AHA HOME"}</Text>
           </View>
-          <Logo size={34} conFondo={false} />
-          <Text style={{ fontWeight: "900", color: C.marino, fontSize: 15 }}>AHA HOME</Text>
+          <Logo size={38} conFondo={false} />
         </View>
+
+        <SaludoTema />
+        <AvisoPanel />
+        <AvisoCorreo />
 
         <View style={{ flexDirection: "row", gap: 10 }}>
           <Acceso dibujo={<Calendario size={74} />} titulo="Programar instalación" sub={o?.reprogramar?.puede ? "Elige día y hora" : "Ver tu cita"} onPress={programar} />
@@ -356,51 +307,10 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
           </View>
         )}
 
-        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }}
-          contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }} snapToInterval={Math.min(width, 520) - 22} decelerationRate="fast">
-          {banners.aha.map((m) => (
-            <Pressable key={m.id} disabled={!m.enlace} onPress={() => abrirBanner(m)} style={{ width: Math.min(width, 520) - 32, borderRadius: 22, backgroundColor: C.marino, padding: 14,
-              flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.14)", alignItems: "center", justifyContent: "center" }}>
-                <Logo size={30} conFondo={false} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: C.lima, fontWeight: "900", fontSize: 16 }}>{m.titulo}</Text>
-                <Text style={{ color: "#DCDEF0", fontSize: 13.5 }}>{m.texto}</Text>
-              </View>
-            </Pressable>
-          ))}
-        </ScrollView>
-
-        {banners.aliados.length ? <Text style={{ fontSize: 20, fontWeight: "800", color: C.texto, marginTop: 4 }}>Alianzas y beneficios</Text> : null}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
-          snapToInterval={anchoBanner + 12} decelerationRate="fast">
-          {banners.aliados.map((a) => <TarjetaAliado key={a.id} a={a} ancho={anchoBanner} />)}
-        </ScrollView>
+        {ini?.banners !== false ? <CarruselAha banners={banners.aha} /> : null}
+        {ini?.aliados !== false ? <CarruselAliados banners={banners.aliados} titulo={ini?.titulo_aliados ?? "Alianzas y beneficios"} /> : null}
       </ScrollView>
       <MenuFlotanteCliente activo="inicio" onCentro={() => (o ? nav.push("rastreo", { id: o.id }) : nav.push("misPedidos"))} />
     </View>
-  );
-}
-
-export function TarjetaAliado({ a, ancho }: { a: Banner; ancho: number }) {
-  const col = COLOR_BANNER[a.color] ?? COLOR_BANNER.lima;
-  return (
-    <Pressable accessibilityRole={a.enlace ? "link" : undefined} disabled={!a.enlace} onPress={() => abrirBanner(a)}
-      style={{ width: ancho, height: 150, borderRadius: 22, backgroundColor: col.fondo, padding: 16, overflow: "hidden" }}>
-      {a.etiqueta ? <Text style={{ color: col.texto, fontSize: 11, fontWeight: "900", letterSpacing: 0.6, opacity: 0.85 }}>{a.etiqueta}</Text> : null}
-      <Text style={{ color: col.texto, fontSize: 20, fontWeight: "800", marginTop: 6, maxWidth: "62%" }} numberOfLines={2}>{a.titulo}</Text>
-      {a.texto ? <Text style={{ color: col.texto, fontSize: 12.5, maxWidth: "62%", opacity: 0.9 }} numberOfLines={2}>{a.texto}</Text> : null}
-      {a.boton ? (
-        <View style={{ position: "absolute", left: 16, bottom: 16, borderRadius: 15, paddingHorizontal: 14, height: 30, justifyContent: "center", backgroundColor: col.boton }}>
-          <Text style={{ fontSize: 12, fontWeight: "900", color: col.botonTexto }}>{a.boton}</Text>
-        </View>
-      ) : null}
-      <View style={{ position: "absolute", right: 16, top: 33, width: 84, height: 84, borderRadius: 22, overflow: "hidden", alignItems: "center", justifyContent: "center",
-        borderWidth: a.imagen ? 0 : 2, borderStyle: "dashed", borderColor: "rgba(255,255,255,0.6)", backgroundColor: a.imagen ? C.blanco : "rgba(255,255,255,0.18)" }}>
-        {a.imagen ? <Image source={{ uri: fileUrl(a.imagen) ?? undefined }} style={{ width: 84, height: 84 }} resizeMode="contain" />
-          : <Text style={{ fontSize: 11, fontWeight: "800", color: col.texto, textAlign: "center" }}>LOGO DEL{"\n"}ALIADO</Text>}
-      </View>
-    </Pressable>
   );
 }

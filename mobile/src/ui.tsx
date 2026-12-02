@@ -10,13 +10,37 @@ import Svg, { G, Path, Rect } from "react-native-svg";
 
 import { fileUrl } from "./api";
 import { useNav } from "./nav";
+import { DecoracionTema } from "./temporada";
 
 export const C = {
   marino: "#21244D", marinoOscuro: "#1A1C3D", marinoSuave: "#2E3266", lima: "#CFD72A", limaSuave: "#F1F3D4",
   fondo: "#F4F7FB", blanco: "#FFFFFF", texto: "#1A1C3D", gris: "#4A5568", linea: "#E2E8F0", borde: "#CBD5E1",
   ok: "#167A45", okSuave: "#E7F6EE", alerta: "#C2410C", alertaSuave: "#FFF1E8", error: "#B42318", errorSuave: "#FDECEC",
-  naranja: "#C8461B", naranjaSuave: "#FFF4EC",
+  naranja: "#C8461B", naranjaSuave: "#FFF4EC", oscuro: "#121A2E",
 };
+
+/** Estilo visual de la app, elegido en el panel (Diseño de la app): «clasico» o «glass» (vidrio translúcido). */
+export const ESTILO = { glass: false };
+
+/** Superficie de tarjeta según el estilo: blanca con borde, o vidrio translúcido con brillo y sombra suave. */
+export function superficie(radio = 16): ViewStyle {
+  return ESTILO.glass
+    ? { backgroundColor: "rgba(255,255,255,0.64)", borderWidth: 1, borderColor: "rgba(255,255,255,0.95)", borderRadius: Math.max(radio, 22),
+        shadowColor: C.marino, shadowOpacity: 0.1, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 3 }
+    : { backgroundColor: C.blanco, borderWidth: 1, borderColor: C.linea, borderRadius: radio };
+}
+
+/** Fondo del estilo glass: dos manchas de color suaves detrás del contenido, para que el vidrio se note. */
+export function FondoVidrio() {
+  if (!ESTILO.glass) return null;
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, overflow: "hidden" }}>
+      <View style={{ position: "absolute", top: 40, left: -120, width: 380, height: 380, borderRadius: 190, backgroundColor: C.lima, opacity: 0.22 }} />
+      <View style={{ position: "absolute", top: 300, right: -140, width: 360, height: 360, borderRadius: 180, backgroundColor: "#8E9AF0", opacity: 0.22 }} />
+      <View style={{ position: "absolute", bottom: -80, left: 20, width: 300, height: 300, borderRadius: 150, backgroundColor: C.naranja, opacity: 0.1 }} />
+    </View>
+  );
+}
 
 export type Icono = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -46,7 +70,11 @@ export function Pantalla({ titulo, subtitulo, children, volver = true, derecha, 
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: fondo }}>
-      <View style={{ backgroundColor: C.marino, paddingTop: insets.top + 8, paddingBottom: 14, paddingHorizontal: 8, flexDirection: "row", alignItems: "center" }}>
+      <FondoVidrio />
+      <DecoracionTema />
+      <View style={{ backgroundColor: C.marino, paddingTop: insets.top + 8, paddingBottom: 14, paddingHorizontal: 8, flexDirection: "row", alignItems: "center",
+        ...(ESTILO.glass ? { borderBottomLeftRadius: 26, borderBottomRightRadius: 26, shadowColor: C.marino, shadowOpacity: 0.25, shadowRadius: 16,
+          shadowOffset: { width: 0, height: 8 }, elevation: 6, zIndex: 2 } : null) }}>
         {volver && nav.canGoBack ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={nav.back} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
             <Ionicons name="chevron-back" size={26} color={C.blanco} />
@@ -60,22 +88,27 @@ export function Pantalla({ titulo, subtitulo, children, volver = true, derecha, 
         <View style={{ minWidth: 44, alignItems: "center", flexDirection: "row", justifyContent: "flex-end" }}>{derecha}</View>
       </View>
       <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: (abajo ? 16 : 32 + insets.bottom), gap: 14 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: (abajo ? (ESTILO.glass ? 110 + insets.bottom : 16) : 32 + insets.bottom), gap: 14 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refrescando} onRefresh={onRefresh} /> : undefined}
       >
         {children}
       </ScrollView>
       {pie ? <View style={{ padding: 16, paddingBottom: (abajo ? 16 : 16 + insets.bottom), borderTopWidth: 1, borderTopColor: C.linea, backgroundColor: C.blanco }}>{pie}</View> : null}
-      {abajo ? <View style={{ paddingBottom: insets.bottom, backgroundColor: C.blanco, borderTopWidth: 1, borderTopColor: C.linea }}>{abajo}</View> : null}
+      {abajo ? (ESTILO.glass ? (
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 14, paddingBottom: insets.bottom + 12, zIndex: 10, elevation: 10 }}>
+          <VeloInferior color={fondo} />
+          <View style={{ borderRadius: 32, overflow: "hidden", backgroundColor: C.blanco,
+            shadowColor: C.marino, shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 8 }}>{abajo}</View>
+        </View>
+      ) : <View style={{ paddingBottom: insets.bottom, backgroundColor: C.blanco, borderTopWidth: 1, borderTopColor: C.linea }}>{abajo}</View>) : null}
     </View>
   );
 }
 
 export function Tarjeta({ children, style, oscura }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; oscura?: boolean }) {
   return (
-    <View style={[{ backgroundColor: oscura ? C.marino : C.blanco, borderRadius: 16, padding: 16, gap: 10,
-      borderWidth: oscura ? 0 : 1, borderColor: C.linea }, style]}>{children}</View>
+    <View style={[oscura ? { backgroundColor: C.marino, borderRadius: ESTILO.glass ? 22 : 16, borderWidth: 0 } : superficie(16), { padding: 16, gap: 10 }, style]}>{children}</View>
   );
 }
 
@@ -97,7 +130,7 @@ export function Boton({ titulo, onPress, tipo = "principal", icono, cargando, de
 }) {
   const estilos = {
     principal: { bg: C.marino, fg: C.blanco, borde: C.marino },
-    secundario: { bg: C.blanco, fg: C.marino, borde: C.marino },
+    secundario: ESTILO.glass ? { bg: "rgba(255,255,255,0.7)", fg: C.marino, borde: "rgba(33,36,77,0.22)" } : { bg: C.blanco, fg: C.marino, borde: C.marino },
     peligro: { bg: C.blanco, fg: C.error, borde: C.borde },
     lima: { bg: C.lima, fg: C.marino, borde: C.lima },
     exito: { bg: C.ok, fg: C.blanco, borde: C.ok },
@@ -278,6 +311,16 @@ export function BotonCuenta() {
       style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
       <Ionicons name="person-circle-outline" size={26} color={C.blanco} />
     </Pressable>
+  );
+}
+
+/** Velo a todo el ancho detrás del menú flotante: lo que pasa por detrás se desvanece y no asoma por los lados. */
+export function VeloInferior({ color = C.fondo }: { color?: string }) {
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: -28 }}>
+      {[0.2, 0.45, 0.7, 0.9].map((o) => <View key={o} style={{ height: 7, backgroundColor: color, opacity: o }} />)}
+      <View style={{ flex: 1, backgroundColor: color }} />
+    </View>
   );
 }
 

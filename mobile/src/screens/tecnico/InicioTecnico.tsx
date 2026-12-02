@@ -11,8 +11,11 @@ import { BotonChat } from "../cliente/InicioActivo";
 import { useNav } from "../../nav";
 import { useSession } from "../../session";
 import type { Orden, Persona } from "../../types";
-import { Aviso, Boton, C, Campana, Cargando, Etiqueta, MenuHamburguesa, Pantalla, Tarjeta, Texto, Titulo } from "../../ui";
+import { Aviso, Boton, C, Campana, Cargando, Etiqueta, MenuHamburguesa, Pantalla, superficie, Tarjeta, Texto, Titulo } from "../../ui";
 import { AvisoPanel } from "../../AvisoPanel";
+import { CarruselAha, CarruselAliados, useBanners } from "../../banners";
+import { useInterfaz } from "../../interfaz";
+import { SaludoTema } from "../../temporada";
 
 export type Hoy = {
   fecha: string; rol: "tecnico" | "ayudante"; grupo: string | null; grupo_de_guardia_hoy: string; de_guardia: boolean; verificado: boolean;
@@ -125,12 +128,15 @@ export default function InicioTecnico() {
     } catch (x: any) { setError(x.message); }
   }
   const anchoTarjeta = Math.min(width, 560) - 32 - (hoy?.pendientes.length ? 28 : 0);
+  const banners = useBanners();
+  const ini = useInterfaz()?.inicio?.tecnico;
   const estadoGuardia = !hoy ? "" : hoy.ausente ? "NO DISPONIBLE" : hoy.respaldo_activo ? "RESPALDO ACTIVO" : hoy.de_guardia ? "ACTIVA" : "DESCANSO";
   const colorGuardia = !hoy ? C.gris : hoy.ausente ? C.error : hoy.de_guardia || hoy.respaldo_activo ? C.ok : C.gris;
 
   return (
-    <Pantalla titulo="AHA HOME" subtitulo={hoy?.tienda} volver={false} onRefresh={cargar}
+    <Pantalla titulo={esAyudante ? "AHA HOME Ayudante" : "AHA HOME Técnico"} subtitulo={hoy?.tienda} volver={false} onRefresh={cargar}
       izquierda={<HamburguesaTecnico />} derecha={<Campana />} abajo={<MenuTecnico activo="inicio" />}>
+      <SaludoTema />
       <AvisoPanel />
       {!hoy ? (error ? <Aviso texto={error} /> : <Cargando />) : (
         <>
@@ -159,13 +165,14 @@ export default function InicioTecnico() {
               </View>
               {esAyudante && hoy.jefe ? <Text style={{ color: C.gris, fontSize: 13 }}>Sales con: {hoy.jefe.nombre}</Text> : null}
             </View>
-            {hoy.supervisor ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={`Llamar al supervisor ${hoy.supervisor.nombre}`}
-                onPress={() => Linking.openURL(`tel:${hoy.supervisor!.telefono}`)}
-                style={{ minHeight: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: C.naranja, flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Ionicons name="call" size={17} color={C.blanco} /><Text style={{ color: C.blanco, fontWeight: "900", fontSize: 13 }}>SUPERVISOR</Text>
-              </Pressable>
-            ) : null}
+            {/* contacto siempre a mano: llama al supervisor; si no hay uno con teléfono, abre el chat con AHA HOME */}
+            <Pressable accessibilityRole="button"
+              accessibilityLabel={hoy.supervisor?.telefono ? `Llamar al supervisor ${hoy.supervisor.nombre}` : "Hablar con AHA HOME"}
+              onPress={() => (hoy.supervisor?.telefono ? Linking.openURL(`tel:${hoy.supervisor.telefono}`) : nav.push("soporte"))}
+              style={{ minHeight: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: C.naranja, flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Ionicons name={hoy.supervisor?.telefono ? "call" : "headset"} size={17} color={C.blanco} />
+              <Text style={{ color: C.blanco, fontWeight: "900", fontSize: 13 }}>{hoy.supervisor?.telefono ? "SUPERVISOR" : "AHA HOME"}</Text>
+            </Pressable>
           </Tarjeta>
 
           {!esAyudante && hoy.verificado ? (
@@ -177,13 +184,7 @@ export default function InicioTecnico() {
                 </Tarjeta>
               ) : null
             ) : (
-              <Tarjeta>
-                <Texto negrita>Hoy estás de descanso</Texto>
-                <Texto gris size={14}>Si puedes trabajar, ofrécete como respaldo: el centro de control te activa si faltan técnicos.</Texto>
-                <Boton titulo={hoy.respaldo ? "Ya no estoy disponible hoy" : "Estoy disponible como respaldo hoy"} tipo={hoy.respaldo ? "secundario" : "lima"}
-                  icono={hoy.respaldo ? "close" : "hand-right"} onPress={() => accion("/tecnico/respaldo", { disponible: !hoy.respaldo })} />
-                {hoy.respaldo ? <Etiqueta texto="Ofrecido como respaldo · esperando activación" tono="ok" /> : null}
-              </Tarjeta>
+              <TarjetaRespaldo activo={hoy.respaldo} cargando={cargando} onCambiar={() => accion("/tecnico/respaldo", { disponible: !hoy.respaldo })} />
             )
           ) : null}
           <Aviso texto={error} />
@@ -197,12 +198,21 @@ export default function InicioTecnico() {
                 <TarjetaOrden key={p.id} o={p} ancho={anchoTarjeta} esAyudante={esAyudante} cargando={cargando} accion={accion} retirar={retirar} />
               ))}
             </ScrollView>
-          ) : <Aviso tono="info" texto={hoy.completadas ? `¡Listo por hoy! Completaste ${hoy.completadas} orden(es).` : "No tienes órdenes para hoy."} />}
+          ) : <SinOrden completadas={hoy.completadas} deGuardia={hoy.de_guardia || hoy.respaldo_activo} />}
 
           {hoy.pendientes.length ? (
             <Text style={{ fontSize: 15, fontWeight: "900", color: C.texto }}>ÓRDENES PENDIENTES <Text style={{ fontWeight: "500", color: C.gris }}>(hoy)</Text></Text>
           ) : null}
           {hoy.pendientes.map((p) => <FilaPendiente key={p.id} o={p} />)}
+
+          {/* novedades de AHA HOME para los profesionales (banners del panel con «para: profesional» o «todos») */}
+          {ini?.banners !== false && banners.aha.length + banners.aliados.length ? (
+            <>
+              <Text style={{ fontSize: 15, fontWeight: "900", color: C.texto }}>{(ini?.titulo_banners ?? "Novedades de AHA HOME").toUpperCase()}</Text>
+              <CarruselAha banners={banners.aha} />
+              <CarruselAliados banners={banners.aliados} titulo="" />
+            </>
+          ) : null}
 
           {!esAyudante && hoy.verificado && (hoy.de_guardia || hoy.respaldo_activo) && !hoy.ausente ? (
             <Boton titulo="No puedo trabajar hoy" tipo="peligro" icono="close-circle" onPress={() => accion("/tecnico/ausencia", { disponible: false, motivo: "Avisado desde la app" })} />
@@ -210,6 +220,80 @@ export default function InicioTecnico() {
         </>
       )}
     </Pantalla>
+  );
+}
+
+/** Día de descanso: tarjeta oscura con interruptor para ofrecerse como respaldo (el centro de control lo activa si faltan técnicos). */
+function TarjetaRespaldo({ activo, cargando, onCambiar }: { activo: boolean; cargando: boolean; onCambiar: () => void }) {
+  const OSCURO = C.oscuro, LIMA = C.lima;  // siguen a los colores del panel
+  return (
+    <Pressable accessibilityRole="switch" accessibilityState={{ checked: activo, disabled: cargando }} disabled={cargando}
+      accessibilityLabel={activo ? "Disponible como respaldo hoy. Toca para dejar de estarlo" : "Ofrecerme como respaldo hoy"} onPress={onCambiar}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: OSCURO, borderRadius: 28, padding: 16,
+        borderWidth: 1.5, borderColor: activo ? "#6B7A1F" : "#2C3350", opacity: cargando ? 0.7 : 1, transform: [{ scale: pressed ? 0.98 : 1 }],
+        shadowColor: "#0E1030", shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 6 })}>
+      <View style={{ width: 58, height: 58, borderRadius: 18, alignItems: "center", justifyContent: "center",
+        backgroundColor: activo ? LIMA : "#2A3150", shadowColor: LIMA, shadowOpacity: activo ? 0.45 : 0, shadowRadius: 12, elevation: activo ? 6 : 0 }}>
+        <Ionicons name="flash-outline" size={26} color={activo ? OSCURO : "#A9AFCB"} />
+      </View>
+      <View style={{ flex: 1, gap: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+          <View style={{ width: 11, height: 11, borderRadius: 6, marginTop: 4, backgroundColor: activo ? LIMA : "#6B7089" }} />
+          <Text style={{ flex: 1, color: C.blanco, fontSize: 15, fontWeight: "900", letterSpacing: 0.6 }}>
+            {activo ? "DISPONIBLE COMO RESPALDO" : "HOY ESTÁS DE DESCANSO"}
+          </Text>
+        </View>
+        <Text style={{ color: "#D5D9EC", fontSize: 13, lineHeight: 18 }}>
+          {activo ? "Ofrecido para hoy. El centro de control te activa si faltan técnicos." : "Activa el interruptor si puedes trabajar hoy como respaldo."}
+        </Text>
+      </View>
+      <View style={{ width: 66, height: 38, borderRadius: 19, padding: 4, justifyContent: "center", alignItems: activo ? "flex-end" : "flex-start",
+        backgroundColor: activo ? LIMA : "#3A4163" }}>
+        <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: activo ? OSCURO : "#8A90AD" }}>
+          <Ionicons name="flash" size={16} color={activo ? LIMA : OSCURO} />
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+/** Sin orden activa: la misma tarjeta de la orden (cabecera azul), con lo que puede hacer mientras tanto. */
+function SinOrden({ completadas, deGuardia }: { completadas: number; deGuardia: boolean }) {
+  const nav = useNav();
+  const hoyTxt = new Date().toLocaleDateString("es-VE", { weekday: "long", day: "numeric", month: "long" });
+  const Atajo = ({ icono, texto, ruta }: { icono: React.ComponentProps<typeof Ionicons>["name"]; texto: string; ruta: string }) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={texto} onPress={() => nav.push(ruta as any)}
+      style={({ pressed }) => ({ flex: 1, minHeight: 74, ...superficie(14), borderRadius: 14, ...(pressed ? { backgroundColor: "#EEF0F7" } : null),
+        alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 4 })}>
+      <Ionicons name={icono} size={22} color={C.marino} />
+      <Text style={{ fontSize: 12.5, fontWeight: "800", color: C.texto, textAlign: "center" }}>{texto}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ ...superficie(16), overflow: "hidden" }}>
+      <View style={{ backgroundColor: C.marino, paddingVertical: 10, paddingHorizontal: 12, alignItems: "center" }}>
+        <Text style={{ color: C.blanco, fontSize: 17, fontWeight: "900" }}>{completadas ? "¡LISTO POR HOY!" : "SIN ORDEN ACTIVA"}</Text>
+        <Text style={{ color: "#DCDEF0", fontSize: 12.5 }}>{hoyTxt.charAt(0).toUpperCase() + hoyTxt.slice(1)}</Text>
+      </View>
+      <View style={{ padding: 14, gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: completadas ? "#E3F4EA" : "#F1F4D2", alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name={completadas ? "checkmark-done" : "calendar-clear-outline"} size={26} color={completadas ? C.ok : C.marino} />
+          </View>
+          <Text style={{ flex: 1, color: C.texto, fontSize: 14.5 }}>
+            {completadas ? `Completaste ${completadas} orden(es) hoy. ¡Buen trabajo!`
+              : deGuardia ? "Estás de guardia. Cuando te asignen una orden aparecerá aquí con su hora, el cliente y los botones de cada paso."
+              : "No tienes órdenes para hoy. Cuando te asignen una, aparecerá aquí con su hora, el cliente y los botones de cada paso."}
+          </Text>
+        </View>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Atajo icono="map-outline" texto="Mi ruta" ruta="mapaTecnico" />
+          <Atajo icono="document-text-outline" texto="Órdenes" ruta="ordenesTecnico" />
+          <Atajo icono="school-outline" texto="Formación" ruta="formacion" />
+          <Atajo icono="wallet-outline" texto="Cuenta de pago" ruta="cuentaPago" />
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -246,7 +330,7 @@ function TarjetaOrden({ o, activa, ancho, esAyudante, cargando, accion, retirar 
     ] : []),
   ];
   return (
-    <View style={{ width: ancho, backgroundColor: C.blanco, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: C.linea, opacity: activa ? 1 : 0.92 }}>
+    <View style={{ width: ancho, ...superficie(16), overflow: "hidden", opacity: activa ? 1 : 0.92 }}>
       <View style={{ backgroundColor: C.marino, paddingVertical: 10, paddingHorizontal: 12, flexDirection: "row", alignItems: "center" }}>
         <View style={{ width: 44 }} />
         <View style={{ flex: 1, alignItems: "center" }}>
