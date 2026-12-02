@@ -400,6 +400,37 @@
       <div class="migas"><a href="#${esc(destino)}" style="color:inherit">${esc(modulo)}</a> › <b>Perfil</b></div></div>`;
   }
 
+  // Perfiles en dos columnas parejas: las tarjetas de abajo de la columna más larga pasan al final de la más corta
+  // mientras eso reduzca la diferencia (las de arriba no se mueven). Se recalcula al cambiar el tamaño o al cargar fotos.
+  function equilibrarColumnas(raiz = document) {
+    raiz.querySelectorAll(".pf-cols").forEach((cols) => {
+      const [a, b] = cols.children; if (!a || !b) return;
+      if (!cols.dataset.orden) {  // el reparto original, para volver a él antes de recalcular
+        [...a.children].forEach((x, i) => { x.dataset.col = "0"; x.dataset.pos = i; });
+        [...b.children].forEach((x, i) => { x.dataset.col = "1"; x.dataset.pos = i; });
+        cols.dataset.orden = "1";
+      }
+      const orden = (col) => [...cols.querySelectorAll(`[data-col="${col}"]`)].sort((x, y) => x.dataset.pos - y.dataset.pos);
+      orden(0).forEach((x) => a.appendChild(x)); orden(1).forEach((x) => b.appendChild(x));
+      if (getComputedStyle(cols).gridTemplateColumns.split(" ").length < 2) return;  // en pantallas angostas va una sola columna
+      const alto = (c) => c.getBoundingClientRect().height;
+      for (let n = 0; n < 12; n++) {
+        const [larga, corta] = alto(a) >= alto(b) ? [a, b] : [b, a];
+        const dif = alto(larga) - alto(corta);
+        // De la mitad de abajo de la columna larga, la tarjeta que mejor empareja al pasarla al final de la corta
+        const cand = [...larga.children].slice(Math.max(1, Math.floor(larga.children.length / 2)));
+        let mejor = null, resto = dif;
+        for (const x of cand) { const r = Math.abs(dif - 2 * (x.getBoundingClientRect().height + 14)); if (r < resto) { resto = r; mejor = x; } }
+        if (!mejor || resto >= dif - 8) break;  // ya no se empareja más
+        corta.appendChild(mejor);
+      }
+    });
+  }
+  let _eqT; window.addEventListener("resize", () => { clearTimeout(_eqT); _eqT = setTimeout(() => equilibrarColumnas(), 150); });
+  new MutationObserver(() => { const c = document.querySelector(".main .pf-cols:not([data-orden])"); if (c) requestAnimationFrame(() => {
+    equilibrarColumnas(); c.querySelectorAll("img").forEach((im) => im.complete || im.addEventListener("load", () => equilibrarColumnas(), { once: true })); }); })
+    .observe(document.getElementById("app") || document.body, { childList: true, subtree: true });
+
   // ---------- Visor flotante de archivos (fotos y PDF) sin salir del panel ----------
   // Ventana que se puede mover (arrastrando la barra), cambiar de tamaño y maximizar; con zoom, giro y paso entre archivos.
   function enlazarVisor(raiz) {
