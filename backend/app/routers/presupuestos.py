@@ -104,10 +104,20 @@ def exigir_listo(o: Orden) -> None:
         raise HTTPException(409, f"Esta orden requiere inspección: no se puede retirar ni instalar todavía ({estado}).")
 
 
+MODALIDADES = {"cuenta": "Cuenta bancaria", "pago_movil": "Solo pago móvil", "ambos": "Cuenta bancaria y pago móvil"}
+
+
 def cuenta_tecnico(t: Tecnico) -> dict:
-    return {"banco": t.cuenta_banco, "tipo": t.cuenta_tipo, "numero": t.cuenta_numero, "titular": t.cuenta_titular,
-            "cedula": t.cuenta_cedula, "pago_movil_telefono": t.pago_movil_telefono, "pago_movil_banco": t.pago_movil_banco,
-            "registrada": bool((t.cuenta_banco and t.cuenta_numero) or (t.pago_movil_telefono and t.pago_movil_banco))}
+    """Dónde se le paga al profesional. El banco se guarda con su código (0134…); «banco_texto» es «0134 · Banesco»."""
+    from ..models import BANCO_TEXTO
+    modalidad = t.cuenta_modalidad or "ambos"
+    con_cuenta = bool(t.cuenta_banco and t.cuenta_numero)
+    con_pm = bool(t.pago_movil_telefono and t.pago_movil_banco)
+    registrada = con_cuenta if modalidad == "cuenta" else con_pm if modalidad == "pago_movil" else (con_cuenta or con_pm)
+    return {"banco": t.cuenta_banco, "banco_texto": BANCO_TEXTO.get(t.cuenta_banco, t.cuenta_banco), "tipo": t.cuenta_tipo, "numero": t.cuenta_numero,
+            "titular": t.cuenta_titular, "cedula": t.cuenta_cedula, "pago_movil_telefono": t.pago_movil_telefono, "pago_movil_banco": t.pago_movil_banco,
+            "pago_movil_banco_texto": BANCO_TEXTO.get(t.pago_movil_banco, t.pago_movil_banco), "modalidad": modalidad,
+            "modalidad_texto": MODALIDADES.get(modalidad, modalidad), "desde_app": bool(t.cuenta_desde_app), "registrada": registrada}
 
 
 def _iso(x):
@@ -382,6 +392,7 @@ def listar(estado: str | None = None, user: User = Depends(require("tecnico_supe
 # ---------- Cuenta bancaria del técnico ----------
 
 class Cuenta(BaseModel):
+    modalidad: str = Field(default="", max_length=12)  # cuenta | pago_movil | ambos (vacío = no cambia)
     banco: str = Field(default="", max_length=60)
     tipo: str = Field(default="", max_length=20)
     numero: str = Field(default="", max_length=30)
@@ -391,18 +402,66 @@ class Cuenta(BaseModel):
     pago_movil_banco: str = Field(default="", max_length=60)
 
 
-@router.get("/tecnico/cuenta-bancaria")  # el técnico solo la ve; la registra la oficina
+@router.get("/tecnico/cuenta-bancaria")  # la registra la oficina; el profesional la ve y, si la oficina se lo permite, la carga él
 def ver_cuenta(user: User = Depends(require("tecnico")), db: Session = Depends(get_db)):
-    return cuenta_tecnico(user.tecnico)
+    from ..models import BANCOS_VE
+    return cuenta_tecnico(user.tecnico) | {"bancos": [{"codigo": c, "nombre": n} for c, n in BANCOS_VE], "modalidades": MODALIDADES}
+
+
+@router.put("/tecnico/cuenta-bancaria")
+def cargar_cuenta_desde_app(body: Cuenta, user: User = Depends(require("tecnico")), db: Session = Depends(get_db)):
+    """El profesional carga su cuenta o su pago móvil desde la app, solo si la oficina se lo permitió en su perfil."""
+    from ..models import PerfilCambio
+    t = user.tecnico
+    if not t.cuenta_desde_app:
+        raise HTTPException(403, "Tus datos de pago los registra la oficina. Pídeles que te permitan cargarlos desde la app.")
+    guardar_cuenta_de(t, body)
+    db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="cargó desde la app su cuenta de pago", despues=cuenta_tecnico(t)["modalidad_texto"]))
+    db.commit()
+    return cuenta_tecnico(t)
+
+
+def _banco(valor: str, antes: str, que: str) -> str:
+    """Acepta el código de un banco de la lista (0134) o el valor que ya tenía guardado (datos viejos escritos a mano)."""
+    from ..models import BANCO_TEXTO
+    v = (valor or "").strip()
+    if not v or v in BANCO_TEXTO or v == (antes or ""):
+        return v
+    cod = v.split("·")[0].strip()[:4]
+    if cod in BANCO_TEXTO:
+        return cod
+    import unicodedata
+    from ..models import BANCOS_VE
+    sin = lambda t: unicodedata.normalize("NFD", t).encode("ascii", "ignore").decode().lower().replace("banco ", "").strip()  # noqa: E731
+    por_nombre = {sin(n): c for c, n in BANCOS_VE}
+    if sin(v) in por_nombre:  # «Banco de Venezuela», «banesco»… escrito por su nombre
+        return por_nombre[sin(v)]
+    raise HTTPException(422, f"Elige el banco {que} de la lista")
 
 
 def guardar_cuenta_de(t: Tecnico, body: Cuenta) -> None:
+    from ..models import BANCO_TEXTO
+    if body.modalidad:
+        if body.modalidad not in MODALIDADES:
+            raise HTTPException(422, "Forma de pago inválida")
+        t.cuenta_modalidad = body.modalidad
     numero = "".join(ch for ch in body.numero if ch.isdigit())
     if numero and len(numero) != 20:
         raise HTTPException(422, "El número de cuenta venezolano tiene 20 dígitos")
-    t.cuenta_banco, t.cuenta_tipo, t.cuenta_numero = body.banco.strip(), body.tipo.strip(), numero
+    banco = _banco(body.banco, t.cuenta_banco, "de la cuenta")
+    if numero and not banco and numero[:4] in BANCO_TEXTO:
+        banco = numero[:4]  # el banco sale de los 4 primeros dígitos de la cuenta
+    if numero and banco in BANCO_TEXTO and numero[:4] != banco:
+        raise HTTPException(422, f"La cuenta empieza por {numero[:4]} ({BANCO_TEXTO.get(numero[:4], 'banco desconocido')}) y elegiste {BANCO_TEXTO[banco]}: revisa el banco o el número")
+    tel = "".join(ch for ch in body.pago_movil_telefono if ch.isdigit())
+    if tel.startswith("58") and len(tel) == 12:
+        tel = "0" + tel[2:]
+    if tel and not (len(tel) == 11 and tel.startswith("04")):
+        raise HTTPException(422, "El teléfono del pago móvil debe tener 11 dígitos y empezar por 04 (ej.: 0414-1234567)")
+    pm_banco = _banco(body.pago_movil_banco, t.pago_movil_banco, "del pago móvil")
+    t.cuenta_banco, t.cuenta_tipo, t.cuenta_numero = banco, body.tipo.strip(), numero
     t.cuenta_titular, t.cuenta_cedula = body.titular.strip(), body.cedula.strip()
-    t.pago_movil_telefono, t.pago_movil_banco = body.pago_movil_telefono.strip(), body.pago_movil_banco.strip()
+    t.pago_movil_telefono, t.pago_movil_banco = tel, pm_banco
 
 
 @router.put("/supervisor/tecnicos/{tec_id}/cuenta-bancaria")

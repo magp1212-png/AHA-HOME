@@ -761,3 +761,4 @@ b.acento,.acento{color:var(--acento)}
 .btn-volver:focus-visible{outline:2px solid #CFD72A;outline-offset:2px}
 @media (max-width:640px){.btn-volver .bv-a{display:none}}
 .btn-volver .bv-a{margin-left:-2px}
+.cp-sec{display:contents}.cp-sec[hidden]{display:none}

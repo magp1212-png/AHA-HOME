@@ -34,6 +34,14 @@ ROLES_CAMPO = ("tecnico", "ayudante")
 TIPOS_SERVICIO = ("traslado", "instalacion", "traslado_instalacion")
 TIPO_SERVICIO_TEXTO = {"traslado": "Traslado", "instalacion": "Instalación", "traslado_instalacion": "Traslado e instalación"}
 ZONAS = ("Oeste", "Central", "Este")
+# Bancos de Venezuela y su código: son los 4 primeros dígitos de cada número de cuenta (20 dígitos) y el código del pago móvil
+BANCOS_VE = [("0102", "Banco de Venezuela"), ("0104", "Venezolano de Crédito"), ("0105", "Mercantil"), ("0108", "BBVA Provincial"),
+             ("0114", "Bancaribe"), ("0115", "Banco Exterior"), ("0128", "Banco Caroní"), ("0134", "Banesco"), ("0137", "Banco Sofitasa"),
+             ("0138", "Banco Plaza"), ("0146", "Bangente"), ("0151", "BFC Banco Fondo Común"), ("0156", "100% Banco"), ("0157", "DelSur"),
+             ("0163", "Banco del Tesoro"), ("0166", "Banco Agrícola de Venezuela"), ("0168", "Bancrecer"), ("0169", "R4 Banco Microfinanciero"),
+             ("0171", "Banco Activo"), ("0172", "Bancamiga"), ("0173", "Banco Internacional de Desarrollo"), ("0174", "Banplus"),
+             ("0175", "Banco Digital de los Trabajadores"), ("0177", "Banfanb"), ("0178", "N58 Banco Digital"), ("0191", "Banco Nacional de Crédito (BNC)")]
+BANCO_TEXTO = {c: f"{c} · {n}" for c, n in BANCOS_VE}
 GRUPOS = ("A", "B", "C", "RETEN")
 # Categorías de artículo. Todos se pueden trasladar; se instala solo lo que tiene tarifa de instalación activa.
 TIPOS_EQUIPO = ("nevera", "lavadora", "secadora", "aire_acondicionado", "cocina", "televisor", "otro")
@@ -209,6 +217,8 @@ class Tecnico(Base):
     cuenta_numero: Mapped[str] = mapped_column(String(30), default="")
     cuenta_titular: Mapped[str] = mapped_column(String(120), default="")
     cuenta_cedula: Mapped[str] = mapped_column(String(20), default="")
+    cuenta_modalidad: Mapped[str] = mapped_column(String(12), default="ambos")  # cuenta | pago_movil | ambos: cómo se le paga
+    cuenta_desde_app: Mapped[bool] = mapped_column(Boolean, default=False)       # la oficina le permite cargar o cambiar sus datos desde la app
     pago_movil_telefono: Mapped[str] = mapped_column(String(20), default="")
     pago_movil_banco: Mapped[str] = mapped_column(String(60), default="")
     ausente_motivo: Mapped[str] = mapped_column(String(200), default="")

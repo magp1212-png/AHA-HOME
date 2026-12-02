@@ -522,9 +522,21 @@
     const espec = p.instala && !p.es_ayudante ? bloque("🔧 Módulo técnico instalador", `<div class="pf-sub">Especialidades</div>` + `<div class="pf-tags">${p.catalogo.especialidades.map((e) => `<label class="pf-tag"><input type="checkbox" data-esp="${esc(e)}" ${p.especialidades.includes(e) ? "checked" : ""} ${dis}>${esc(e)}</label>`).join("")}</div>`
       + campo("Herramientas propias", "herramientas", p.herramientas, { ancho: true, ph: "Ej.: bomba de vacío, manómetros, taladro" }), tipoPerfil === "mixto" ? "perfil mixto" : "") : "";
 
-    const cuenta = p.es_ayudante ? "" : bloque("Cuenta de pago", campo("Banco", "c.banco", c.banco) + lista("Tipo", "c.tipo", c.tipo, [["corriente", "Corriente"], ["ahorro", "Ahorro"]], { vacio: "—" })
-      + campo("Número (20 dígitos)", "c.numero", c.numero, { ancho: true }) + campo("Titular", "c.titular", c.titular) + campo("Cédula del titular", "c.cedula", c.cedula)
-      + campo("Pago móvil: teléfono", "c.pago_movil_telefono", c.pago_movil_telefono) + campo("Pago móvil: banco", "c.pago_movil_banco", c.pago_movil_banco), c.registrada ? "✓ registrada" : "sin registrar");
+    // Bancos de Venezuela con su código (0134 · Banesco). Si tenía un banco escrito a mano de antes, se conserva como opción.
+    const bancos = (actual) => [...(actual && !p.catalogo.bancos.some((x) => x.codigo === actual) ? [[actual, `${actual} (escrito a mano: elige uno de la lista)`]] : []),
+      ...p.catalogo.bancos.map((x) => [x.codigo, `${x.codigo} · ${x.nombre}`])];
+    const mod = c.modalidad || "ambos";
+    const cuenta = p.es_ayudante ? "" : bloque("Cuenta de pago",
+      lista("Cómo se le paga", "c.modalidad", mod, [["cuenta", "Cuenta bancaria"], ["pago_movil", "Solo pago móvil"], ["ambos", "Cuenta bancaria y pago móvil"]])
+      + lista("Quién carga los datos", "c.desde_app", String(!!c.desde_app), [["false", "La oficina (aquí en el panel)"], ["true", "El profesional desde su app"]])
+      + `<div class="cp-sec" data-cp="cuenta" ${mod === "pago_movil" ? "hidden" : ""}><div class="pf-sub">Cuenta bancaria</div>`
+      + lista("Banco", "c.banco", c.banco, bancos(c.banco), { vacio: "Elige el banco…", ancho: true }) + lista("Tipo", "c.tipo", c.tipo, [["corriente", "Corriente"], ["ahorro", "Ahorro"]], { vacio: "—" })
+      + campo("Número (20 dígitos)", "c.numero", c.numero, { ph: "0134 0000 00 0000000000" }) + campo("Titular", "c.titular", c.titular) + campo("Cédula del titular", "c.cedula", c.cedula, { ph: "V-12345678" }) + `</div>`
+      + `<div class="cp-sec" data-cp="pm" ${mod === "cuenta" ? "hidden" : ""}><div class="pf-sub">Pago móvil</div>`
+      + campo("Teléfono", "c.pago_movil_telefono", c.pago_movil_telefono, { ph: "0414-1234567" }) + lista("Banco", "c.pago_movil_banco", c.pago_movil_banco, bancos(c.pago_movil_banco), { vacio: "Elige el banco…" })
+      + `<div class="pf-nota total" style="grid-column:1/-1">Usa la cédula del titular de arriba${mod === "pago_movil" ? " (escríbela aunque no tenga cuenta bancaria)" : ""}.</div></div>`
+      + (c.desde_app ? `<div class="pf-nota total" style="grid-column:1/-1">📱 Puede cargar o cambiar estos datos desde su app; cada cambio queda en su historial.</div>` : ""),
+      c.registrada ? `✓ ${esc(c.modalidad_texto || "registrada")}` : "sin registrar");
 
     const img = (u, t) => `<div class="pf-foto">${u ? `<a href="${esc(u)}" target="_blank" data-visor="${esc(t)}"><img src="${esc(u)}" alt="" style="width:96px;height:96px;border-radius:18px;object-fit:cover"></a>` : `<div class="pf-cedimg">—</div>`}<small>${t}</small></div>`;
     const res = { coincide: ["ok", "Coincide"], no_coincide: ["mal", "No coincide"], revision_manual: ["pend", "Revisar a mano"], oficina: ["ok", "Verificado en persona"] }[idn.resultado] || ["neutro", "Pendiente"];
@@ -641,6 +653,15 @@
       if (!confirm("¿Asignarle una clave de acceso nueva? La anterior deja de funcionar y se cierra su sesión en el teléfono.")) return;
       try { const r = await api(`/profesionales/${id}/pin`, { body: {} }); S.claveNueva = { id, clave: r.clave || r.pin }; pintar(true); } catch (e) { err(e); }
     };
+    const selMod = main.querySelector('[data-k="c.modalidad"]');
+    if (selMod) {
+      const cp = (k) => main.querySelector(`.cp-sec[data-cp="${k}"]`);
+      const verSec = () => { cp("cuenta").hidden = selMod.value === "pago_movil"; cp("pm").hidden = selMod.value === "cuenta"; };
+      selMod.addEventListener("change", verSec);
+      // Los 4 primeros dígitos de la cuenta dicen el banco: se elige solo
+      const num = main.querySelector('[data-k="c.numero"]'), selB = main.querySelector('[data-k="c.banco"]');
+      if (num && selB) num.addEventListener("input", () => { const d = num.value.replace(/\D/g, "").slice(0, 4); if (d.length === 4 && [...selB.options].some((o) => o.value === d)) selB.value = d; });
+    }
     const ctmp = $("#pf-ctmp"); if (ctmp) ctmp.onclick = () => darClaveTemporal("profesionales", id, p.nombre);
     const okc = $("#pf-clave-ok"); if (okc) okc.onclick = () => { S.claveNueva = null; pintar(true); };
     const darAlta = (extra = {}) => api(`/supervisor/tecnicos/${id}/alta`, { body: { ...(p.es_ayudante ? { jefe_id: p.jefe?.id } : { grupo: ($("#pf-gr") || $("#fz-gr"))?.value }), ...extra } })
