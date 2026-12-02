@@ -9,7 +9,7 @@ type Nav = { route: Route; push: (name: string, params?: any) => void; back: () 
 const Ctx = createContext<Nav>(null as unknown as Nav);
 export const useNav = () => useContext(Ctx);
 
-export function NavProvider({ initial, children }: { initial: Route; children: (route: Route) => React.ReactNode }) {
+export function NavProvider({ initial, children, extra }: { initial: Route; children: (route: Route) => React.ReactNode; extra?: React.ReactNode }) {
   const [stack, setStack] = useState<Route[]>([initial]);
   const push = useCallback((name: string, params?: any) => setStack((s) => [...s, { name, params }]), []);
   const back = useCallback(() => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)), []);
@@ -24,5 +24,5 @@ export function NavProvider({ initial, children }: { initial: Route; children: (
   }, [stack.length, back]);
 
   const route = stack[stack.length - 1];
-  return <Ctx.Provider value={{ route, push, back, reset, canGoBack: stack.length > 1 }}>{children(route)}</Ctx.Provider>;
+  return <Ctx.Provider value={{ route, push, back, reset, canGoBack: stack.length > 1 }}>{extra}{children(route)}</Ctx.Provider>;
 }

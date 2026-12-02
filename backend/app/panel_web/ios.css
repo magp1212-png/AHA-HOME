@@ -789,3 +789,19 @@ b.acento,.acento{color:var(--acento)}
 .tp-deco{position:absolute;inset:0;pointer-events:none;z-index:0}.tp-deco span{position:absolute;font-size:20px;opacity:.25}
 .tp-deco .d0{top:17%;left:3%;transform:rotate(-12deg)}.tp-deco .d1{top:26%;right:5%}.tp-deco .d2{top:44%;left:2%}.tp-deco .d3{top:58%;right:3%;transform:rotate(-8deg)}.tp-deco .d4{top:72%;left:6%}.tp-deco .d5{top:82%;right:8%}
 .tp>*{position:relative}.tp>.tp-cab{position:absolute}.tp>.tp-flot,.tp>.tp-bar{position:absolute}.tp>.tp-deco{position:absolute}
+/* Notificaciones push (Diseño de la app) */
+.ps-tipos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ps-tipo{display:flex;gap:8px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--vidrio2);border:1px solid var(--filo);color:inherit;font:inherit;font-weight:700;cursor:pointer;text-align:left}
+.ps-tipo span{font-size:20px}.ps-tipo.on{border-color:var(--lima,#CFD72A);box-shadow:0 0 0 2px var(--lima,#CFD72A) inset}
+.ps-av{transition:border-color .15s}.ps-av.on{border-color:var(--lima,#CFD72A)}
+.ps-vars{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.ps-var{padding:4px 9px;border-radius:10px;border:1px dashed var(--filo);background:transparent;color:inherit;font:12px ui-monospace,monospace;cursor:pointer}.ps-var:hover{border-color:var(--lima,#CFD72A)}
+.ps-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:999;padding:12px 18px;border-radius:14px;background:#1E8A4C;color:#fff;font-weight:700;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.ps-lock{height:100%;padding:54px 12px 14px;display:flex;flex-direction:column;gap:10px;color:#fff;font-family:-apple-system,Inter,sans-serif;background:radial-gradient(120% 70% at 20% 0%,color-mix(in srgb,var(--l) 55%,transparent),transparent 60%),linear-gradient(160deg,var(--m),#0B0D1C)}
+.ps-hora{text-align:center;font-size:58px;font-weight:300;line-height:1;margin-top:8px}.ps-dia{text-align:center;font-size:13px;opacity:.85;margin-bottom:12px;text-transform:capitalize}
+.ps-noti{display:flex;gap:10px;padding:11px 12px;border-radius:18px;background:rgba(255,255,255,.2);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:12.5px;line-height:1.3}
+.ps-ic{width:34px;height:34px;flex:none;border-radius:9px;background:var(--m);display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.ps-cab{display:flex;justify-content:space-between;font-size:10.5px;opacity:.85;text-transform:uppercase;letter-spacing:.3px}.ps-cab b{font-weight:700}
+.ps-t{display:block;font-size:13px;margin-top:1px}.ps-x{overflow-wrap:anywhere}
+.ps-para{text-align:center;font-size:10.5px;opacity:.7}
+.ps-camp{margin-top:auto;border-radius:20px;background:#F4F7FB;color:#1A1C3D;padding:10px}.ps-cab2{font-weight:800;font-size:13px;margin:0 0 8px 4px}
+.ps-noti.claro{background:#fff;box-shadow:0 2px 8px rgba(20,24,60,.08)}.ps-noti.claro .ps-cab{color:#6B6F8A}

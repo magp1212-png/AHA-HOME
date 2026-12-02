@@ -708,6 +708,32 @@ class Banner(Base):
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
 
 
+class CampanaPush(Base):
+    """Notificación push que el panel envía o programa (Diseño de la app › Notificaciones push).
+    Llega al teléfono y queda en la bandeja (Avisos) de cada persona, tenga o no los avisos activados."""
+    __tablename__ = "campanas_push"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(10), default="aha")  # aha | aliado | promo | otro
+    titulo: Mapped[str] = mapped_column(String(60))
+    texto: Mapped[str] = mapped_column(String(180))
+    aliado_id: Mapped[int | None] = mapped_column(ForeignKey("banners.id"), nullable=True)  # publicidad de un aliado (sus datos en Banners y aliados)
+    codigo: Mapped[str] = mapped_column(String(30), default="")  # código promocional que se muestra en la notificación
+    vence: Mapped[str] = mapped_column(String(10), default="")   # AAAA-MM-DD: hasta cuándo vale el código
+    para: Mapped[str] = mapped_column(String(10), default="cliente")  # cliente | tecnico | todos
+    destino: Mapped[str] = mapped_column(String(10), default="avisos")  # avisos | inicio | enlace (qué abre al tocarla)
+    enlace: Mapped[str] = mapped_column(String(300), default="")
+    programada_para: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)  # UTC
+    estado: Mapped[str] = mapped_column(String(12), default="programada")  # programada | enviada | cancelada
+    personas: Mapped[int] = mapped_column(Integer, default=0)   # a cuántas personas les quedó en la bandeja
+    telefonos: Mapped[int] = mapped_column(Integer, default=0)  # cuántos teléfonos con avisos activados
+    errores: Mapped[int] = mapped_column(Integer, default=0)    # teléfonos que Expo rechazó (app desinstalada, etc.)
+    abiertas: Mapped[int] = mapped_column(Integer, default=0)   # cuántas veces la tocaron en el teléfono
+    nota: Mapped[str] = mapped_column(String(120), default="")  # p. ej. «movida a las 8:00 por el horario silencioso»
+    creado_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    enviada_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 # ---------- Finanzas (contabilidad del superadmin) ----------
 CATEGORIAS_MEDIO = {"banco_nacional": "Banco nacional", "banco_internacional": "Banco internacional", "zelle": "Zelle",
                     "efectivo": "Efectivo (cash)", "otro": "Otro"}

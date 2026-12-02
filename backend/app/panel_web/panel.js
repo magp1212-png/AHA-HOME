@@ -2265,7 +2265,7 @@
   // ---------- Diseño de la app: el panel controla colores, textos, menús y avisos ----------
   const ICO_MENU = { inicio: "🏠", pedidos: "🧾", mensajes: "💬", cuenta: "👤", avisos: "🔔", soporte: "🎧", ordenes: "📄", mapa: "📍", perfil: "👤" };
   const MENUS_NOMBRE = { cliente: "Cliente · menú de abajo", cliente_lateral: "Cliente · menú ☰ (bandeja lateral)", tecnico: "Técnico · menú de abajo" };
-  const VISTAS = [["portada", "Portada"], ["cliente", "Inicio del cliente"], ["cliente_lateral", "Menú ☰ del cliente"], ["tecnico", "Inicio del técnico"], ["caja", "Inicio de la caja"]];
+  const VISTAS = [["portada", "Portada"], ["cliente", "Inicio del cliente"], ["cliente_lateral", "Menú ☰ del cliente"], ["tecnico", "Inicio del técnico"], ["caja", "Inicio de la caja"], ["push", "Notificación"]];
   async function diseno(main) {
     S.dis = S.dis || await api("/admin/interfaz");
     S.disBanners = await api("/admin/banners").catch(() => []);
@@ -2277,14 +2277,14 @@
         <div class="fin-acc"><button class="btn sec" id="dgu">Guardar borrador</button>${S.dis.hay_cambios ? `<button class="btn sec" id="dde">Descartar cambios</button>` : ""}<button class="btn pri" id="dpu" ${S.dis.hay_cambios ? "" : "disabled"}>Publicar en la app</button></div></div>
       <div class="dis">
         <div class="dis-edit">
-          <div class="tabs">${sec("marca", "Marca y colores")}${sec("portada", "Portada")}${sec("menus", "Menús")}${sec("inicio", "Inicio")}${sec("temas", "Temas de temporada")}${sec("aviso", "Aviso")}${sec("historial", "Historial")}</div>
+          <div class="tabs">${sec("marca", "Marca y colores")}${sec("portada", "Portada")}${sec("menus", "Menús")}${sec("inicio", "Inicio")}${sec("temas", "Temas de temporada")}${sec("push", "Notificaciones push")}${sec("aviso", "Aviso")}${sec("historial", "Historial")}</div>
           <div id="dform"></div>
         </div>
         <div class="dis-prev"><div class="tabs chica">${VISTAS.map(([k, t]) => `<button class="${S.disVista === k ? "on" : ""}" data-dv="${k}">${t}</button>`).join("")}</div>
           <div class="telefono"><div class="tel-isla"></div><div class="tel-pantalla" id="dprev"></div></div>
           <div class="total" style="text-align:center;margin-top:8px">Vista previa del borrador · se actualiza mientras escribes</div><div class="total" id="dprevtema" style="text-align:center;margin-top:4px"></div></div>
       </div>`;
-    main.querySelectorAll("[data-ds]").forEach((b) => (b.onclick = () => { S.disSec = b.dataset.ds; if (b.dataset.ds === "menus" && !["cliente", "cliente_lateral", "tecnico"].includes(S.disVista)) S.disVista = "cliente"; if (b.dataset.ds === "portada") S.disVista = "portada"; pintar(true); }));
+    main.querySelectorAll("[data-ds]").forEach((b) => (b.onclick = () => { S.disSec = b.dataset.ds; if (b.dataset.ds === "menus" && !["cliente", "cliente_lateral", "tecnico"].includes(S.disVista)) S.disVista = "cliente"; if (b.dataset.ds === "portada") S.disVista = "portada"; if (b.dataset.ds === "push") S.disVista = "push"; else if (S.disVista === "push") S.disVista = "cliente"; pintar(true); }));
     main.querySelectorAll("[data-dv]").forEach((b) => (b.onclick = () => { S.disVista = b.dataset.dv; vistaPrevia(D); main.querySelectorAll("[data-dv]").forEach((x) => x.classList.toggle("on", x === b)); }));
     const guardar = async () => { S.dis = await api("/admin/interfaz/borrador", { method: "PUT", body: { datos: D } }); };
     $("#dgu").onclick = async () => { await guardar(); pintar(true); };
@@ -2396,6 +2396,161 @@
     f.querySelectorAll("[data-tes]").forEach((x) => (x.onclick = () => { ed.estilo = x.dataset.tes; formDiseno(D, cambio); cambio(); }));
     $("#tbo").onclick = () => { if (!confirm(`¿Eliminar el tema «${ed.nombre}»?`)) return; D.temas.splice(S.disTemaEd, 1); S.disTemaEd = null; S.disTemaVer = null; formDiseno(D, cambio); cambio(); };
   }
+  // ---------- Notificaciones push: enviar o programar, textos de los avisos automáticos y horario silencioso ----------
+  const PARA_PUSH = [["cliente", "Clientes"], ["tecnico", "Profesionales"], ["todos", "Todos"]];
+  const DESTINO_PUSH = [["avisos", "Abre Avisos (la campana)"], ["inicio", "Abre el inicio"], ["enlace", "Abre un enlace"]];
+  const PRESETS_PUSH = [
+    { n: "🎄 Navidad", t: "¡Feliz Navidad! 🎄", x: "Todo el equipo de AHA HOME te desea una feliz Navidad junto a los tuyos." },
+    { n: "🎆 Año nuevo", t: "¡Feliz año nuevo! 🎆", x: "Gracias por confiar en AHA HOME. Que este año llegue lleno de cosas buenas a tu casa." },
+    { n: "🏷️ Promoción", t: "Beneficio para ti 🏷️", x: "Revisa en la app las promociones de nuestros aliados de esta semana." },
+    { n: "📅 Feriado", t: "Horario de feriado", x: "Este día no hay instalaciones. Tus servicios programados se mantienen para el siguiente día hábil." },
+    { n: "⭐ Califica", t: "¿Cómo te fue? ⭐", x: "Cuéntanos cómo fue tu último servicio. Tu opinión nos ayuda a mejorar." },
+    { n: "🛠️ Profesionales", t: "Novedades para tu cuadrilla 🛠️", x: "Revisa en tu app las novedades de esta semana.", p: "tecnico" },
+  ];
+  const TIPOS_PUSH = [["aha", "📣", "Mensaje de AHA HOME"], ["aliado", "🤝", "Publicidad de aliado"], ["promo", "🎟️", "Código promocional"], ["otro", "✉️", "Otro"]];
+  const tipoPush = (k) => TIPOS_PUSH.find((x) => x[0] === k) || TIPOS_PUSH[3];
+  const cuerpoPush = (B) => { let t = B.texto; if (B.tipo === "promo" && B.codigo) { t += ` Código: ${B.codigo.toUpperCase()}`; if (B.vence) t += ` (válido hasta el ${fmt("", B.vence)})`; t += "."; } return t; };
+  const ESTADO_PUSH = { programada: ["pend", "Programada"], enviada: ["ok", "Enviada"], cancelada: ["", "Cancelada"] };
+  const nPers = (n) => `${n} ${n === 1 ? "persona" : "personas"}`, nTel = (n) => `${n} ${n === 1 ? "teléfono" : "teléfonos"}`;
+  const ahoraCaracas = () => new Date(Date.now() - 4 * 3600e3).toISOString();
+  function borradorPush() {
+    if (!S.pushB) { const a = ahoraCaracas(); S.pushB = { tipo: "aha", aliado_id: null, codigo: "", vence: "", titulo: "", texto: "", para: "cliente", destino: "avisos", enlace: "", programar: false, fecha: a.slice(0, 10), hora: "10:00" }; }
+    return S.pushB;
+  }
+  async function formPush(D, cambio, f) {
+    S.pushSub = S.pushSub || "enviar";
+    D.push = D.push || JSON.parse(JSON.stringify(S.dis.defecto.push));
+    if (!S.push) { f.innerHTML = `<div class="total">Cargando…</div>`; try { S.push = await api("/admin/push"); } catch (e) { f.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; } }
+    const sub = (k, t) => `<button class="${S.pushSub === k ? "on" : ""}" data-ps="${k}">${t}</button>`;
+    const cab = `<div class="tabs chica" style="margin-bottom:10px">${sub("enviar", "Enviar")}${sub("enviadas", "Enviadas y programadas")}${sub("avisos", "Avisos automáticos")}${sub("ajustes", "Horario y sonido")}</div>`;
+    const repintar = () => { formPush(D, cambio, f); vistaPrevia(D); };
+    if (S.pushSub === "enviar") pushEnviar(D, f, cab, repintar);
+    else if (S.pushSub === "enviadas") pushEnviadas(f, cab, repintar);
+    else if (S.pushSub === "avisos") pushAvisos(D, f, cab, cambio);
+    else pushAjustes(D, f, cab, cambio, repintar);
+    f.querySelectorAll("[data-ps]").forEach((x) => (x.onclick = () => { S.pushSub = x.dataset.ps; S.pushAv = null; repintar(); }));
+  }
+  function pushEnviar(D, f, cab, repintar) {
+    const B = borradorPush(), al = S.push.alcance[B.para], sil = D.push.silencio;
+    const temas = (D.temas || []).filter((t) => t.activo && t.saludo);
+    const aliados = (S.disBanners || []).filter((b) => b.tipo === "aliado"), ali = aliados.find((b) => b.id === B.aliado_id);
+    f.innerHTML = cab + `<div class="total" style="margin-bottom:8px">Llega al teléfono de quienes tienen los avisos activados y queda en la campana (Avisos) de todos. Se envía al momento: <b>no</b> depende de «Publicar en la app».</div>
+      <label class="flab">¿Qué vas a enviar?</label><div class="ps-tipos">${TIPOS_PUSH.map(([k, i, t]) => `<button class="ps-tipo ${B.tipo === k ? "on" : ""}" data-pk="${k}"><span>${i}</span>${t}</button>`).join("")}</div>
+      ${B.tipo === "aliado" ? (aliados.length ? `<label class="flab">Aliado</label><select class="finp" id="pal"><option value="">Elige el aliado…</option>${aliados.map((b) => `<option value="${b.id}" ${b.id === B.aliado_id ? "selected" : ""}>${esc(b.titulo)}${b.activo ? "" : " (pausado)"}</option>`).join("")}</select>
+          <div class="total">Al elegirlo se llena el texto y el enlace con los de su banner; puedes cambiarlos.</div>` : `<div class="fin-vacio">Primero crea el aliado en <a href="#anuncios">Banners y aliados</a>.</div>`) : ""}
+      ${B.tipo === "promo" ? `<div class="fila2"><div><label class="flab">Código promocional</label><input class="finp" id="pco" maxlength="30" value="${esc(B.codigo)}" placeholder="NAVIDAD20" style="text-transform:uppercase"></div><div><label class="flab">Válido hasta <span class="total">(opcional)</span></label><input class="finp" type="date" id="pve" value="${B.vence}"></div></div>
+          <div class="total">El código se agrega al final del texto, así queda en la notificación y en la campana.</div>` : ""}
+      <label class="flab">Empieza con</label><div class="tm-presets">${PRESETS_PUSH.map((p, i) => `<button class="tm-pre" data-pp="${i}">${esc(p.n)}</button>`).join("")}${temas.map((t, i) => `<button class="tm-pre" data-pt="${i}">${(DECOR[t.decoracion] || DECOR.ninguna)[1].slice(0, 2) || "🎉"} Saludo de «${esc(t.nombre)}»</button>`).join("")}</div>
+      <label class="flab">Título <span class="total" id="pnt">${B.titulo.length}/60</span></label><input class="finp" id="pti" maxlength="60" value="${esc(B.titulo)}" placeholder="¡Feliz Navidad! 🎄">
+      <label class="flab">Texto <span class="total" id="pnx">${B.texto.length}/180</span></label><textarea class="finp" rows="3" id="ptx" maxlength="180" placeholder="Lo que dice la notificación">${esc(B.texto)}</textarea>
+      <label class="flab">¿A quién?</label><div class="fin-acc">${PARA_PUSH.map(([k, t]) => `<button class="btn ${B.para === k ? "pri" : "sec"}" data-pa="${k}">${t}</button>`).join("")}</div>
+      <div class="total" style="margin-top:4px">👥 ${nPers(al.personas)} · 📱 ${al.telefonos} con avisos activados en su teléfono</div>
+      <label class="flab">Al tocarla</label><select class="finp" id="pde">${DESTINO_PUSH.map(([k, t]) => `<option value="${k}" ${B.destino === k ? "selected" : ""}>${t}</option>`).join("")}</select>
+      ${B.destino === "enlace" ? `<input class="finp" id="pen" value="${esc(B.enlace)}" maxlength="300" placeholder="https://…" style="margin-top:6px">` : ""}
+      <label class="flab">¿Cuándo?</label><div class="fin-acc"><button class="btn ${B.programar ? "sec" : "pri"}" data-pg="0">Ahora</button><button class="btn ${B.programar ? "pri" : "sec"}" data-pg="1">Programar</button></div>
+      ${B.programar ? `<div class="fila2" style="margin-top:6px"><input class="finp" type="date" id="pfe" value="${B.fecha}" min="${ahoraCaracas().slice(0, 10)}"><input class="finp" type="time" id="pho" value="${B.hora}"></div><div class="total">Hora de Venezuela.</div>` : ""}
+      ${sil.activo ? `<div class="total" style="margin-top:6px">🌙 Horario silencioso de ${sil.desde} a ${sil.hasta}: lo que caiga en ese horario se envía a las ${sil.hasta}.</div>` : ""}
+      <div class="fin-acc" style="margin-top:14px"><button class="btn pri" id="pok">${B.programar ? "Programar notificación" : "Enviar ahora"}</button><button class="btn sec" id="ppr">Probar en un teléfono</button></div><p class="error" id="perr"></p>`;
+    const val = () => { B.titulo = $("#pti").value; B.texto = $("#ptx").value; $("#pnt").textContent = `${B.titulo.length}/60`; $("#pnx").textContent = `${B.texto.length}/180`; vistaPrevia(D); };
+    $("#pti").oninput = $("#ptx").oninput = val;
+    f.querySelectorAll("[data-pk]").forEach((x) => (x.onclick = () => { B.tipo = x.dataset.pk; repintar(); }));
+    const pal = $("#pal"); if (pal) pal.onchange = (e) => { const b = aliados.find((y) => y.id === Number(e.target.value)); B.aliado_id = b ? b.id : null;
+      if (b) Object.assign(B, { titulo: B.titulo || `${b.titulo} 🤝`.slice(0, 60), texto: B.texto || (b.texto || `Conoce los beneficios de ${b.titulo} para clientes AHA HOME.`).slice(0, 180), ...(b.enlace ? { destino: "enlace", enlace: b.enlace } : {}) }); repintar(); };
+    const pco = $("#pco"); if (pco) { pco.oninput = (e) => { B.codigo = e.target.value.toUpperCase(); vistaPrevia(D); }; $("#pve").onchange = (e) => { B.vence = e.target.value; vistaPrevia(D); }; }
+    f.querySelectorAll("[data-pp]").forEach((x) => (x.onclick = () => { const p = PRESETS_PUSH[x.dataset.pp]; Object.assign(B, { titulo: p.t, texto: p.x, para: p.p || B.para }); repintar(); }));
+    f.querySelectorAll("[data-pt]").forEach((x) => (x.onclick = () => { const t = temas[x.dataset.pt]; Object.assign(B, { titulo: t.nombre, texto: t.saludo, para: t.para.length > 1 ? "todos" : t.para[0] || "cliente", programar: true, fecha: t.cada_ano ? ahoraCaracas().slice(0, 4) + t.desde.slice(4) : t.desde }); repintar(); }));
+    f.querySelectorAll("[data-pa]").forEach((x) => (x.onclick = () => { B.para = x.dataset.pa; repintar(); }));
+    f.querySelectorAll("[data-pg]").forEach((x) => (x.onclick = () => { B.programar = x.dataset.pg === "1"; repintar(); }));
+    $("#pde").onchange = (e) => { B.destino = e.target.value; repintar(); };
+    const en = $("#pen"); if (en) en.oninput = (e) => { B.enlace = e.target.value; };
+    const fe = $("#pfe"); if (fe) { fe.onchange = (e) => { B.fecha = e.target.value; }; $("#pho").onchange = (e) => { B.hora = e.target.value; }; }
+    const err = (m) => { $("#perr").textContent = m; };
+    $("#pok").onclick = async () => {
+      if (!B.titulo.trim() || !B.texto.trim()) return err("Escribe el título y el texto.");
+      if (B.tipo === "aliado" && !B.aliado_id) return err("Elige el aliado.");
+      if (B.tipo === "promo" && !B.codigo.trim()) return err("Escribe el código promocional.");
+      const quien = PARA_PUSH.find(([k]) => k === B.para)[1].toLowerCase();
+      if (!confirm(B.programar ? `¿Programar para el ${fmt("", B.fecha)} a las ${B.hora}, a ${al.personas} ${quien}?` : `¿Enviar ahora a ${al.personas} ${quien}? (${al.telefonos} la reciben en el teléfono)`)) return;
+      try {
+        S.push = await api("/admin/push/campanas", { body: { tipo: B.tipo, aliado_id: B.tipo === "aliado" ? B.aliado_id : null, codigo: B.tipo === "promo" ? B.codigo : "", vence: B.tipo === "promo" ? B.vence : "", titulo: B.titulo, texto: B.texto, para: B.para, destino: B.destino, enlace: B.enlace, cuando: B.programar ? `${B.fecha}T${B.hora}` : "" } });
+        const c = S.push.campanas[0]; S.pushB = null; S.pushSub = "enviadas"; repintar();
+        toastPush(c.estado === "enviada" ? `✓ Enviada a ${nPers(c.personas)} (${nTel(c.telefonos)})` : `✓ Programada${c.nota ? " · " + c.nota : ""}`);
+      } catch (e) { err(e.message); }
+    };
+    $("#ppr").onclick = async () => {
+      if (!B.titulo.trim() || !B.texto.trim()) return err("Escribe el título y el texto.");
+      const ced = prompt("Cédula de la cuenta que recibe la prueba (déjalo vacío para tu propio teléfono):", S.pushCed || ""); if (ced === null) return;
+      S.pushCed = ced.trim();
+      try { await api("/admin/push/prueba", { body: { titulo: B.titulo, texto: cuerpoPush(B).slice(0, 180), cedula: S.pushCed } }); err(""); toastPush("✓ Prueba enviada: debe llegar en unos segundos"); } catch (e) { err(e.message); }
+    };
+  }
+  function toastPush(t) { const d = document.createElement("div"); d.className = "ps-toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 4200); }
+  function pushEnviadas(f, cab, repintar) {
+    S.pushFil = S.pushFil || "";
+    const cs = S.push.campanas.filter((c) => !S.pushFil || c.tipo === S.pushFil);
+    f.innerHTML = cab + `<div class="fin-acc" style="margin-bottom:10px"><button class="btn ${S.pushFil ? "sec" : "pri"}" data-pf="">Todas</button>${TIPOS_PUSH.map(([k, i, t]) => `<button class="btn ${S.pushFil === k ? "pri" : "sec"}" data-pf="${k}">${i} ${t}</button>`).join("")}</div>` + (cs.length ? `<div class="tm-lista">${cs.map((c) => { const [cl, tx] = ESTADO_PUSH[c.estado] || ["", c.estado];
+      return `<div class="tm-item"><div style="flex:1;min-width:0"><span class="total">${tipoPush(c.tipo)[1]} ${tipoPush(c.tipo)[2]}${c.aliado ? " · " + esc(c.aliado) : ""}</span><b>${esc(c.titulo)}</b><span class="total">${esc(c.cuerpo || c.texto)}</span>
+        <div style="display:flex;gap:6px;margin-top:5px;align-items:center;flex-wrap:wrap"><span class="est ${cl}">${tx}</span><span class="total">${PARA_PUSH.find(([k]) => k === c.para)?.[1]} · ${c.estado === "enviada" ? fmt("", c.enviada_en) + ` · 👥 ${c.personas} · 📱 ${c.telefonos} · 👆 ${c.abiertas} abiertas${c.errores ? ` · ${c.errores} no llegaron` : ""}` : fmt("", c.programada_para)} · ${esc(c.por)}</span></div>
+        ${c.nota && c.estado === "programada" ? `<span class="total">🌙 ${esc(c.nota)}</span>` : ""}</div>
+        <div style="display:flex;flex-direction:column;gap:6px"><button class="btn sec" data-pv="${c.id}" title="Ver en la vista previa">👁</button><button class="btn sec" data-pc="${c.id}" title="Usar como base para una nueva">Copiar</button>${c.estado === "programada" ? `<button class="btn sec" data-px="${c.id}" style="color:#E5484D">Cancelar</button>` : ""}</div></div>`; }).join("")}</div>`
+      : `<div class="fin-vacio">Todavía no se ha enviado ninguna notificación desde el panel.</div>`) +
+      `<div class="total" style="margin-top:10px">«No llegaron»: teléfonos donde ya no está la app o se quitaron los avisos. Igual les queda en la campana al entrar.</div>`;
+    const por = (id) => cs.find((c) => c.id === Number(id));
+    f.querySelectorAll("[data-pf]").forEach((x) => (x.onclick = () => { S.pushFil = x.dataset.pf; repintar(); }));
+    f.querySelectorAll("[data-pv]").forEach((x) => (x.onclick = () => { S.pushVer = por(x.dataset.pv); S.disVista = "push"; vistaPrevia(null); }));
+    f.querySelectorAll("[data-pc]").forEach((x) => (x.onclick = () => { const c = por(x.dataset.pc); S.pushB = null; Object.assign(borradorPush(), { tipo: c.tipo, aliado_id: c.aliado_id, codigo: c.codigo, vence: c.vence, titulo: c.titulo, texto: c.texto, para: c.para, destino: c.destino, enlace: c.enlace }); S.pushSub = "enviar"; S.pushVer = null; repintar(); }));
+    f.querySelectorAll("[data-px]").forEach((x) => (x.onclick = async () => { if (!confirm("¿Cancelar esta notificación programada?")) return; S.push = await api(`/admin/push/campanas/${x.dataset.px}/cancelar`, { body: {} }); repintar(); }));
+  }
+  const rellenarPush = (t, ej) => String(t || "").replace(/\{(\w+)\}/g, (m, k) => (k in ej ? ej[k] : m));
+  function pushAvisos(D, f, cab, cambio) {
+    const cat = S.dis.avisos_push || [], A = D.push.avisos;
+    const fila = (a) => { const v = A[a.clave] || {}, cambiado = v.titulo || v.texto;
+      return `<div class="dis-menu ps-av ${S.pushAv === a.clave ? "on" : ""}" data-av="${a.clave}"><div class="dm-t" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(a.nombre)}${cambiado ? ' <span class="est pend">Cambiado</span>' : ""}</span>${cambiado ? `<button class="enlace" data-ar="${a.clave}">Volver al de fábrica</button>` : ""}</div>
+        <div class="total">${esc(a.cuando)}</div>
+        <label class="flab">Título</label><input class="finp" data-at="${a.clave}" maxlength="60" value="${esc(v.titulo || a.titulo)}">
+        <label class="flab">Texto</label><textarea class="finp" rows="2" data-ax="${a.clave}" maxlength="180">${esc(v.texto || a.texto)}</textarea>
+        <div class="ps-vars">${a.vars.map((x) => `<button class="ps-var" data-ins="${a.clave}" data-v="${x}" title="Ejemplo: ${esc(a.ejemplos[x])}">{${x}}</button>`).join("")}</div></div>`; };
+    f.innerHTML = cab + `<div class="total" style="margin-bottom:8px">Los avisos que la app envía sola en cada servicio. Cambia el título o el texto; lo que está entre llaves se reemplaza por el dato real (toca una para insertarla). Estos cambios llegan al <b>publicar</b> el diseño. Los avisos de seguridad (códigos de cierre, contraseñas, cuentas) no se pueden cambiar.</div>
+      <div class="dm-t" style="margin:6px 0">📱 App del cliente</div>${cat.filter((a) => a.para === "cliente").map(fila).join("")}
+      <div class="dm-t" style="margin:12px 0 6px">🛠️ App del profesional</div>${cat.filter((a) => a.para === "tecnico").map(fila).join("")}`;
+    let ultimo = null;
+    const guardar = (k) => { const a = cat.find((x) => x.clave === k), t = f.querySelector(`[data-at="${k}"]`).value, x = f.querySelector(`[data-ax="${k}"]`).value;
+      const v = { titulo: t === a.titulo ? "" : t, texto: x === a.texto ? "" : x }; if (v.titulo || v.texto) A[k] = v; else delete A[k]; S.pushAv = k; S.disVista = "push"; cambio(); };
+    f.querySelectorAll("[data-at],[data-ax]").forEach((x) => { x.onfocus = () => { ultimo = x; S.pushAv = x.dataset.at || x.dataset.ax; S.pushVer = null; S.disVista = "push"; vistaPrevia(D); f.querySelectorAll(".ps-av").forEach((y) => y.classList.toggle("on", y.dataset.av === S.pushAv)); }; x.oninput = () => guardar(x.dataset.at || x.dataset.ax); });
+    f.querySelectorAll("[data-ins]").forEach((b) => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => {
+      const k = b.dataset.ins, el = ultimo && (ultimo.dataset.at || ultimo.dataset.ax) === k ? ultimo : f.querySelector(`[data-ax="${k}"]`), ins = `{${b.dataset.v}}`;
+      const i = el.selectionStart ?? el.value.length; el.value = el.value.slice(0, i) + ins + el.value.slice(el.selectionEnd ?? i); el.focus(); el.selectionStart = el.selectionEnd = i + ins.length; guardar(k); }; });
+    f.querySelectorAll("[data-ar]").forEach((b) => (b.onclick = () => { delete A[b.dataset.ar]; S.pushAv = b.dataset.ar; pushAvisos(D, f, cab, cambio); cambio(); f.querySelectorAll("[data-ps]").forEach((x) => (x.onclick = () => { S.pushSub = x.dataset.ps; S.pushAv = null; formPush(D, cambio, f); vistaPrevia(D); })); }));
+  }
+  function pushAjustes(D, f, cab, cambio, repintar) {
+    const P = D.push, s = P.silencio;
+    const sw = (id, v, t) => `<label class="flab" style="display:flex;gap:10px;align-items:center"><span class="sw"><input type="checkbox" id="${id}" ${v ? "checked" : ""}><i></i></span> ${t}</label>`;
+    f.innerHTML = cab + `<div class="dis-menu"><div class="dm-t">🌙 Horario silencioso</div>
+        ${sw("psa", s.activo, "No enviar notificaciones del panel de noche")}
+        <div class="fila2"><div><label class="flab">Desde</label><input class="finp" type="time" id="psd" value="${s.desde}"></div><div><label class="flab">Hasta</label><input class="finp" type="time" id="psh" value="${s.hasta}"></div></div>
+        <div class="total">Lo que se envíe o programe en ese horario sale a la hora en que termina. Los avisos de los servicios (va en camino, llegamos…) siempre llegan al momento.</div></div>
+      <div class="dis-menu"><div class="dm-t">🔔 Sonido</div>${sw("pso", P.sonido, "Las notificaciones del panel suenan al llegar")}
+        <div class="total">Si lo apagas, llegan en silencio (solo vibran o aparecen). En Android van en el canal «Novedades y promociones», que cada persona puede silenciar sin perder los avisos de sus servicios.</div></div>
+      <div class="total">Estos ajustes llegan al <b>publicar</b> el diseño.</div>`;
+    $("#psa").onchange = (e) => { s.activo = e.target.checked; cambio(); };
+    $("#psd").onchange = (e) => { if (e.target.value) s.desde = e.target.value; cambio(); };
+    $("#psh").onchange = (e) => { if (e.target.value) s.hasta = e.target.value; cambio(); };
+    $("#pso").onchange = (e) => { P.sonido = e.target.checked; cambio(); vistaPrevia(D); };
+  }
+  // Vista previa: la pantalla bloqueada del teléfono con la notificación y, debajo, cómo queda en la campana de la app
+  function vistaPush(D, c) {
+    let t, x, quien;
+    if (S.pushSub === "avisos" && S.pushAv && D) {
+      const a = (S.dis.avisos_push || []).find((y) => y.clave === S.pushAv), v = (D.push.avisos || {})[S.pushAv] || {};
+      t = rellenarPush(v.titulo || a.titulo, a.ejemplos); x = rellenarPush(v.texto || a.texto, a.ejemplos); quien = a.para;
+    } else if (S.pushSub === "enviadas" && (S.pushVer || S.push?.campanas?.[0])) { const v = S.pushVer || S.push.campanas[0]; t = v.titulo; x = v.cuerpo || v.texto; quien = v.para; }
+    else { const B = borradorPush(); t = B.titulo || "Título de la notificación"; x = B.texto ? cuerpoPush(B) : "Aquí va el texto que leerá la persona."; quien = B.para; }
+    const nom = D ? D.marca.nombre : S.dis.borrador.marca.nombre, d = new Date(), dia = d.toLocaleDateString("es-VE", { weekday: "long", day: "numeric", month: "long" });
+    const noti = (cl) => `<div class="ps-noti ${cl}"><div class="ps-ic"><svg width="22" height="22" viewBox="0 0 100 100"><use href="#logo"/></svg></div><div style="flex:1;min-width:0"><div class="ps-cab"><b>${esc(nom)}</b><span>ahora</span></div><b class="ps-t">${esc(t)}</b><div class="ps-x">${esc(x)}</div></div></div>`;
+    return `<div class="ps-lock" style="--m:${c.marino};--l:${c.lima}"><div class="ps-hora">9:41</div><div class="ps-dia">${esc(dia)}</div>${noti("")}
+      <div class="ps-para">${quien === "todos" ? "Clientes y profesionales" : quien === "tecnico" ? "App del profesional" : "App del cliente"}</div>
+      <div class="ps-camp"><div class="ps-cab2">🔔 Avisos</div>${noti("claro")}</div></div>`;
+  }
   function formInicio(D, f, cambio) {
     D.inicio = D.inicio || JSON.parse(JSON.stringify(S.dis.defecto.inicio));
     const ic = D.inicio.cliente, it = D.inicio.tecnico;
@@ -2456,6 +2611,8 @@
       formInicio(D, f, cambio);
     } else if (S.disSec === "temas") {
       formTemas(D, cambio, f);
+    } else if (S.disSec === "push") {
+      formPush(D, cambio, f);
     } else if (S.disSec === "aviso") {
       const A = D.aviso;
       f.innerHTML = `<label class="flab" style="display:flex;gap:10px;align-items:center"><span class="sw"><input type="checkbox" id="aact" ${A.activo ? "checked" : ""}><i></i></span> Mostrar un aviso arriba del inicio</label>
@@ -2505,6 +2662,8 @@
       el.innerHTML = `<div class="tp">${adornos("cliente")}${cab("Hola, María", ini.cliente.saludo)}${saludo("cliente")}${aviso("cliente")}${tarjetas}
         ${aha ? `<div class="tp-bn">${bannerHtml(aha, c)}</div>` : ""}${ali ? `<b class="tp-bt">${esc(ini.cliente.titulo_aliados)}</b><div class="tp-bn">${bannerHtml(ali, c)}</div>` : ""}
         <div class="tp-flot">${it.slice(0, mitad).map(b).join("")}<div class="tp-hueco"></div>${it.slice(mitad).map((x) => b(x, 9)).join("")}<div class="tp-centro">🚗</div></div></div>`;
+    } else if (v === "push") {
+      el.innerHTML = vistaPush(D, c);
     } else if (v === "cliente_lateral") {
       el.innerHTML = `<div class="tp tp-lat"><div class="tp-lat-c">${logo(40)}<b>${esc(D.marca.nombre)}</b></div>${vis("cliente_lateral").map((x) => `<div class="tp-lat-i"><span>${ICO_MENU[x.id]}</span>${esc(x.texto)}</div>`).join("")}<div class="tp-lat-i rojo"><span>↩</span>Cerrar sesión</div></div>`;
     } else if (v === "tecnico") {

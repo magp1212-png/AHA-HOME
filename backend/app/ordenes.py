@@ -9,6 +9,7 @@ from . import asignacion, codigos, config
 from .models import (ESTADO_CANCELADO, ESTADO_TEXTO, TIPO_INMUEBLE_TEXTO, ESTADOS, TIPO_EQUIPO_TEXTO, TIPO_SERVICIO_TEXTO, Articulo, Evento, Orden,
                      Tecnico, User, ahora, checklist_de, con_retiro, fotos_de)
 from .notificar import notificar
+from .avisos_push import aviso
 
 ROLES_SEGUIMIENTO = ("supervisor", "superadmin")
 ACCESO_TEXTO = {"si": "El camión llega a la puerta", "no": "El camión no llega a la puerta", "limitado": "Acceso limitado para el camión"}
@@ -114,7 +115,7 @@ def marcar_llegada(db: Session, orden: Orden, actor: User | None, nota: str = "C
     from .llegada import cerrar_viaje
     cerrar_viaje(db, orden, auto)  # GOMO IA aprende cuánto tardó de verdad
     registrar(db, orden, "en_progreso", actor, nota)
-    notificar(db, orden.cliente_id, "Llegamos", f"{orden.codigo}: comenzó el servicio.", orden.id)
+    aviso(db, orden.cliente_id, "llegamos", orden.id, codigo=orden.codigo)
     avisar_seguimiento(db, orden, f"{orden.codigo} en progreso", nota)
 
 
@@ -126,7 +127,7 @@ def avisar_ventas(db: Session, orden: Orden, titulo: str, texto: str) -> None:
 
 def avisar_cuadrilla(db: Session, orden: Orden) -> None:
     texto = f"{descripcion(orden)} · {orden.fecha} {orden.franja} · {orden.direccion}"
-    notificar(db, orden.tecnico.user_id, f"Nueva orden {orden.codigo}", texto, orden.id)
+    aviso(db, orden.tecnico.user_id, "nueva_orden", orden.id, codigo=orden.codigo, detalle=texto)
     for a in orden.ayudantes:
         notificar(db, a.user_id, f"Nueva orden {orden.codigo}", f"Sales con {orden.tecnico.user.nombre} · {texto}", orden.id)
 
@@ -140,7 +141,7 @@ def dar_orden(db: Session, orden: Orden, tec: Tecnico, actor: User | None, nota:
     registrar(db, orden, "tecnico_asignado", actor,
               f"{nota}: {nombres_cuadrilla(orden)} (Grupo {tec.grupo}, {tec.tienda.nombre})")
     avisar_cuadrilla(db, orden)
-    notificar(db, orden.cliente_id, "Técnico asignado", f"Tu servicio {orden.codigo} ya tiene técnico asignado.", orden.id)
+    aviso(db, orden.cliente_id, "tecnico_asignado", orden.id, codigo=orden.codigo)
 
 
 def asignar(db: Session, orden: Orden, actor: User | None, nota: str = "Asignación automática", automatico: bool = True) -> Tecnico | None:
@@ -407,5 +408,5 @@ def marcar_completada(db: Session, orden: Orden, actor: User) -> None:
             else "Instalación completada · el cliente se quedó con el empaque")
     nota += " · cerrado con el código del cliente"
     registrar(db, orden, "completado", actor, nota)
-    notificar(db, orden.cliente_id, "¡Servicio completado!", f"{orden.codigo}: cuéntanos cómo te fue y califica el servicio.", orden.id)
+    aviso(db, orden.cliente_id, "servicio_completado", orden.id, codigo=orden.codigo)
     avisar_seguimiento(db, orden, f"{orden.codigo} completada", f"{descripcion(orden)} · {nombres_cuadrilla(orden)}")
