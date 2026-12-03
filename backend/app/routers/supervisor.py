@@ -1077,3 +1077,96 @@ def cambiar_pesos(body: Pesos, user: User = Depends(con_llave), db: Session = De
     cerebro.poner_pesos(db, nuevos)
     db.commit()
     return {"pesos": cerebro.pesos(db), "simulacion": sim}
+
+
+# ---------- Panel: asignar a mano y editar la orden ----------
+def _apto_texto(t: Tecnico, o: Orden) -> str:
+    """Por qué no encaja (vacío = encaja). Se puede asignar igual: lo decide la persona."""
+    faltas = []
+    if o.tipo_servicio != "instalacion" and not t.conduce:
+        faltas.append("no es conductor")
+    if o.tipo_servicio != "traslado" and not t.instala:
+        faltas.append("no es instalador")
+    if not t.disponible:
+        faltas.append("marcado como no disponible")
+    return " y ".join(faltas)
+
+
+@router.get("/ordenes/{orden_id}/candidatos")
+def candidatos(orden_id: int, user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Profesionales (conductores e instaladores) y ayudantes que se pueden poner a mano en la orden, con su carga de ese día."""
+    o = orden_controlada(db, user, orden_id)
+    fecha = dt.date.fromisoformat(o.fecha)
+    guardia = asignacion.grupo_de_guardia(fecha)
+    tid = tienda_permitida(user, None)
+    tecs = [t for t in db.scalars(select(Tecnico).join(User, User.id == Tecnico.user_id).where(Tecnico.verificado.is_(True), User.activo.is_(True)))
+            if not t.retirado_en and (not tid or t.tienda_id == tid)]
+    def fila(t: Tecnico) -> dict:
+        dist = asignacion.distancia_km(t.lat, t.lng, o.lat, o.lng)
+        falta = "" if t.es_ayudante else _apto_texto(t, o)
+        return {"id": t.id, "nombre": t.user.nombre, "codigo": codigos.profesional(t), "tipo": "Ayudante" if t.es_ayudante else codigos.actividad_texto(t),
+                "conduce": t.conduce, "instala": t.instala, "tienda": t.tienda.nombre if t.tienda else "", "grupo": t.grupo or "",
+                "de_guardia": t.grupo in (guardia, "RETEN"), "carga": asignacion.carga(db, t.id, o.fecha) if not t.es_ayudante else None,
+                "km": round(dist, 1) if dist < 9000 else None, "apto": not falta, "aviso": falta, "actual": t.id == o.tecnico_id or t in o.ayudantes,
+                "jefe_id": t.jefe_id, "foto": t.foto_perfil or t.foto_rostro}
+    principales = sorted((fila(t) for t in tecs if not t.es_ayudante), key=lambda x: (not x["actual"], not x["apto"], not x["de_guardia"], x["carga"] or 0, x["km"] or 9999))
+    ayudantes = sorted((fila(t) for t in tecs if t.es_ayudante), key=lambda x: (not x["actual"], x["nombre"]))
+    return {"orden": {"id": o.id, "codigo": o.codigo, "estado": o.estado, "fecha": o.fecha, "franja": o.franja, "tipo_servicio": o.tipo_servicio,
+                      "requiere_dos": o.requiere_dos, "tecnico_id": o.tecnico_id, "ayudantes": [a.id for a in o.ayudantes],
+                      "se_puede": o.estado in ("solicitud_enviada", "tecnico_asignado", "cita_confirmada")},
+            "grupo_de_guardia": guardia, "principales": principales, "ayudantes": ayudantes}
+
+
+class EditarOrden(BaseModel):
+    cliente_nombre: str | None = Field(default=None, min_length=3, max_length=120)
+    cliente_telefono: str | None = Field(default=None, min_length=7, max_length=30)
+    direccion: str | None = Field(default=None, min_length=5, max_length=250)
+    referencia: str | None = Field(default=None, max_length=250)
+    tipo_inmueble: str | None = None
+    piso: int | None = Field(default=None, ge=0, le=80)
+    ascensor: bool | None = None
+    acceso_camion: str | None = None
+    retirar_residuos: bool | None = None
+    motivo: str = Field(default="", max_length=200)
+
+
+ETIQUETAS_EDITAR = {"cliente_nombre": "nombre del cliente", "cliente_telefono": "teléfono", "direccion": "dirección", "referencia": "referencia",
+                    "tipo_inmueble": "tipo de inmueble", "piso": "piso", "ascensor": "ascensor", "acceso_camion": "acceso del camión", "retirar_residuos": "retiro del empaque"}
+
+
+@router.put("/ordenes/{orden_id}/editar")
+def editar_orden(orden_id: int, body: EditarOrden, user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Corregir los datos de una orden abierta desde el panel. Queda en el historial de la orden quién cambió qué."""
+    from ..models import TIPOS_INMUEBLE
+    from .ordenes import ACCESOS
+    if user.rol != "tecnico_supervisor":
+        exigir_permiso(user, "editar_ordenes")
+    o = orden_controlada(db, user, orden_id)
+    if o.estado in ("completado", "cancelado"):
+        raise HTTPException(409, "La orden ya está cerrada: no se puede editar")
+    if body.cliente_telefono is not None:
+        body.cliente_telefono = limpiar_tel(body.cliente_telefono)
+    if body.tipo_inmueble is not None and body.tipo_inmueble not in TIPOS_INMUEBLE:
+        raise HTTPException(422, "Tipo de inmueble: casa, edificio u oficina")
+    if body.acceso_camion is not None and body.acceso_camion not in ACCESOS:
+        raise HTTPException(422, "Acceso del camión: sí, no o con limitaciones")
+    cambios = []
+    for campo, etq in ETIQUETAS_EDITAR.items():
+        v = getattr(body, campo)
+        if v is None:
+            continue
+        if isinstance(v, str):
+            v = " ".join(v.split()) if campo != "referencia" else v.strip()
+        if campo == "direccion" and v != o.direccion:
+            o.ubicacion_confirmada = False  # la dirección cambió: el pin hay que confirmarlo otra vez
+        if getattr(o, campo) != v:
+            setattr(o, campo, v)
+            cambios.append(etq)
+    if not cambios:
+        return svc.vista(o, user.rol)
+    cerebro.revisar_orden(o)
+    svc.registrar(db, o, o.estado, user, f"Editada por {user.nombre}: {', '.join(cambios)}" + (f" · {body.motivo.strip()}" if body.motivo.strip() else ""))
+    if o.tecnico:
+        notificar(db, o.tecnico.user_id, f"{o.codigo} actualizada", f"Cambió: {', '.join(cambios)}.", o.id)
+    db.commit()
+    return svc.vista(o, user.rol)

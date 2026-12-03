@@ -240,7 +240,7 @@ def _tabla_ordenes(db):
     q = (select(Orden.id, Orden.creado, Orden.codigo, Orden.cliente_nombre, Orden.tipo_servicio, Tienda.nombre, tu.nombre, Orden.fecha, Orden.franja, Orden.estado, Orden.es_prueba)
          .join(Tienda, Orden.tienda_id == Tienda.id).outerjoin(Tecnico, Orden.tecnico_id == Tecnico.id).outerjoin(tu, Tecnico.user_id == tu.id))
     return cols, [{"id": oid, "creado": _fecha(creado), "codigo": codigo, "cliente": cliente, "servicio": TIPO_SERVICIO_TEXTO.get(tipo), "tienda": tienda,
-                   "tecnico": tecnico or "Sin técnico", "fecha": f"{fecha} {franja}", "estado": ("PRUEBA · " if prueba else "") + ESTADO_TEXTO.get(estado, estado), "_acciones": ["ficha"]}
+                   "tecnico": tecnico or "Sin técnico", "fecha": f"{fecha} {franja}", "estado": ("PRUEBA · " if prueba else "") + ESTADO_TEXTO.get(estado, estado), "_acciones": ["ficha", "gestion"]}
                   for oid, creado, codigo, cliente, tipo, tienda, tecnico, fecha, franja, estado, prueba in db.execute(q)]
 
 

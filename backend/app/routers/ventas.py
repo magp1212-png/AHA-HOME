@@ -10,6 +10,7 @@ from .. import ordenes as svc
 from ..db import get_db
 from ..deps import current_user, exigir_permiso, permisos_de
 from ..models import METODO_PAGO_TEXTO, TIPO_SERVICIO_TEXTO, Evento, Orden, User, ahora, dia_caracas
+from ..periodo import rango
 from ..ventas_avisos import TIPOS, tipo_de
 
 router = APIRouter(prefix="/ventas", tags=["ventas"])
@@ -25,9 +26,9 @@ def _iso(x):
     return x.isoformat() + "Z" if x else None
 
 
-def _movimientos(db: Session, desde: dt.datetime) -> list[dict]:
+def _movimientos(db: Session, desde: dt.datetime, hasta: dt.datetime | None = None) -> list[dict]:
     filas, usuarios = [], {}
-    q = select(Evento).join(Orden, Evento.orden_id == Orden.id).where(Orden.es_prueba.is_(False), Evento.creado >= desde).order_by(Evento.id.desc())
+    q = select(Evento).join(Orden, Evento.orden_id == Orden.id).where(Orden.es_prueba.is_(False), Evento.creado >= desde, Evento.creado < (hasta or ahora() + dt.timedelta(days=1))).order_by(Evento.id.desc())
     for e in db.scalars(q):
         tipo = tipo_de(e.estado, e.nota)
         if not tipo:
@@ -48,10 +49,10 @@ def _movimientos(db: Session, desde: dt.datetime) -> list[dict]:
 
 
 @router.get("/resumen")
-def resumen(dias: int = 30, user: User = Depends(ventas), db: Session = Depends(get_db)):
-    dias = max(1, min(dias, 365))
-    desde = ahora() - dt.timedelta(days=dias)
-    movs = _movimientos(db, desde)
+def resumen(dias: int = 30, desde: str | None = None, hasta: str | None = None, user: User = Depends(ventas), db: Session = Depends(get_db)):
+    ini, fin, d0, d1 = rango(desde, hasta, max(1, min(dias, 365)))
+    dias = (d1 - d0).days + 1
+    movs = _movimientos(db, ini, fin)
     cuenta = Counter(m["tipo"] for m in movs)
     nuevos = [m for m in movs if m["tipo"] == "nuevo"]
     vendido = sum(m["_monto"] for m in nuevos)
@@ -62,14 +63,14 @@ def resumen(dias: int = 30, user: User = Depends(ventas), db: Session = Depends(
             serie_n[d] += 1
         elif m["tipo"] in ("cancelado", "fallido"):
             serie_c[d] += 1
-    dias_lista = [dia_caracas(ahora() - dt.timedelta(days=dias - 1 - i)) for i in range(dias)]
+    dias_lista = [(d0 + dt.timedelta(days=i)).isoformat() for i in range(dias)]
     por_tienda, por_cajero = Counter(), defaultdict(lambda: {"servicios": 0, "monto": 0})
     for m in nuevos:
         por_tienda[m["tienda"]] += 1
         por_cajero[m["cajero"]]["servicios"] += 1
         por_cajero[m["cajero"]]["monto"] += m["_monto"]
     en_curso = db.query(Orden).filter(Orden.es_prueba.is_(False), Orden.estado.in_(("solicitud_enviada", "tecnico_asignado", "cita_confirmada", "en_ruta", "en_progreso"))).count()
-    return {"dias": dias, "nuevos": cuenta["nuevo"], "cancelados": cuenta["cancelado"], "reprogramados": cuenta["reprogramado"],
+    return {"dias": dias, "desde": d0.isoformat(), "hasta": d1.isoformat(), "nuevos": cuenta["nuevo"], "cancelados": cuenta["cancelado"], "reprogramados": cuenta["reprogramado"],
             "fallidos": cuenta["fallido"], "completados": cuenta["completado"], "en_curso": en_curso,
             "vendido_usd": svc.dinero(vendido), "ticket_usd": svc.dinero(round(vendido / len(nuevos)) if nuevos else 0),
             "tasa_cancelacion": round(cuenta["cancelado"] * 100 / cuenta["nuevo"]) if cuenta["nuevo"] else None,
@@ -80,6 +81,7 @@ def resumen(dias: int = 30, user: User = Depends(ventas), db: Session = Depends(
 
 
 @router.get("/movimientos")
-def movimientos(tipo: str = "", dias: int = 30, user: User = Depends(ventas), db: Session = Depends(get_db)):
-    movs = _movimientos(db, ahora() - dt.timedelta(days=max(1, min(dias, 365))))
+def movimientos(tipo: str = "", dias: int = 30, desde: str | None = None, hasta: str | None = None, user: User = Depends(ventas), db: Session = Depends(get_db)):
+    ini, fin, _, _ = rango(desde, hasta, max(1, min(dias, 365)))
+    movs = _movimientos(db, ini, fin)
     return [{k: v for k, v in m.items() if not k.startswith("_")} for m in movs if not tipo or m["tipo"] == tipo]

@@ -13,9 +13,10 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import current_user, permisos_de
-from ..models import (CARACAS, TIPO_SERVICIO_TEXTO, ZONAS, Banner, CampanaPush, Evento, Franquicia, Orden, Tecnico, Tienda, User,
+from ..models import (CARACAS, TIPO_SERVICIO_TEXTO, ZONAS, Banner, CampanaPush, Evento, Franquicia, MovimientoFinanciero, Orden, Tecnico, Tienda, User,
                       ahora)
 from ..municipios import MUNICIPIOS
+from ..periodo import rango
 from ..ventas_avisos import tipo_de
 
 router = APIRouter(prefix="/marketing", tags=["marketing"])
@@ -74,11 +75,11 @@ def _nps(notas: list[int]) -> dict:
 
 
 @router.get("/resumen")
-def resumen(dias: int = 30, tienda_id: int | None = None, franquicia_id: int | None = None, zona: str = "",
+def resumen(dias: int = 30, desde: str | None = None, hasta: str | None = None, tienda_id: int | None = None, franquicia_id: int | None = None, zona: str = "",
             user: User = Depends(marketing), db: Session = Depends(get_db)):
-    dias = max(7, min(dias, 365))
-    hoy = ahora()
-    desde, antes = hoy - dt.timedelta(days=dias), hoy - dt.timedelta(days=2 * dias)
+    ini, fin, d0, d1 = rango(desde, hasta, dias)
+    dias = (d1 - d0).days + 1
+    antes = ini - dt.timedelta(days=dias)  # el período anterior, del mismo largo
     tiendas = {t.id: t for t in db.scalars(select(Tienda))}
     franq = {f.id: f.nombre for f in db.scalars(select(Franquicia))}
 
@@ -92,8 +93,8 @@ def resumen(dias: int = 30, tienda_id: int | None = None, franquicia_id: int | N
     filtrado = bool(tienda_id or franquicia_id or zona)
 
     todas = [o for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False)).order_by(Orden.id)) if pasa(o)]
-    per = [o for o in todas if o.creado >= desde]
-    prev = [o for o in todas if antes <= o.creado < desde]
+    per = [o for o in todas if ini <= o.creado < fin]
+    prev = [o for o in todas if antes <= o.creado < ini]
     validas = [o for o in per if o.estado != "cancelado"]
 
     # ---------- A. Captación ----------
@@ -108,9 +109,9 @@ def resumen(dias: int = 30, tienda_id: int | None = None, franquicia_id: int | N
         k = _tel(o.cliente_telefono) or f"o{o.id}"
         if k not in primera or o.creado < primera[k][0]:
             primera[k] = (o.creado, "caja", canal_de.get(k, ""))
-    nuevos = {k: v for k, v in primera.items() if v[0] >= desde}
-    nuevos_prev = sum(1 for v in primera.values() if antes <= v[0] < desde)
-    serie_dias = [(_local(hoy) - dt.timedelta(days=dias - 1 - i)).date() for i in range(dias)]
+    nuevos = {k: v for k, v in primera.items() if ini <= v[0] < fin}
+    nuevos_prev = sum(1 for v in primera.values() if antes <= v[0] < ini)
+    serie_dias = [d0 + dt.timedelta(days=i) for i in range(dias)]
     por_dia = Counter(_local(v[0]).date() for v in nuevos.values())
     # El embudo de los clientes nuevos del período
     ords_de = defaultdict(list)
@@ -180,7 +181,7 @@ def resumen(dias: int = 30, tienda_id: int | None = None, franquicia_id: int | N
     }
 
     # ---------- C. Campañas ----------
-    pushes = list(db.scalars(select(CampanaPush).where(CampanaPush.estado == "enviada", CampanaPush.enviada_en >= desde).order_by(CampanaPush.enviada_en.desc())))
+    pushes = list(db.scalars(select(CampanaPush).where(CampanaPush.estado == "enviada", CampanaPush.enviada_en >= ini, CampanaPush.enviada_en < fin).order_by(CampanaPush.enviada_en.desc())))
     personas, abiertas = sum(c.personas for c in pushes), sum(c.abiertas for c in pushes)
     codigos = defaultdict(lambda: {"usos": 0, "descuento": 0, "ventas": 0})
     for o in validas:
@@ -226,7 +227,7 @@ def resumen(dias: int = 30, tienda_id: int | None = None, franquicia_id: int | N
     movs = Counter()
     motivos = defaultdict(Counter)
     ids = {o.id for o in todas}
-    for e in db.scalars(select(Evento).where(Evento.creado >= desde)):
+    for e in db.scalars(select(Evento).where(Evento.creado >= ini, Evento.creado < fin)):
         if e.orden_id not in ids or e.orden.es_prueba:
             continue
         t = tipo_de(e.estado, e.nota)
@@ -284,7 +285,27 @@ def resumen(dias: int = 30, tienda_id: int | None = None, franquicia_id: int | N
                           for k, v in sorted(por_f.items(), key=lambda x: -x[1]["monto"])],
     }
 
-    return {"dias": dias, "filtros": {"tienda_id": tienda_id, "franquicia_id": franquicia_id, "zona": zona},
+    # ---------- F. CAC y ROI ----------
+    # Inversión: los gastos de Finanzas con la categoría «Publicidad y marketing» dentro del período (los anulados no cuentan)
+    gastos = list(db.scalars(select(MovimientoFinanciero).where(
+        MovimientoFinanciero.tipo == "gasto", MovimientoFinanciero.categoria == "marketing", MovimientoFinanciero.estado != "anulado",
+        MovimientoFinanciero.fecha >= d0.isoformat(), MovimientoFinanciero.fecha <= d1.isoformat()).order_by(MovimientoFinanciero.fecha.desc())))
+    inversion = sum(g.monto_usd_centavos for g in gastos)
+    # Ingresos generados: lo que compraron en el período los clientes que llegaron en el período (y, aparte, todas las ventas)
+    ing_nuevos = sum(_monto(o) for o in validas if (_tel(o.cliente_telefono) or f"o{o.id}") in nuevos)
+    ing_total = sum(_monto(o) for o in validas)
+    roi = lambda ing: round((ing - inversion) * 100 / inversion, 1) if inversion else None
+    rentabilidad = {
+        "inversion_usd": _usd(inversion), "clientes_nuevos": len(nuevos), "cac_usd": _usd(inversion / len(nuevos)) if nuevos and inversion else None,
+        "ingresos_nuevos_usd": _usd(ing_nuevos), "ingresos_total_usd": _usd(ing_total), "roi_nuevos": roi(ing_nuevos), "roi_total": roi(ing_total),
+        "ticket_nuevo_usd": _usd(ing_nuevos / len(nuevos)) if nuevos else None,
+        "gastos": [{"fecha": g.fecha, "descripcion": g.descripcion or "Publicidad y marketing", "beneficiario": g.beneficiario, "monto_usd": _usd(g.monto_usd_centavos),
+                    "moneda": g.moneda, "monto": _usd(g.monto_centavos)} for g in gastos[:30]] if "ver_finanzas" in permisos_de(user) else [],
+        "ve_gastos": "ver_finanzas" in permisos_de(user),
+        "por_canal": [{"canal": CANALES.get(k, k), "clave": k, "clientes": n} for k, n in Counter(canal_de[k] for k in nuevos if k in canal_de).most_common()],
+    }
+
+    return {"dias": dias, "desde": d0.isoformat(), "hasta": d1.isoformat(), "rentabilidad": rentabilidad, "filtros": {"tienda_id": tienda_id, "franquicia_id": franquicia_id, "zona": zona},
             "opciones": {"tiendas": [{"id": t.id, "nombre": t.nombre, "franquicia_id": t.franquicia_id} for t in tiendas.values() if not t.eliminada_en],
                          "franquicias": [{"id": k, "nombre": v} for k, v in franq.items()], "zonas": list(ZONAS)},
             "captacion": captacion, "ventas": ventas, "campanas": campanas, "satisfaccion": satisfaccion, "franquicias": franquicias}

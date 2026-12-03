@@ -302,7 +302,7 @@
         ${r.estados.length ? `<label class="fil-est">Estado <select class="sel" id="fe" aria-label="Estado"><option value="">Todos</option>${r.estados.map((e) => `<option ${st.estado === e ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></label>` : ""}</div>
       <div style="overflow:auto"><table><thead><tr>${r.columnas.map((c) => `<th data-o="${c.k}" class="ordenable ${r.orden === c.k ? "on" : ""}" aria-sort="${r.orden === c.k ? (r.dir === "desc" ? "descending" : "ascending") : "none"}"><span class="th-in"><span class="th-t">${esc(c.t)}</span><span class="th-flecha" aria-hidden="true">${ORD_SVG[r.orden === c.k ? r.dir : "no"]}</span></span></th>`).join("")}<th></th></tr></thead>
       <tbody>${r.filas.map((f, i) => `<tr>${r.columnas.map((c) => c.k === "estado" ? `<td><span class="est ${ESTADO_TONO(String(f.estado))}">${esc(f.estado)}</span></td>`
-        : `<td class="${c.k === nombreCol ? "nombre" : ""}">${fmt(c.k, f[c.k])}</td>`).join("")}<td><div class="acc"><button title="Ver" data-ver="${i}">👁</button>${(f._acciones || []).includes("ficha") ? `<button title="Ficha financiera" data-fi="${i}">🧾</button>` : (f._acciones || []).length ? `<button title="Editar" data-ed="${i}">✎</button>` : ""}</div></td></tr>`).join("") || `<tr><td colspan="${r.columnas.length + 1}" style="color:var(--suave)">Sin resultados.</td></tr>`}</tbody></table></div>
+        : `<td class="${c.k === nombreCol ? "nombre" : ""}">${fmt(c.k, f[c.k])}</td>`).join("")}<td><div class="acc"><button title="Ver" data-ver="${i}">👁</button>${(f._acciones || []).includes("gestion") ? `<button title="Gestionar: cuadrilla, datos y fecha" data-ge="${i}">🛠</button>` : ""}${(f._acciones || []).includes("ficha") ? `<button title="Ficha financiera" data-fi="${i}">🧾</button>` : (f._acciones || []).length ? `<button title="Editar" data-ed="${i}">✎</button>` : ""}</div></td></tr>`).join("") || `<tr><td colspan="${r.columnas.length + 1}" style="color:var(--suave)">Sin resultados.</td></tr>`}</tbody></table></div>
       <div class="pie"><span style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">Página ${r.pagina} de ${r.paginas}
         <label class="pp" title="Filas por página">Mostrar <select class="sel" id="pp">${[25, 50, 100].map((n) => `<option value="${n}" ${st.porPagina === n ? "selected" : ""}>${n}</option>`).join("")}</select> por página</label></span><span style="display:flex;gap:8px"><button id="ant" ${r.pagina <= 1 ? "disabled" : ""}>← Anterior</button><button id="sig" ${r.pagina >= r.paginas ? "disabled" : ""}>Siguiente →</button></span></div>`;
     $("#tb").querySelectorAll("[data-o]").forEach((th) => (th.onclick = () => { st.dir = st.orden === th.dataset.o && st.dir === "desc" ? "asc" : "desc"; st.orden = th.dataset.o; pintar(); }));
@@ -316,7 +316,8 @@
     };
     const conPerfil = (f) => f._acciones?.includes("perfil") || f._acciones?.includes("perfil_cliente") || f._acciones?.includes("perfil_empresa");
     const aPerfil = (f) => { S.pfDesde = nombre; location.hash = f._acciones.includes("perfil_cliente") ? "cliente-" + f.id : f._acciones.includes("perfil_empresa") ? "empresa-" + f.id : "profesional-" + f.tecnico_id; };
-    $("#tb").querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => conPerfil(r.filas[b.dataset.ver]) ? aPerfil(r.filas[b.dataset.ver]) : cajon(nombre, r.columnas, r.filas[b.dataset.ver], false)));
+    $("#tb").querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => r.filas[b.dataset.ver]._acciones?.includes("gestion") ? (location.hash = "gestion-" + r.filas[b.dataset.ver].id) : conPerfil(r.filas[b.dataset.ver]) ? aPerfil(r.filas[b.dataset.ver]) : cajon(nombre, r.columnas, r.filas[b.dataset.ver], false)));
+    $("#tb").querySelectorAll("[data-ge]").forEach((b) => (b.onclick = () => { location.hash = "gestion-" + r.filas[b.dataset.ge].id; }));
     $("#tb").querySelectorAll("[data-fi]").forEach((b) => (b.onclick = () => { const f = r.filas[b.dataset.fi]; location.hash = "orden-" + (f.orden_id || f.id); }));
     $("#tb").querySelectorAll("[data-ed]").forEach((b) => (b.onclick = async () => {
       if (conPerfil(r.filas[b.dataset.ed])) return aPerfil(r.filas[b.dataset.ed]);
@@ -798,7 +799,7 @@
       + (d.metodos.length ? `<div class="pf-sub">Por forma de pago</div>` + d.metodos.map((m) => `<div class="emp-met"><span>${esc(m.metodo)}</span><i><b style="width:${m.pct}%"></b></i><span>$${m.monto} · ${m.pct} %</span></div>`).join("") : "")
       + (e.cierres ? `<div class="pf-sub">Cierres de caja</div>` + (e.cierres.map((c) => fila(fmt("", c.dia) + (c.nota ? `<br><small class="total">${esc(c.nota)}</small>` : ""), chip(c.abierto ? "pend" : c.cuadra ? "ok" : "mal", c.abierto ? "Reabierto" : c.cuadra ? "Cuadró" : "No cuadró"))).join("") || vacio("Sin cierres de caja todavía.")) : "")
       + `<a class="total" href="#finanzas" id="emp-fin">Abrir Finanzas › Cierre de caja ›</a>`, "solo lo cobrado en la caja de esta tienda") : "";
-    const ordenes = bloque("Órdenes recientes", e.ordenes.map((o) => `<a class="fila" href="#${puede("finanzas") ? "orden-" + o.id : "ordenes"}" data-oc="${esc(o.codigo)}" style="color:inherit"><span><b>${esc(o.codigo)}</b> · ${esc(o.servicio)}<br><small class="total">${esc(o.cliente)} · ${fmt("", o.fecha)} ${esc(o.franja || "")} · ${esc(o.profesional)}</small></span>${chip(tonoOrden(o.clave), o.estado)}</a>`).join("")
+    const ordenes = bloque("Órdenes recientes", e.ordenes.map((o) => `<a class="fila" href="#${puede("ordenes") ? "gestion-" + o.id : puede("finanzas") ? "orden-" + o.id : "ordenes"}" data-oc="${esc(o.codigo)}" style="color:inherit"><span><b>${esc(o.codigo)}</b> · ${esc(o.servicio)}<br><small class="total">${esc(o.cliente)} · ${fmt("", o.fecha)} ${esc(o.franja || "")} · ${esc(o.profesional)}</small></span>${chip(tonoOrden(o.clave), o.estado)}</a>`).join("")
       || vacio("Todavía no tiene órdenes."), r.ordenes > e.ordenes.length ? `${e.ordenes.length} de ${r.ordenes} · <a href="#ordenes" id="emp-todas">ver todas</a>` : `${e.ordenes.length}`);
     const resenas = bloque("Reseñas de sus servicios", e.resenas.map((x) => fila(`${"★".repeat(x.estrellas)}${"☆".repeat(5 - x.estrellas)} <b>${esc(x.orden)}</b> · ${esc(x.profesional)}${x.comentario ? `<br><small class="total">«${esc(x.comentario)}»</small>` : ""}`, `<span class="total">${fmt("", x.fecha)}</span>`)).join("") || vacio("Todavía no hay reseñas."));
     const incid = e.incidencias.length ? bloque("Incidencias abiertas", e.incidencias.map((x) => fila(`<b>${esc(x.orden)}</b> · ${esc(x.texto)}`, `<span class="total">${fmt("", x.creado)}</span>`)).join("") + `<a class="total" href="#reportes">Abrir Reportes ›</a>`, `${e.incidencias.length}`) : "";
@@ -2066,18 +2067,63 @@
     const max = Math.max(1, ...vals);
     return `<div class="barritas">${vals.map((v) => `<i style="height:${Math.max(6, (v / max) * 100)}%"></i>`).join("")}</div>`;
   }
+  // ---------- Período compartido (Marketing, Ventas, Finanzas e Historial): atajos y un desplegable para escribir desde/hasta ----------
+  const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  const fechaLarga = (iso) => { const [a, m, d] = String(iso).split("-").map(Number); return `${String(d).padStart(2, "0")} ${MESES[m - 1].slice(0, 3)} ${a}`; };
+  const diasEntre = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 864e5) + 1;
+  const isoDe = (a, m, d) => `${a}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  function periodoInicial() { if (!S.finHasta) { S.finPre = "30"; S.finHasta = hoyLocal(); S.finDesde = restaDias(S.finHasta, 29); } }
+  function atajo(k) {
+    const h = hoyLocal(), [a, m] = h.split("-").map(Number);
+    if (k === "mes") return [isoDe(a, m, 1), h];
+    if (k === "mes_pasado") { const pa = m === 1 ? a - 1 : a, pm = m === 1 ? 12 : m - 1; return [isoDe(pa, pm, 1), isoDe(pa, pm, new Date(pa, pm, 0).getDate())]; }
+    if (k === "ano") return [isoDe(a, 1, 1), h];
+    if (k === "ano_pasado") return [isoDe(a - 1, 1, 1), isoDe(a - 1, 12, 31)];
+    const n = { hoy: 1, 7: 7, 30: 30, 90: 90, 365: 365 }[k]; return [restaDias(h, n - 1), h];
+  }
   function finPeriodo() {
-    const pre = [["hoy", "Hoy", 1], ["7", "7 días", 7], ["30", "30 días", 30], ["90", "90 días", 90], ["365", "1 año", 365]];
-    return `<div class="fin-periodo">${pre.map(([k, t]) => `<button class="${S.finPre === k ? "on" : ""}" data-pre="${k}">${t}</button>`).join("")}
-      <label>Desde <input type="date" id="fdesde" value="${S.finDesde}"></label><label>Hasta <input type="date" id="fhasta" value="${S.finHasta}"></label></div>`;
+    periodoInicial();
+    const pre = [["hoy", "Hoy"], ["7", "7 días"], ["30", "30 días"], ["90", "90 días"], ["mes", "Este mes"], ["ano", "Este año"]];
+    const campos = (id, iso) => { const [a, m, d] = iso.split("-").map(Number);
+      return `<div class="per-fila"><span class="per-et">${id === "d" ? "Desde" : "Hasta"}</span>
+        <label><small>Día</small><input class="per-in per-dia" id="per-${id}d" inputmode="numeric" maxlength="2" value="${String(d).padStart(2, "0")}" aria-label="Día"></label>
+        <label><small>Mes</small><select class="per-in per-mes" id="per-${id}m" aria-label="Mes">${MESES.map((x, i) => `<option value="${i + 1}" ${i + 1 === m ? "selected" : ""}>${x[0].toUpperCase() + x.slice(1)}</option>`).join("")}</select></label>
+        <label><small>Año</small><input class="per-in per-ano" id="per-${id}a" inputmode="numeric" maxlength="4" value="${a}" aria-label="Año"></label></div>`; };
+    const n = diasEntre(S.finDesde, S.finHasta);
+    return `<div class="per"><div class="per-pre" role="group" aria-label="Atajos de período">${pre.map(([k, t]) => `<button class="${S.finPre === k ? "on" : ""}" data-pre="${k}">${t}</button>`).join("")}</div>
+      <div class="per-sel"><button class="per-btn ${S.finPre ? "" : "on"}" id="per-btn" aria-haspopup="dialog" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="per-r"><b>${fechaLarga(S.finDesde)}</b><i>→</i><b>${fechaLarga(S.finHasta)}</b></span><span class="per-n">${n === 1 ? "1 día" : n + " días"}</span><span class="per-fl">${CHEV}</span></button>
+        <div class="per-pop" id="per-pop" role="dialog" aria-label="Elegir período" hidden>
+          <div class="per-tit">Elige el período</div>${campos("d", S.finDesde)}${campos("h", S.finHasta)}
+          <div class="per-at">${[["mes_pasado", "Mes pasado"], ["mes", "Este mes"], ["ano_pasado", "Año pasado"], ["ano", "Este año"]].map(([k, t]) => `<button data-at="${k}">${t}</button>`).join("")}</div>
+          <p class="per-err" id="per-err" role="alert"></p>
+          <div class="per-acc"><button class="btn sec" id="per-no">Cancelar</button><button class="btn pri" id="per-si">Aplicar</button></div></div></div></div>`;
   }
   function enlazarPeriodo(raiz) {
-    raiz.querySelectorAll("[data-pre]").forEach((b) => (b.onclick = () => { const n = { hoy: 1, 7: 7, 30: 30, 90: 90, 365: 365 }[b.dataset.pre];
-      S.finPre = b.dataset.pre; S.finHasta = hoyLocal(); S.finDesde = restaDias(S.finHasta, n - 1); S.finPag = 1; pintar(true); }));
-    const fd = raiz.querySelector("#fdesde"), fh = raiz.querySelector("#fhasta");
-    if (fd) fd.onchange = () => { S.finDesde = fd.value; S.finPre = ""; S.finPag = 1; pintar(true); };
-    if (fh) fh.onchange = () => { S.finHasta = fh.value; S.finPre = ""; S.finPag = 1; pintar(true); };
+    const aplicar = (d, h, pre = "") => { S.finDesde = d; S.finHasta = h; S.finPre = pre; S.finPag = 1; pintar(true); };
+    raiz.querySelectorAll("[data-pre]").forEach((b) => (b.onclick = () => { const [d, h] = atajo(b.dataset.pre); aplicar(d, h, b.dataset.pre); }));
+    const btn = raiz.querySelector("#per-btn"), pop = raiz.querySelector("#per-pop");
+    if (!btn || !pop) return;
+    const cerrar = () => { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); document.removeEventListener("mousedown", fuera); document.removeEventListener("keydown", tecla); };
+    const fuera = (e) => { if (!pop.contains(e.target) && !btn.contains(e.target)) cerrar(); };
+    const tecla = (e) => { if (e.key === "Escape") { cerrar(); btn.focus(); } if (e.key === "Enter" && pop.contains(e.target)) { e.preventDefault(); listo(); } };
+    btn.onclick = () => { if (!pop.hidden) return cerrar(); pop.hidden = false; btn.setAttribute("aria-expanded", "true"); pop.querySelector("#per-dd").select();
+      setTimeout(() => { document.addEventListener("mousedown", fuera); document.addEventListener("keydown", tecla); }); };
+    const leer = (id) => { const d = Number(pop.querySelector(`#per-${id}d`).value), m = Number(pop.querySelector(`#per-${id}m`).value), a = Number(pop.querySelector(`#per-${id}a`).value);
+      if (!(a >= 2020 && a <= 2100) || !(d >= 1 && d <= new Date(a, m, 0).getDate())) return null; return isoDe(a, m, d); };
+    const poner = (id, iso) => { const [a, m, d] = iso.split("-").map(Number); pop.querySelector(`#per-${id}d`).value = String(d).padStart(2, "0"); pop.querySelector(`#per-${id}m`).value = m; pop.querySelector(`#per-${id}a`).value = a; };
+    pop.querySelectorAll("[data-at]").forEach((b) => (b.onclick = () => { const [d, h] = atajo(b.dataset.at); poner("d", d); poner("h", h); }));
+    pop.querySelectorAll(".per-dia,.per-ano").forEach((x) => (x.oninput = () => { x.value = x.value.replace(/\D/g, ""); if (x.classList.contains("per-dia") && x.value.length === 2) x.closest(".per-fila").querySelector(".per-mes").focus(); }));
+    const err = pop.querySelector("#per-err");
+    const listo = () => { const d = leer("d"), h = leer("h");
+      if (!d || !h) return (err.textContent = `Revisa ${!d ? "la fecha «Desde»" : "la fecha «Hasta»"}: ese día no existe.`);
+      if (d > h) return (err.textContent = "«Desde» no puede ser después de «Hasta».");
+      if (diasEntre(d, h) > 1100) return (err.textContent = "El período puede ser de hasta 3 años.");
+      cerrar(); aplicar(d, h); };
+    pop.querySelector("#per-si").onclick = listo; pop.querySelector("#per-no").onclick = cerrar;
   }
+
   async function finanzas(main) {
     S.finTab = S.finTab || "resumen";
     if (!S.finHasta) { S.finPre = "30"; S.finHasta = hoyLocal(); S.finDesde = restaDias(S.finHasta, 29); }
@@ -2875,24 +2921,25 @@
   // ---------- Departamento de ventas ----------
   const VEN_TABS = [["resumen", "Resumen"], ["nuevo", "Nuevos"], ["cancelado", "Cancelados"], ["reprogramado", "Reprogramados"], ["fallido", "Entregas fallidas"], ["completado", "Completados"]];
   async function ventasPag(main) {
-    S.venTab = S.venTab || "resumen"; S.venDias = S.venDias || 30;
-    main.innerHTML += `<div class="fin-barra"><div class="tabs">${VEN_TABS.map(([k, t]) => `<button class="${S.venTab === k ? "on" : ""}" data-vt="${k}">${t}</button>`).join("")}</div>
-      <select class="sel" id="vdias">${[1, 7, 30, 90].map((d) => `<option value="${d}" ${d === S.venDias ? "selected" : ""}>${d === 1 ? "Hoy" : d + " días"}</option>`).join("")}</select></div><div id="ven"></div>`;
+    S.venTab = S.venTab || "resumen"; periodoInicial();
+    const rq = `desde=${S.finDesde}&hasta=${S.finHasta}`;
+    main.innerHTML += `<div class="fin-barra"><div class="tabs">${VEN_TABS.map(([k, t]) => `<button class="${S.venTab === k ? "on" : ""}" data-vt="${k}">${t}</button>`).join("")}</div></div>
+      ${finPeriodo()}<div id="ven"></div>`;
     main.querySelectorAll("[data-vt]").forEach((b) => (b.onclick = () => { S.venTab = b.dataset.vt; pintar(true); }));
-    $("#vdias").onchange = (e) => { S.venDias = Number(e.target.value); pintar(true); };
+    enlazarPeriodo(main);
     const v = $("#ven");
     if (S.venTab !== "resumen") {
-      const ms = await api(`/ventas/movimientos?tipo=${S.venTab}&dias=${S.venDias}`);
+      const ms = await api(`/ventas/movimientos?tipo=${S.venTab}&${rq}`);
       v.innerHTML = tablaFin([["en", "Cuándo"], ["orden", "Orden"], ["cliente", "Cliente"], ["tienda", "Tienda"], ["cajero", "Caja"], ["servicio", "Servicio"], ["monto", "Monto"], ["nota", "Detalle"]],
         ms.map((m) => ({ en: fmt("", m.en), orden: `<b>${esc(m.orden)}</b>`, cliente: esc(m.cliente), tienda: esc(m.tienda), cajero: esc(m.cajero), servicio: `${esc(m.servicio)}<br><small class="total">${m.articulos} artículo(s) · cita ${esc(m.cita)}</small>`,
           monto: `$${m2(m.monto_usd)}<br><small class="total">${esc(m.pago)}</small>`, nota: `<small>${esc(m.nota)}</small><br><small class="total">por ${esc(m.por)}</small>` })));
       return;
     }
-    const r = await api(`/ventas/resumen?dias=${S.venDias}`);
+    const r = await api(`/ventas/resumen?${rq}`);
     const tile = (ic, t, val, nota, cls = "") => `<div class="fin-kpi ${cls}"><div class="fk-t"><span class="fk-ic">${ic}</span>${t}</div><div class="fk-v">${val}</div><div class="fk-n">${nota}</div></div>`;
     const maxT = Math.max(1, ...Object.values(r.por_tienda));
     v.innerHTML = `<div class="fin-kpis tres">
-        ${tile("🛒", "Servicios nuevos", r.nuevos, r.dias === 1 ? "Hoy" : `Últimos ${r.dias} días`)}
+        ${tile("🛒", "Servicios nuevos", r.nuevos, r.dias === 1 ? dmy(r.desde) : `${dmy(r.desde)} al ${dmy(r.hasta)}`)}
         ${tile("✕", "Cancelados", r.cancelados, r.tasa_cancelacion === null ? "—" : `${r.tasa_cancelacion}% de los nuevos`)}
         ${tile("↻", "Reprogramados", r.reprogramados, "Cambio de fecha")}
         ${tile("⚠", "Entregas fallidas", r.fallidos, "Con penalidad")}
@@ -2917,20 +2964,19 @@
   }
 
   // ---------- Marketing y mercadeo: captación, ventas, campañas, satisfacción y franquicias ----------
-  const MK_TABS = [["captacion", "Captación"], ["ventas", "Ventas"], ["campanas", "Campañas"], ["satisfaccion", "Satisfacción"], ["franquicias", "Franquicias"]];
+  const MK_TABS = [["captacion", "Captación"], ["ventas", "Ventas"], ["campanas", "Campañas"], ["satisfaccion", "Satisfacción"], ["franquicias", "Franquicias"], ["roi", "CAC y ROI"]];
   async function marketingPag(main) {
-    S.mk = S.mk || { tab: "captacion", dias: 30, tienda: "", franquicia: "", zona: "" };
-    const f = S.mk;
-    const q = new URLSearchParams({ dias: f.dias }); if (f.tienda) q.set("tienda_id", f.tienda); if (f.franquicia) q.set("franquicia_id", f.franquicia); if (f.zona) q.set("zona", f.zona);
+    S.mk = S.mk || { tab: "captacion", tienda: "", franquicia: "", zona: "" };
+    const f = S.mk; periodoInicial();
+    const q = new URLSearchParams({ desde: S.finDesde, hasta: S.finHasta }); if (f.tienda) q.set("tienda_id", f.tienda); if (f.franquicia) q.set("franquicia_id", f.franquicia); if (f.zona) q.set("zona", f.zona);
     const r = await api("/marketing/resumen?" + q);
     const o = r.opciones, sel = (id, v, ops, todo) => `<select class="sel" id="${id}"><option value="">${todo}</option>${ops.map(([k, t]) => `<option value="${k}" ${String(k) === String(v) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
     main.innerHTML += `<div class="fin-barra mk-barra"><div class="tabs">${MK_TABS.map(([k, t]) => `<button class="${f.tab === k ? "on" : ""}" data-mt="${k}">${t}</button>`).join("")}</div>
-      <div class="mk-filtros"><select class="sel" id="mdias">${[7, 30, 90, 180, 365].map((d) => `<option value="${d}" ${d === f.dias ? "selected" : ""}>${d === 365 ? "1 año" : d + " días"}</option>`).join("")}</select>
-      ${sel("mfr", f.franquicia, o.franquicias.map((x) => [x.id, x.nombre]), "Todas las franquicias")}
+      <div class="mk-filtros">${sel("mfr", f.franquicia, o.franquicias.map((x) => [x.id, x.nombre]), "Todas las franquicias")}
       ${sel("mti", f.tienda, o.tiendas.filter((t) => !f.franquicia || String(t.franquicia_id) === String(f.franquicia)).map((x) => [x.id, x.nombre]), "Todas las tiendas")}
-      ${sel("mzo", f.zona, o.zonas.map((z) => [z, z]), "Todas las zonas")}</div></div><div id="mk"></div>`;
+      ${sel("mzo", f.zona, o.zonas.map((z) => [z, z]), "Todas las zonas")}</div></div>${finPeriodo()}<div id="mk"></div>`;
+    enlazarPeriodo(main);
     main.querySelectorAll("[data-mt]").forEach((b) => (b.onclick = () => { f.tab = b.dataset.mt; pintar(true); }));
-    $("#mdias").onchange = (e) => { f.dias = Number(e.target.value); pintar(true); };
     $("#mfr").onchange = (e) => { f.franquicia = e.target.value; f.tienda = ""; pintar(true); };
     $("#mti").onchange = (e) => { f.tienda = e.target.value; pintar(true); };
     $("#mzo").onchange = (e) => { f.zona = e.target.value; pintar(true); };
@@ -2945,7 +2991,7 @@
     const estrellas = (n) => n === null || n === undefined ? "—" : `${Number(n).toFixed(1)} ★`;
     const barrasNota = (lista) => lista.length ? `<div class="barras-h">${lista.map((x) => `<div><span title="${esc(x.nombre)}">${esc(x.nombre)}</span><i style="width:${Math.max(3, ((x.promedio - 1) * 100) / 4)}%"></i><b>${estrellas(x.promedio)} <small class="total">(${x.n})</small></b></div>`).join("")}</div>` : vacio();
     const tabla = (cols, filas) => filas.length ? `<div class="tabla mk-tabla"><table><thead><tr>${cols.map((c) => `<th>${c[1]}</th>`).join("")}</tr></thead><tbody>${filas.map((x) => `<tr>${cols.map((c) => `<td>${c[2] ? c[2](x) : esc(x[c[0]] ?? "—")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : vacio();
-    const v = $("#mk"), per = `Últimos ${r.dias} días`;
+    const v = $("#mk"), per = r.dias === 1 ? dmy(r.desde) : `${dmy(r.desde)} al ${dmy(r.hasta)}`;
     if (f.tab === "captacion") {
       const c = r.captacion, e = c.embudo, e0 = Math.max(1, e[0].n);
       const maxC = Math.max(1, ...c.calor.filas.flatMap((x) => x.valores));
@@ -3001,6 +3047,52 @@
         <div class="fin-dos">${card("Estrellas", `<div class="barras-h">${s.estrellas.map((e) => `<div><span>${"★".repeat(e.estrellas)}</span><i style="width:${(e.n * 100) / maxE}%"></i><b>${e.n}</b></div>`).join("")}</div>`)}
           ${card("Cancelaciones y reprogramaciones", motivos("cancelado", "Motivos de cancelación") + motivos("reprogramado", "Motivos de reprogramación"))}</div>
         ${card("Reseñas recientes", s.resenas.length ? `<div class="mk-resenas">${s.resenas.map((x) => `<div><div class="mk-est">${"★".repeat(x.estrellas)}<span>${"★".repeat(5 - x.estrellas)}</span></div><p>«${esc(x.comentario)}»</p><small>${esc(x.cliente)} · ${esc(x.tienda)} · ${esc(x.orden)} · ${fmt("", x.fecha)}</small></div>`).join("")}</div>` : vacio("Todavía no hay reseñas con comentario."))}`;
+    } else if (f.tab === "roi") {
+      const x = r.rentabilidad;
+      const num = (t) => { t = String(t || "").trim().replace(/[^\d.,-]/g, ""); if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); return Number(t) || 0; };
+      const usdF = (n) => "$" + m2(n), pctF = (n) => (n === null ? "—" : (n > 0 ? "+" : "") + Number(n).toLocaleString("es-VE", { maximumFractionDigits: 1 }) + " %");
+      S.mkRoi = S.mkRoi && S.mkRoi.clave === r.desde + r.hasta + q ? S.mkRoi : { clave: r.desde + r.hasta + q, inv: Number(x.inversion_usd), base: "nuevos", canales: {} };
+      const C = S.mkRoi;
+      v.innerHTML = `<div class="fin-kpis" id="roi-kpis"></div>
+        <div class="fin-dos"><div class="card roi-calc"><div class="tit"><span>Calculadora de CAC y ROI</span><span class="total">${per}</span></div>
+            <div class="roi-campos">
+              <label><small>Inversión en marketing (USD)</small><input class="finp" id="roi-inv" inputmode="decimal" value="${m2(C.inv)}"></label>
+              <label><small>Ingresos generados</small><select class="finp" id="roi-base"><option value="nuevos" ${C.base === "nuevos" ? "selected" : ""}>De los clientes nuevos del período · ${usdF(x.ingresos_nuevos_usd)}</option>
+                <option value="total" ${C.base === "total" ? "selected" : ""}>Todas las ventas del período · ${usdF(x.ingresos_total_usd)}</option><option value="otro" ${C.base === "otro" ? "selected" : ""}>Escribir otra cifra</option></select></label>
+              <label id="roi-otro-l" ${C.base === "otro" ? "" : "hidden"}><small>Ingresos (USD)</small><input class="finp" id="roi-otro" inputmode="decimal" value="${m2(C.otro ?? x.ingresos_nuevos_usd)}"></label>
+            </div>
+            <div class="roi-formulas" id="roi-formulas"></div>
+            <div class="roi-pie"><span class="total">${Number(x.inversion_usd) ? `La inversión viene de <b>Finanzas</b>: gastos con la categoría «Publicidad y marketing» del período.` : `No hay gastos de «Publicidad y marketing» en Finanzas en este período: escribe la inversión para calcular.`} Cambiar las cifras aquí no guarda nada.</span>
+              <button class="btn sec" id="roi-reset">Volver a las cifras del sistema</button></div></div>
+          <div class="card"><div class="tit"><span>CAC por canal</span><span class="total">Según «¿Cómo nos conociste?»</span></div>
+            ${x.por_canal.length ? `<div class="tabla mk-tabla"><table><thead><tr><th>Canal</th><th>Clientes nuevos</th><th>Inversión (USD)</th><th>CAC</th></tr></thead><tbody>
+              ${x.por_canal.map((c) => `<tr><td><b>${esc(c.canal)}</b></td><td>${c.clientes}</td><td><input class="finp roi-c" data-c="${esc(c.clave)}" inputmode="decimal" placeholder="0,00" value="${C.canales[c.clave] ? m2(C.canales[c.clave]) : ""}"></td><td class="roi-cac" data-cac="${esc(c.clave)}">—</td></tr>`).join("")}
+              <tr class="roi-tot"><td><b>Total</b></td><td>${x.por_canal.reduce((a, c) => a + c.clientes, 0)}</td><td id="roi-ctot">—</td><td id="roi-ccac">—</td></tr></tbody></table></div>
+              <p class="total" style="margin-top:8px">Escribe cuánto invertiste en cada canal y el CAC sale solo. Solo cuentan los clientes que se registraron en la app y respondieron la pregunta.</p>` : vacio("Todavía no hay clientes nuevos que hayan respondido «¿Cómo nos conociste?» en este período.")}</div></div>
+        ${card("Gastos de marketing en Finanzas", x.ve_gastos ? (x.gastos.length ? tabla([["fecha", "Fecha", (g) => dmy(g.fecha)], ["descripcion", "Concepto", (g) => `<b>${esc(g.descripcion)}</b>${g.beneficiario ? `<div class="total">${esc(g.beneficiario)}</div>` : ""}`],
+            ["monto", "Monto", (g) => g.moneda === "Bs" ? "Bs " + m2(g.monto) : "$" + m2(g.monto)], ["monto_usd", "En USD", (g) => "$" + m2(g.monto_usd)]], x.gastos) : vacio("Sin gastos de «Publicidad y marketing» en este período.")) + `<p class="total" style="margin-top:10px">Para que cuente, regístralo en <a href="#finanzas" style="color:var(--acento)">Finanzas</a> como gasto con la categoría «Publicidad y marketing».</p>`
+          : `<p class="total">El detalle de los gastos lo ve quien tiene permiso de Finanzas. Aquí solo se usa el total.</p>`, "Inversión del período")}`;
+      const pintarRoi = () => {
+        const inv = C.inv, ing = C.base === "total" ? Number(x.ingresos_total_usd) : C.base === "otro" ? (C.otro ?? Number(x.ingresos_nuevos_usd)) : Number(x.ingresos_nuevos_usd);
+        const n = x.clientes_nuevos, cac = inv && n ? inv / n : null, roiV = inv ? ((ing - inv) / inv) * 100 : null, gan = ing - inv;
+        $("#roi-kpis").innerHTML = `${tile("📣", "Inversión en marketing", usdF(inv), Number(x.inversion_usd) === inv ? "Registrada en Finanzas" : "Cifra escrita a mano")}
+          ${tile("👤", "Clientes nuevos", n, per)}
+          ${tile("🎯", "CAC", cac === null ? "—" : usdF(cac), "Costo por cliente nuevo")}
+          ${tile("$", "Ingresos generados", usdF(ing), { nuevos: "De los clientes nuevos", total: "Todas las ventas", otro: "Cifra escrita a mano" }[C.base])}
+          ${tile(roiV === null || roiV >= 0 ? "▲" : "▼", "ROI", `<span class="${roiV === null ? "" : roiV >= 0 ? "roi-pos" : "roi-neg"}">${pctF(roiV === null ? null : Math.round(roiV * 10) / 10)}</span>`, roiV === null ? "Falta la inversión" : `${gan >= 0 ? "Ganancia" : "Pérdida"} de ${usdF(Math.abs(gan))}`)}
+          ${tile("🎟", "Ticket del cliente nuevo", x.ticket_nuevo_usd ? usdF(x.ticket_nuevo_usd) : "—", cac && x.ticket_nuevo_usd ? `Recupera el CAC en ${Math.max(1, Math.ceil(cac / Number(x.ticket_nuevo_usd)))} compra(s)` : "Promedio por cliente nuevo")}`;
+        $("#roi-formulas").innerHTML = `<div class="roi-f"><div class="roi-fn">CAC</div><div class="roi-fx">Inversión ÷ Clientes nuevos</div><div class="roi-fx num">${usdF(inv)} ÷ ${n}</div><div class="roi-fr">${cac === null ? "—" : usdF(cac)}</div></div>
+          <div class="roi-f"><div class="roi-fn">ROI</div><div class="roi-fx">[(Ingresos − Inversión) ÷ Inversión] × 100</div><div class="roi-fx num">[(${usdF(ing)} − ${usdF(inv)}) ÷ ${usdF(inv)}] × 100</div><div class="roi-fr ${roiV === null ? "" : roiV >= 0 ? "roi-pos" : "roi-neg"}">${roiV === null ? "—" : pctF(Math.round(roiV * 10) / 10)}</div></div>`;
+        let tot = 0, cli = 0;
+        x.por_canal.forEach((c) => { const iv = C.canales[c.clave] || 0, el = v.querySelector(`[data-cac="${CSS.escape(c.clave)}"]`); tot += iv; if (iv) cli += c.clientes; if (el) el.textContent = iv && c.clientes ? usdF(iv / c.clientes) : "—"; });
+        if ($("#roi-ctot")) { $("#roi-ctot").textContent = tot ? usdF(tot) : "—"; $("#roi-ccac").textContent = tot && cli ? usdF(tot / cli) : "—"; }
+      };
+      $("#roi-inv").oninput = (e) => { C.inv = num(e.target.value); pintarRoi(); };
+      $("#roi-base").onchange = (e) => { C.base = e.target.value; $("#roi-otro-l").hidden = C.base !== "otro"; pintarRoi(); };
+      $("#roi-otro").oninput = (e) => { C.otro = num(e.target.value); pintarRoi(); };
+      v.querySelectorAll(".roi-c").forEach((i) => (i.oninput = () => { C.canales[i.dataset.c] = num(i.value); pintarRoi(); }));
+      $("#roi-reset").onclick = () => { S.mkRoi = null; pintar(true); };
+      pintarRoi();
     } else {
       const x = r.franquicias;
       v.innerHTML = `<div class="fin-dos">${card("Participación por franquicia", x.participacion.length ? dona(Object.fromEntries(x.participacion.map((p) => [p.franquicia, Number(p.vendido_usd)]))) : vacio(), "Sobre lo vendido")}
@@ -3268,12 +3360,156 @@
       else if (/^cliente-\d+$/.test(S.ruta)) await perfilCliente(main, Number(S.ruta.split("-")[1]));
       else if (/^empresa-\d+$/.test(S.ruta)) await perfilEmpresa(main, Number(S.ruta.split("-")[1]));
       else if (/^orden-\d+$/.test(S.ruta)) await fichaOrden(main, Number(S.ruta.split("-")[1]));
+      else if (/^gestion-\d+$/.test(S.ruta)) await gestionOrden(main, Number(S.ruta.split("-")[1]));
       else if (S.ruta === "liquidaciones") await pagLiquidaciones(main);
       else if (S.ruta === "mensajeria") await mensajeria(main);
       else await tabla(main, S.ruta);
     } catch (e) { main.innerHTML += `<p class="error">${esc(e.message)}</p>`; }
     chatCerebro();  // ventana de chat con GOMO IA en las pantallas de ventas
     anotarConsulta(main);
+  }
+
+  // ---------- Gestión de una orden: datos, cuadrilla asignada a mano, fecha, cancelación e historial ----------
+  const FRANJAS_ORD = ["8:00-10:00", "10:00-12:00", "13:00-15:00", "15:00-17:00"];
+  const ABIERTA = (e) => ["solicitud_enviada", "tecnico_asignado", "cita_confirmada"].includes(e);
+  const sinAcO = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const iniciales = (n) => esc(String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase());
+  async function gestionOrden(main, id) {
+    const o = await api(`/ordenes/${id}`);
+    const rol = S.yo?.rol, staff = ["supervisor", "superadmin"].includes(rol);
+    const asigna = staff || ["tecnico_supervisor", "ventas"].includes(rol);
+    const edita = asigna && (rol === "tecnico_supervisor" || puedeHacer("editar_ordenes"));
+    const fechaCita = staff || rol === "agente";
+    const cerrada = ["completado", "cancelado"].includes(o.estado), abierta = ABIERTA(o.estado);
+    const c = o.cliente, chip = (t, x) => `<span class="est ${t}">${esc(x)}</span>`;
+    const fila = (a, b) => `<div class="fila"><span>${a}</span><span>${b}</span></div>`;
+    const persona = (p, extra = "") => p ? `<div class="go-per"><span class="go-av">${iniciales(p.nombre)}</span><span><b>${esc(p.nombre)}</b> <span class="total">${esc(p.codigo || "")}</span>
+      <div class="total">${esc(p.tipo_perfil || (p.rol === "ayudante" ? "Ayudante" : ""))} · ${esc(p.tienda || "")}${p.grupo ? " · grupo " + esc(p.grupo) : ""}</div></span>${extra}</div>` : "";
+    const evs = (o.eventos || []).slice().reverse();
+    main.innerHTML = `<div class="migas">Operación › <a href="#ordenes">Órdenes</a> › <b>${esc(o.codigo)}</b></div>
+      <div class="fo-tit"><h1>Orden ${esc(o.codigo)}</h1>${chip(ESTADO_TONO(o.estado_texto || o.estado), o.estado_texto || o.estado)}${o.requiere_dos ? chip("info", "Van 2 personas") : ""}
+        <span class="esp"></span>${puede("finanzas") ? `<a class="btn sec" href="#orden-${id}">🧾 Ficha financiera</a>` : ""}<button class="btn sec" id="go-volver">‹ Volver</button></div>
+      <p class="total" style="margin:-4px 0 12px">${esc(o.tipo_servicio_texto || "")} · cita ${esc(fmt("", o.fecha))} ${esc(o.franja)} · ${esc(o.tienda.nombre)}</p>
+      ${cerrada ? `<div class="go-aviso">Esta orden está ${esc((o.estado_texto || o.estado).toLowerCase())}: ya no se puede editar ni cambiar la cuadrilla.</div>`
+        : !abierta ? `<div class="go-aviso">La cuadrilla ya salió o está en la casa del cliente: los datos se pueden corregir, pero la cuadrilla y la fecha ya no se cambian desde aquí.</div>` : ""}
+      <div class="fo-grid">
+        <div class="card quieta fo-b"><div class="fo-bt">Cuadrilla${abierta && asigna ? `<span class="esp"></span>` : ""}</div>
+          ${o.tecnico ? persona(o.tecnico, `<span class="go-rol">${o.tecnico.conduce && o.tecnico.instala ? "Conduce e instala" : o.tecnico.conduce ? "Conductor" : "Instalador"}</span>`)
+            : `<p class="total">Todavía no tiene profesional asignado.</p>`}
+          ${o.ayudantes.map((a) => persona(a, `<span class="go-rol">Ayudante</span>`)).join("")}
+          ${o.cerebro?.sugerido && !o.tecnico ? `<p class="total">GOMO IA sugiere: <b>${esc(o.cerebro.sugerido.nombre)}</b></p>` : ""}
+          ${abierta && asigna ? `<div class="go-acc"><button class="btn pri" id="go-mano">👷 Asignar a mano</button><button class="btn sec" id="go-sis">Que el sistema elija</button></div>` : ""}</div>
+        <div class="card quieta fo-b"><div class="fo-bt">Cliente</div>
+          ${fila("Nombre", `<b>${esc(c.nombre)}</b>`)}${fila("Teléfono", esc(c.telefono || "—"))}
+          ${fila("Dirección", `<span style="white-space:normal">${esc(c.direccion)}${c.ubicacion_confirmada ? "" : ` <span class="est amb">pin por confirmar</span>`}</span>`)}
+          ${c.referencia ? fila("Referencia", `<span style="white-space:normal">${esc(c.referencia)}</span>`) : ""}
+          ${fila("Inmueble", esc([c.tipo_inmueble_texto, c.tipo_inmueble === "casa" ? "" : c.piso != null ? `piso ${c.piso}` : "", c.tipo_inmueble === "casa" ? "" : c.ascensor ? "con ascensor" : "sin ascensor"].filter(Boolean).join(" · ") || "—"))}
+          ${fila("Camión", esc(c.acceso_camion_texto || "—"))}${o.residuos.aplica ? fila("Empaque", o.residuos.retirar ? "Se lo llevan" : "Se queda con el cliente") : ""}
+          ${!cerrada && edita ? `<div class="go-acc"><button class="btn sec" id="go-edit">✎ Editar datos</button></div>` : ""}</div>
+      </div>
+      <div class="fo-grid">
+        <div class="card quieta fo-b"><div class="fo-bt">Cita</div>
+          ${fila("Fecha", `<b>${esc(fmt("", o.fecha))}</b>`)}${fila("Franja", esc(o.franja))}${fila("Servicio", esc(o.tipo_servicio_texto || ""))}
+          ${o.inspeccion?.requerida ? fila("Inspección", esc(`${o.inspeccion.fecha || ""} ${o.inspeccion.franja || ""}`)) : ""}
+          ${fila("Pago de la instalación", o.pago_instalacion.pagado ? "✓ Pagado" : "Pendiente")}
+          ${!cerrada && fechaCita ? `<div class="go-acc">${abierta || o.estado === "entrega_fallida" ? `<button class="btn sec" id="go-fecha">📅 Cambiar fecha</button>` : ""}<button class="btn rojo" id="go-cancel">Cancelar orden</button></div>` : ""}</div>
+        <div class="card quieta fo-b"><div class="fo-bt">Artículos</div>
+          ${(o.articulos || []).map((a) => fila(`<b>${esc(a.nombre || a.tipo_texto || "Artículo")}</b>${a.marca || a.modelo ? `<div class="total">${esc([a.marca, a.modelo].filter(Boolean).join(" "))}</div>` : ""}`, esc(a.servicio_texto || (a.instalar ? "Instalación" : "")))).join("") || `<p class="total">Sin artículos.</p>`}</div>
+      </div>
+      <div class="card quieta fo-b"><div class="fo-bt">Historial de la orden <span class="total">quién hizo qué, y cuándo</span></div>
+        <ol class="go-hist">${evs.map((e) => `<li><span class="go-pt ${ESTADO_TONO(e.texto || e.estado)}"></span><div><b>${esc(e.texto || e.estado)}</b> <span class="total">${esc(fmt("creado", e.fecha))}</span>${e.nota ? `<div class="go-nota">${esc(e.nota)}</div>` : ""}</div></li>`).join("") || `<li class="total">Sin movimientos.</li>`}</ol></div>
+      <p class="error" id="go-err"></p>`;
+    $("#go-volver").onclick = () => (history.length > 1 ? history.back() : (location.hash = "ordenes"));
+    const err = (x) => ($("#go-err").textContent = x.message);
+    const b = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
+    b("#go-sis", () => cajonFin("Que el sistema elija", `<p class="total">GOMO IA busca de nuevo la mejor cuadrilla para ${esc(o.codigo)} (grupo de guardia, carga del día y distancia). ${o.tecnico ? `Sale ${esc(o.tecnico.nombre)}.` : ""}</p>`
+      + `<label class="flab">¿Por qué? <span class="total">(opcional, le enseña a GOMO IA)</span></label><textarea id="gs-mot" class="finp" rows="2" maxlength="300"></textarea>`,
+      () => api(`/supervisor/ordenes/${id}/reasignar`, { body: { motivo: $("#gs-mot").value } }), "Cuadrilla").querySelector("#fg").textContent = "Buscar otra cuadrilla");
+    b("#go-mano", () => asignarAMano(o).catch(err));
+    b("#go-edit", () => {
+      const cj = cajonFin(`Editar ${esc(o.codigo)}`, finCampo("ge-nom", "Nombre del cliente", c.nombre) + finCampo("ge-tel", "Teléfono", c.telefono || "", "tel")
+        + `<label class="flab">Dirección</label><textarea id="ge-dir" class="finp" rows="2">${esc(c.direccion)}</textarea><div class="total">Si cambias la dirección, el cliente o la cuadrilla tendrán que confirmar el pin de nuevo.</div>`
+        + finCampo("ge-ref", "Punto de referencia", c.referencia || "")
+        + `<div class="fila2"><div>${finSel("ge-inm", "Inmueble", [["casa", "Casa"], ["edificio", "Edificio"], ["oficina", "Oficina"]], c.tipo_inmueble || "casa")}</div><div>${finCampo("ge-piso", "Piso", c.piso ?? "", "number", 'min="0" max="80"')}</div></div>`
+        + `<label class="fchk"><input type="checkbox" id="ge-asc" ${c.ascensor ? "checked" : ""}> Tiene ascensor</label>`
+        + finSel("ge-cam", "Acceso del camión", [["si", "Llega a la puerta"], ["no", "No llega a la puerta"], ["limitado", "Acceso limitado"]], c.acceso_camion || "si")
+        + (o.residuos.aplica ? `<label class="fchk"><input type="checkbox" id="ge-res" ${o.residuos.retirar ? "checked" : ""}> La cuadrilla se lleva el empaque</label>` : "")
+        + `<label class="flab">Motivo del cambio <span class="total">(queda en el historial)</span></label><input id="ge-mot" class="finp" maxlength="200" placeholder="Ej. el cliente corrigió el piso">`,
+        () => { const piso = $("#ge-piso").value;
+          return api(`/supervisor/ordenes/${id}/editar`, { method: "PUT", body: { cliente_nombre: $("#ge-nom").value, cliente_telefono: $("#ge-tel").value, direccion: $("#ge-dir").value,
+            referencia: $("#ge-ref").value, tipo_inmueble: $("#ge-inm").value, piso: piso === "" ? null : Number(piso), ascensor: $("#ge-asc").checked, acceso_camion: $("#ge-cam").value,
+            ...($("#ge-res") ? { retirar_residuos: $("#ge-res").checked } : {}), motivo: $("#ge-mot").value } }); }, "Orden");
+      const casa = () => { const es = cj.querySelector("#ge-inm").value === "casa"; cj.querySelector("#ge-piso").disabled = es; cj.querySelector("#ge-asc").disabled = es; };
+      cj.querySelector("#ge-inm").onchange = casa; casa();
+    });
+    b("#go-fecha", () => {
+      const hoy = hoyLocal();
+      const cj = cajonFin(`Cambiar la fecha de ${esc(o.codigo)}`, finCampo("gf-f", "Nueva fecha", o.fecha >= hoy ? o.fecha : hoy, "date", `min="${hoy}"`)
+        + `<label class="flab">Franja</label><div class="per-pre go-fr">${FRANJAS_ORD.map((f) => `<button type="button" class="${f.replace(/^0/, "") === o.franja.replace(/^0/, "") ? "on" : ""}" data-fr="${f}">${f.replace("-", " – ")}</button>`).join("")}</div>`
+        + `<label class="flab">Motivo</label><input id="gf-mot" class="finp" maxlength="120" placeholder="Ej. el cliente no estará en casa">`
+        + `<p class="total">Al cambiar la fecha, el sistema vuelve a elegir la cuadrilla para ese día y le avisa a quien salga de la ruta.</p>`,
+        () => api(`/ordenes/${id}/reprogramar`, { body: { fecha: $("#gf-f").value, franja: cj.querySelector(".go-fr .on")?.dataset.fr || o.franja, motivo: $("#gf-mot").value } }), "Orden");
+      cj.querySelectorAll("[data-fr]").forEach((x) => (x.onclick = () => { cj.querySelectorAll("[data-fr]").forEach((y) => y.classList.toggle("on", y === x)); }));
+      cj.querySelector("#fg").textContent = "Cambiar fecha";
+    });
+    b("#go-cancel", () => {
+      const cj = cajonFin(`Cancelar ${esc(o.codigo)}`, `<p class="total">La orden se cierra y se le avisa al cliente y a la cuadrilla. No se puede deshacer.</p>`
+        + `<label class="flab">Motivo</label><textarea id="gc-mot" class="finp" rows="3" maxlength="300" placeholder="Obligatorio"></textarea>`,
+        () => { if ($("#gc-mot").value.trim().length < 3) throw new Error("Escribe el motivo de la cancelación"); return api(`/ordenes/${id}/cancelar`, { body: { motivo: $("#gc-mot").value } }); }, "Orden");
+      const g = cj.querySelector("#fg"); g.textContent = "Cancelar la orden"; g.className = "btn rojo";
+    });
+  }
+
+  async function asignarAMano(o) {
+    const d = await api(`/supervisor/ordenes/${o.id}/candidatos`);
+    const st = { sel: d.orden.tecnico_id, ayu: new Set(d.orden.ayudantes), q: "", fil: "todos" };
+    const necesita = o.tipo_servicio === "traslado" ? "conductor" : o.tipo_servicio === "instalacion" ? "instalador" : "conductor que instale";
+    const cj = cajonFin(`Asignar a mano · ${esc(o.codigo)}`, `<p class="total">${esc(o.tipo_servicio_texto || "")} el ${esc(fmt("", o.fecha))} ${esc(o.franja)}: necesita un <b>${necesita}</b>${o.requiere_dos ? " y un ayudante (van 2 personas)" : ""}. Grupo de guardia: <b>${esc(d.grupo_de_guardia || "—")}</b>.</p>
+      <input id="am-q" class="finp" placeholder="⌕  Buscar por nombre, código o tienda">
+      <div class="per-pre go-fr" id="am-fil">${[["todos", "Todos"], ["aptos", "Encajan"], ["guardia", "De guardia"], ["conductores", "Conductores"], ["instaladores", "Instaladores"]].map(([k, t]) => `<button type="button" class="${k === "todos" ? "on" : ""}" data-f="${k}">${t}</button>`).join("")}</div>
+      <div class="am-lista" id="am-pri" role="radiogroup" aria-label="Profesional principal"></div>
+      <div class="fo-bt" style="margin-top:14px">Ayudantes <span class="total" id="am-ayn"></span></div>
+      <div class="am-lista am-ayu" id="am-ayu"></div>
+      <label class="flab">¿Por qué lo asignas a mano? <span class="total">(opcional, le enseña a GOMO IA)</span></label><input id="am-mot" class="finp" maxlength="300" placeholder="Ej. el cliente lo pidió, conoce el edificio">
+      <p class="total" id="am-res"></p>`,
+      () => { if (!st.sel) throw new Error("Elige el profesional principal");
+        return api(`/supervisor/ordenes/${o.id}/reasignar`, { body: { tecnico_id: st.sel, ayudantes: [...st.ayu], motivo: $("#am-mot").value } }); }, "Cuadrilla");
+    const pasa = (x) => {
+      const q = sinAcO(st.q);
+      if (q && !sinAcO(`${x.nombre} ${x.codigo} ${x.tienda} ${x.grupo}`).includes(q)) return false;
+      return st.fil === "todos" || (st.fil === "aptos" && x.apto) || (st.fil === "guardia" && x.de_guardia) || (st.fil === "conductores" && x.conduce) || (st.fil === "instaladores" && x.instala);
+    };
+    const tarjeta = (x, tipo) => {
+      const on = tipo === "pri" ? st.sel === x.id : st.ayu.has(x.id);
+      const etiquetas = [x.conduce && x.instala ? "Conduce e instala" : x.conduce ? "Conductor" : x.instala ? "Instalador" : x.tipo,
+        x.de_guardia ? "De guardia" : x.grupo ? `Grupo ${x.grupo}` : "", x.carga != null ? `${x.carga} ${x.carga === 1 ? "orden" : "órdenes"} ese día` : "", x.km != null ? `${String(x.km).replace(".", ",")} km` : ""].filter(Boolean);
+      const jefe = tipo === "ayu" && st.sel && x.jefe_id === st.sel;
+      return `<button type="button" class="am-it ${on ? "on" : ""} ${x.apto ? "" : "warn"}" data-${tipo}="${x.id}" role="${tipo === "pri" ? "radio" : "checkbox"}" aria-checked="${on}">
+        <span class="go-av">${iniciales(x.nombre)}</span><span class="am-tx"><b>${esc(x.nombre)}</b> <span class="total">${esc(x.codigo)}${x.actual ? " · asignado ahora" : ""}</span>
+        <span class="am-et">${etiquetas.map((e) => `<i>${esc(e)}</i>`).join("")}${jefe ? `<i class="ok">De su equipo</i>` : ""}</span>
+        ${x.aviso ? `<span class="am-av">⚠ ${esc(x.aviso[0].toUpperCase() + x.aviso.slice(1))}: puedes asignarlo igual</span>` : ""}</span>
+        <span class="am-mk" aria-hidden="true">${on ? "✓" : ""}</span></button>`;
+    };
+    const pintarLista = () => {
+      const pri = d.principales.filter(pasa);
+      cj.querySelector("#am-pri").innerHTML = pri.map((x) => tarjeta(x, "pri")).join("") || `<p class="total">Nadie coincide con la búsqueda.</p>`;
+      const ay = d.ayudantes.slice().sort((a, b) => (b.jefe_id === st.sel) - (a.jefe_id === st.sel));
+      cj.querySelector("#am-ayu").innerHTML = ay.map((x) => tarjeta(x, "ayu")).join("") || `<p class="total">No hay ayudantes verificados.</p>`;
+      cj.querySelector("#am-ayn").textContent = st.ayu.size ? `${st.ayu.size} elegido(s)` : o.requiere_dos ? "esta orden necesita uno" : "opcional";
+      const p = d.principales.find((x) => x.id === st.sel);
+      cj.querySelector("#am-res").innerHTML = p ? `Va: <b>${esc(p.nombre)}</b>${st.ayu.size ? " con " + [...st.ayu].map((i) => esc(d.ayudantes.find((a) => a.id === i)?.nombre || "")).join(", ") : ""}.` : "";
+      cj.querySelectorAll("[data-pri]").forEach((el) => (el.onclick = () => {
+        const nuevo = Number(el.dataset.pri);
+        if (nuevo !== st.sel) { st.sel = nuevo; st.ayu = new Set(d.ayudantes.filter((a) => a.jefe_id === nuevo).map((a) => a.id).slice(0, o.requiere_dos ? 1 : 0)); }
+        pintarLista();
+      }));
+      cj.querySelectorAll("[data-ayu]").forEach((el) => (el.onclick = () => { const i = Number(el.dataset.ayu); st.ayu.has(i) ? st.ayu.delete(i) : st.ayu.add(i); pintarLista(); }));
+    };
+    cj.querySelector("#am-q").oninput = (e) => { st.q = e.target.value; pintarLista(); };
+    cj.querySelectorAll("#am-fil [data-f]").forEach((el) => (el.onclick = () => { st.fil = el.dataset.f; cj.querySelectorAll("#am-fil [data-f]").forEach((y) => y.classList.toggle("on", y === el)); pintarLista(); }));
+    cj.querySelector("#fg").textContent = "Asignar";
+    cj.classList.add("cajon-ancho");
+    pintarLista();
   }
 
   // ---------- Finanzas por orden: ficha financiera, documentos, liquidación e informes ----------
@@ -3290,7 +3526,7 @@
     const fila = (a, b) => `<div class="fila"><span>${a}</span><span>${b}</span></div>`;
     main.innerHTML = `<div class="migas">Finanzas › <a href="#liquidaciones">Liquidaciones</a> › <b>${esc(f.codigo)}</b></div>
       <div class="fo-tit"><h1>Ficha financiera · ${esc(f.codigo)}</h1>${chip(ESTADO_TONO(f.estado), f.estado_texto)}${f.es_prueba ? chip("pend", "Orden de prueba · no cuenta en Finanzas") : ""}
-        <span class="esp"></span><button class="btn sec" id="fo-volver">‹ Volver</button></div>
+        <span class="esp"></span>${puede("ordenes") ? `<a class="btn sec" href="#gestion-${id}">🛠 Gestionar la orden</a>` : ""}<button class="btn sec" id="fo-volver">‹ Volver</button></div>
       <p class="total" style="margin:-4px 0 12px">${esc(f.tipo_servicio)} · cita ${esc(f.fecha_cita)} · ${esc(f.tienda)}${f.factura_tienda ? " · factura de la tienda " + esc(f.factura_tienda) : ""}</p>
       <div class="fo-grid">
         <div class="card quieta fo-b"><div class="fo-bt">Cliente</div>
