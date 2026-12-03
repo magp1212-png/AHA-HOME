@@ -91,6 +91,8 @@ def privacidad():
 
 def eliminar_cuenta(db: Session, u: User) -> None:
     """Clientes: se borran sus datos; sus órdenes quedan para auditoría, desvinculadas. Personal: se desactiva."""
+    if u.rol == "agente":  # la cuenta de caja la da de alta y de baja el panel, no la persona
+        raise HTTPException(403, "Las cuentas de caja no se eliminan desde la app: pídelo a tu supervisor o al administrador del panel.")
     if u.rol == "cliente":
         for o in db.scalars(select(Orden).where(Orden.cliente_id == u.id)):
             o.cliente_id = None

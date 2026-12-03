@@ -520,12 +520,15 @@ def test_paginas_legales_y_eliminar_cuenta(client):
     o = nueva(client, agente)
     cliente = login(client, "maria@ahahome.test")
     assert client.post("/yo/eliminar", json={}, headers=cliente).json()["ok"]
+    # la caja no puede eliminar su cuenta (ni desde la app ni desde la web)
+    assert client.post("/yo/eliminar", json={}, headers=login(client, "agente@ahahome.test")).status_code == 403
+    assert client.post("/cuenta/eliminar", json={"usuario": "agente@ahahome.test", "password": "aha12345"}).status_code == 403
     assert client.get("/yo", headers=cliente).status_code == 401
     assert client.get(f"/ordenes/{o['id']}", headers=agente).status_code == 200  # la orden queda para auditoría
-    # personal: se desactiva desde la web con su clave
-    assert client.post("/cuenta/eliminar", json={"usuario": "agente@ahahome.test", "password": "mala"}).status_code == 401
-    assert client.post("/cuenta/eliminar", json={"usuario": "agente@ahahome.test", "password": "aha12345"}).json()["ok"]
-    assert client.post("/auth/login", json={"usuario": "agente@ahahome.test", "password": "aha12345"}).status_code == 401
+    # el resto del personal: se desactiva desde la web con su clave
+    assert client.post("/cuenta/eliminar", json={"usuario": "supervisor@ahahome.test", "password": "mala"}).status_code == 401
+    assert client.post("/cuenta/eliminar", json={"usuario": "supervisor@ahahome.test", "password": "aha12345"}).json()["ok"]
+    assert client.post("/auth/login", json={"usuario": "supervisor@ahahome.test", "password": "aha12345"}).status_code == 401
 
 
 def test_inspeccion_presupuesto_pago_materiales_y_propina(client):

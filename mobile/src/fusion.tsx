@@ -306,26 +306,6 @@ export function BandejaMensajes({ abajo }: { abajo?: React.ReactNode }) {
   );
 }
 
-/** Contenido de «Comunicación directa con AHA HOME» en Mi perfil del profesional (se abre como Datos personales). */
-export function ComunicacionDirecta() {
-  const nav = useNav();
-  const [h, setH] = useState<Hilo | null>(null);
-  useEffect(() => { api<Hilo>("/soporte").then(setH).catch(() => {}); }, []);
-  const ult = h?.mensajes.filter((m) => !m.mio).slice(-1)[0];
-  return (
-    <Tarjeta style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: C.ok }} />
-        <Text style={{ color: C.ok, fontSize: 13, fontWeight: "700" }}>Centro de control · responde en minutos</Text></View>
-      <Texto gris size={14}>Para lo que no es de una orden: pagos, documentos, la app, tu guardia o una emergencia en la calle.</Texto>
-      <View style={{ flexDirection: "row", gap: 10 }}>
-        <View style={{ flex: 1 }}><Boton titulo="Escribir" tipo="lima" icono="chatbubble-ellipses" onPress={() => nav.push("soporte")} /></View>
-        <View style={{ flex: 1 }}><Boton titulo="Llamar" tipo="exito" icono="call" onPress={() => h?.llamar && Linking.openURL(`tel:${h.llamar}`)} /></View>
-      </View>
-      {ult ? <Text style={{ color: C.texto, fontSize: 12.5, backgroundColor: C.fondo, borderRadius: 12, padding: 10 }}>Último mensaje · {ult.autor ?? "AHA HOME"}: «{ult.texto.slice(0, 80)}» · {hora(ult.creado)}</Text> : null}
-    </Tarjeta>
-  );
-}
-
 type FilaSop = { hilo_id: number; nombre: string; rol: string; tema_texto: string; ultimo: string; creado: string; no_leidos: number; emergencia: boolean; telefono: string };
 
 /** Centro de control: todas las conversaciones de soporte; las emergencias sin leer primero. */

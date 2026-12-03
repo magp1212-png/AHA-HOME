@@ -9,7 +9,6 @@ import { biometriaDisponible, confirmarIdentidad } from "../biometria";
 import { useNav } from "../nav";
 import { useSession } from "../session";
 import { MenuCliente, MenuTecnico } from "../menus";
-import { ComunicacionDirecta } from "../fusion";
 import MiUbicacion, { RespaldoPerfil } from "./tecnico/MiUbicacion";
 import { tomarFoto } from "../photo";
 import type { CuentaPago } from "../types";
@@ -217,8 +216,8 @@ export default function MiCuenta() {
   const nav = useNav();
   const [confirmar, setConfirmar] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [abierto, setAbierto] = useState<"datos" | "seguridad" | "banco" | "aha" | null>(null);
-  const abrir = (k: "datos" | "seguridad" | "banco" | "aha") => setAbierto((a) => (a === k ? null : k));
+  const [abierto, setAbierto] = useState<"datos" | "seguridad" | "banco" | null>(null);
+  const abrir = (k: "datos" | "seguridad" | "banco") => setAbierto((a) => (a === k ? null : k));
   const pro = perfil?.rol === "tecnico" || perfil?.rol === "ayudante";
   const legal = (icono: Icono, titulo: string, ruta: string) => pro
     ? <Enlace icono={icono} titulo={titulo} onPress={() => Linking.openURL(getServer() + ruta)} />
@@ -260,22 +259,20 @@ export default function MiCuenta() {
       ) : null}
       {legal("document-text-outline", "Términos de uso", "/legal/terminos")}
       {legal("shield-checkmark-outline", "Política de privacidad", "/legal/privacidad")}
-      {pro ? (
-        <Modulo icono="headset-outline" titulo="Comunicación directa con AHA HOME" abierto={abierto === "aha"} onPress={() => abrir("aha")}>
-          <ComunicacionDirecta />
-        </Modulo>
-      ) : null}
+      {pro ? <Enlace icono="chatbubbles-outline" titulo="Comunicación directa con AHA HOME" onPress={() => nav.push("soporte")} /> : null}
       <Boton titulo="Cerrar sesión" icono="log-out-outline" onPress={salir} />
-      <Tarjeta>
-        <Texto negrita>Eliminar mi cuenta</Texto>
-        <Texto gris size={14}>
-          {perfil.rol === "cliente" ? "Se borran tu foto y tus datos. Tus pedidos quedan registrados sin tu nombre de usuario, para la garantía."
-            : "Tu acceso se desactiva. La oficina conserva tu expediente según la ley laboral."}
-        </Texto>
-        {confirmar ? <Boton titulo="Sí, eliminar definitivamente" tipo="peligro" onPress={eliminar} />
-          : <Boton titulo="Eliminar mi cuenta" tipo="peligro" icono="trash-outline" onPress={() => setConfirmar(true)} />}
-        <Aviso texto={error} />
-      </Tarjeta>
+      {perfil.rol !== "agente" ? (  // la cuenta de caja la administra el panel
+        <Tarjeta>
+          <Texto negrita>Eliminar mi cuenta</Texto>
+          <Texto gris size={14}>
+            {perfil.rol === "cliente" ? "Se borran tu foto y tus datos. Tus pedidos quedan registrados sin tu nombre de usuario, para la garantía."
+              : "Tu acceso se desactiva. La oficina conserva tu expediente según la ley laboral."}
+          </Texto>
+          {confirmar ? <Boton titulo="Sí, eliminar definitivamente" tipo="peligro" onPress={eliminar} />
+            : <Boton titulo="Eliminar mi cuenta" tipo="peligro" icono="trash-outline" onPress={() => setConfirmar(true)} />}
+          <Aviso texto={error} />
+        </Tarjeta>
+      ) : null}
       <Text style={{ textAlign: "center", color: C.gris, fontSize: 11.5 }}>{versionApp()}</Text>
     </Pantalla>
   );
