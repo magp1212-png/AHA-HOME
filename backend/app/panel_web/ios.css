@@ -304,8 +304,8 @@ body > .cam-menu.saliendo + .cam-velo,.cam-velo.saliendo{animation:cam-velo-sale
 @media (min-width:761px){
   .top{height:52px;top:8px;margin:8px 12px 0;border-radius:26px}
   .cuerpo{gap:12px}
-  .lat{width:218px;top:68px;max-height:calc(100vh - 80px);padding:10px 8px;gap:1px}
-  .lat .it,.lat .grupo{padding:6px 10px;font-size:13.5px;gap:10px}
+  .lat{width:232px;top:68px;max-height:calc(100vh - 80px);padding:10px 8px;gap:1px}
+  .lat .it,.lat .grupo{padding:6px 10px;font-size:13.5px;gap:10px}.lat .g-izq{gap:10px}
   .lat .sub{padding-left:40px}.lat .sub a{padding:4px 0;font-size:13px}
   .lat .lat-sec{margin:9px 10px 2px!important;font-size:10.5px!important}
   .main{padding:2px 6px 24px}
@@ -815,7 +815,8 @@ b.acento,.acento{color:var(--acento)}
 .lat{overflow-x:hidden;overflow-y:auto;scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior:contain}
 .lat::-webkit-scrollbar{display:none;width:0;height:0}
 .lat .it,.lat .grupo{align-items:center;font-weight:600;letter-spacing:-.005em;line-height:1.25;color:var(--texto)}
-.lat .it .t,.lat .grupo .t,.lat .sub a .t{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.lat .it .t,.lat .grupo .t,.lat .sub a .t{flex:1;min-width:0;overflow-wrap:normal;word-break:normal;white-space:normal}
+.lat .g-izq{flex:1}
 .lat .it .i,.lat .grupo .i{width:22px;flex:none;text-align:center;font-size:15px;opacity:.9}
 .lat .g-izq{display:flex;gap:12px;align-items:center;min-width:0;text-align:left}
 .lat .grupo .g-der{flex:none}
@@ -829,8 +830,10 @@ b.acento,.acento{color:var(--acento)}
 th.ordenable{cursor:pointer;user-select:none}
 .th-in{display:inline-flex;align-items:center;gap:5px;max-width:100%}
 .th-t{min-width:0}
-.th-in .ord{flex:none;display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;font-size:11px;line-height:1;opacity:.45;letter-spacing:0}
-th.on .th-in .ord{opacity:1;color:var(--acento)}
-th.ordenable:hover .th-in .ord{opacity:.8}
+.th-in .th-flecha{flex:none;display:inline-flex;align-items:center;justify-content:center;width:12px;height:14px;opacity:.4}
+th.on .th-in .th-flecha{opacity:1}
+th.ordenable:hover .th-in .th-flecha{opacity:.8}
 .fil-est{display:inline-flex;gap:8px;align-items:center;color:var(--suave);font-size:13px;font-weight:600}
 .main table th:not(.ordenable){cursor:default}
+.fil-est{cursor:pointer}
+.lat .grupo .g-der{gap:4px}.lat .grupo .cuenta{padding:1px 6px}

@@ -76,6 +76,12 @@
   const puede = (k) => S.yo?.es_ceo || !PERM_RUTA[k] || (S.yo?.permisos || []).includes(PERM_RUTA[k]);
   const puedeHacer = (p) => S.yo?.es_ceo || (S.yo?.permisos || []).includes(p);
 
+  // Flechas de orden de las tablas (dibujadas, para que se vean igual en todas las computadoras)
+  const ORD_SVG = {
+    no: `<svg viewBox="0 0 10 14" width="9" height="12"><path d="M5 1 9 5.5H1z M5 13 1 8.5h8z" fill="currentColor"/></svg>`,
+    asc: `<svg viewBox="0 0 10 14" width="9" height="12"><path d="M5 1 9 5.5H1z" fill="currentColor"/><path d="M5 13 1 8.5h8z" fill="currentColor" opacity=".25"/></svg>`,
+    desc: `<svg viewBox="0 0 10 14" width="9" height="12"><path d="M5 1 9 5.5H1z" fill="currentColor" opacity=".25"/><path d="M5 13 1 8.5h8z" fill="currentColor"/></svg>`,
+  };
   function menuHTML() {
     const it = (k, t, i) => `<a class="it ${S.ruta === k ? "on" : ""}" href="#${k}"><span class="i">${i}</span><span class="t">${t}</span></a>`;
     let h = "";
@@ -291,8 +297,8 @@
     const r = await api(`/panel-api/tabla/${nombre}?${qs}`);
     const nombreCol = r.columnas.find((c) => ["nombre", "codigo", "quien", "tecnico"].includes(c.k))?.k;
     $("#tb").innerHTML = `<div class="barra"><span style="flex:1;color:var(--suave)">${r.total} registro(s)</span>
-        ${r.estados.length ? `<span class="fil-est">Estado <select class="sel" id="fe" aria-label="Estado"><option value="">Todos</option>${r.estados.map((e) => `<option ${st.estado === e ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></span>` : ""}</div>
-      <div style="overflow:auto"><table><thead><tr>${r.columnas.map((c) => `<th data-o="${c.k}" class="ordenable ${r.orden === c.k ? "on" : ""}" aria-sort="${r.orden === c.k ? (r.dir === "desc" ? "descending" : "ascending") : "none"}"><span class="th-in"><span class="th-t">${esc(c.t)}</span><span class="ord" aria-hidden="true">${r.orden === c.k ? (r.dir === "desc" ? "↓" : "↑") : "↕"}</span></span></th>`).join("")}<th></th></tr></thead>
+        ${r.estados.length ? `<label class="fil-est">Estado <select class="sel" id="fe" aria-label="Estado"><option value="">Todos</option>${r.estados.map((e) => `<option ${st.estado === e ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></label>` : ""}</div>
+      <div style="overflow:auto"><table><thead><tr>${r.columnas.map((c) => `<th data-o="${c.k}" class="ordenable ${r.orden === c.k ? "on" : ""}" aria-sort="${r.orden === c.k ? (r.dir === "desc" ? "descending" : "ascending") : "none"}"><span class="th-in"><span class="th-t">${esc(c.t)}</span><span class="th-flecha" aria-hidden="true">${ORD_SVG[r.orden === c.k ? r.dir : "no"]}</span></span></th>`).join("")}<th></th></tr></thead>
       <tbody>${r.filas.map((f, i) => `<tr>${r.columnas.map((c) => c.k === "estado" ? `<td><span class="est ${ESTADO_TONO(String(f.estado))}">${esc(f.estado)}</span></td>`
         : `<td class="${c.k === nombreCol ? "nombre" : ""}">${fmt(c.k, f[c.k])}</td>`).join("")}<td><div class="acc"><button title="Ver" data-ver="${i}">👁</button>${(f._acciones || []).includes("ficha") ? `<button title="Ficha financiera" data-fi="${i}">🧾</button>` : (f._acciones || []).length ? `<button title="Editar" data-ed="${i}">✎</button>` : ""}</div></td></tr>`).join("") || `<tr><td colspan="${r.columnas.length + 1}" style="color:var(--suave)">Sin resultados.</td></tr>`}</tbody></table></div>
       <div class="pie"><span style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">Página ${r.pagina} de ${r.paginas}
