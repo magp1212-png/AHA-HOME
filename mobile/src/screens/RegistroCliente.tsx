@@ -8,10 +8,14 @@ import { useSession } from "../session";
 import type { Perfil } from "../types";
 import { Aviso, Boton, C, Campo, Pantalla, Tarjeta, Texto } from "../ui";
 
+// «¿Cómo nos conociste?»: el canal por el que llegó el cliente (Marketing y mercadeo lo cuenta en el panel)
+const CANALES: [string, string][] = [["instagram", "Instagram"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["google", "Google"],
+  ["recomendacion", "Me lo recomendaron"], ["tienda", "En la tienda"], ["otro", "Otro"]];
+
 /** Registro rápido del cliente: foto, cédula, teléfono y correo. Le llega un correo de verificación que dura 24 horas. */
 export default function RegistroCliente() {
   const { entrar } = useSession();
-  const [f, setF] = useState({ nombre: "", cedula: "", telefono: "", email: "", password: "" });
+  const [f, setF] = useState({ nombre: "", cedula: "", telefono: "", email: "", password: "", como_nos_conocio: "" });
   const [foto, setFoto] = useState<{ uri: string; base64: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -51,6 +55,18 @@ export default function RegistroCliente() {
         <Campo etiqueta="Teléfono" value={f.telefono} onChangeText={set("telefono")} keyboardType="phone-pad" placeholder="0414 000 0000" />
         <Campo etiqueta="Correo" value={f.email} onChangeText={set("email")} keyboardType="email-address" autoCapitalize="none" />
         <Campo etiqueta="Contraseña (mínimo 6)" value={f.password} onChangeText={set("password")} secureTextEntry />
+        <Texto size={14} negrita color={C.marino}>¿Cómo nos conociste? (opcional)</Texto>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {CANALES.map(([k, t]) => {
+            const sel = f.como_nos_conocio === k;
+            return (
+              <Pressable key={k} accessibilityRole="radio" accessibilityState={{ selected: sel }} onPress={() => set("como_nos_conocio")(sel ? "" : k)}
+                style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1.5, borderColor: sel ? C.marino : C.borde, backgroundColor: sel ? C.lima : "transparent" }}>
+                <Text style={{ color: C.marino, fontWeight: sel ? "800" : "600", fontSize: 14 }}>{t}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
         <View style={{ backgroundColor: C.limaSuave, borderRadius: 12, padding: 12 }}>
           <Texto size={14}>Te enviaremos un correo para verificar tu cuenta. <Text style={{ fontWeight: "800" }}>Tienes 24 horas</Text>: si no lo verificas, tu registro se elimina.</Texto>
         </View>

@@ -16,6 +16,7 @@ os.environ["AHAHOME_CEREBRO_MODO"] = "automatico"  # las pruebas de siempre: el 
 os.environ["AHAHOME_GEOCODIFICAR"] = "0"
 os.environ["AHAHOME_OFERTAS"] = "0"
 os.environ["AHAHOME_CAMPANAS"] = "0"
+os.environ["AHAHOME_BCV"] = "0"
 os.environ["AHAHOME_CLAUDE"] = "0"  # las pruebas nunca llaman a Claude de verdad (usan un cliente falso)  # las pruebas envían las programadas a mano
 os.environ["AHAHOME_RUTAS"] = "0"  # las pruebas no consultan el servidor de rutas
 os.environ["AHAHOME_SOLO_EQUIPO"] = "0"  # las pruebas nunca corren en modo «solo equipo», aunque la PC lo tenga activado

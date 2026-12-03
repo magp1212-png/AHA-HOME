@@ -47,6 +47,7 @@
     { k: "anuncios", t: "Banners y aliados", i: "▤" },
     { sec: "VENTAS Y FINANZAS" },
     { g: "Departamento de ventas", i: "📈", hijos: [["ventas", "Panel de ventas"], ["asignaciones", "Asignaciones por aprobar", "asig"], ["dotacion", "Zonas y personal"]] },
+    { k: "marketing", t: "Marketing y mercadeo", i: "📣" },
     { g: "Finanzas", i: "💼", hijos: [["finanzas", "Finanzas y contabilidad"], ["transacciones", "Transacciones"], ["liquidaciones", "Liquidaciones"]] },
     { sec: "NEGOCIO" },
     { k: "tasa", t: "Tasa BCV", i: "💱" },
@@ -67,12 +68,12 @@
     mensajeria: ["Centro de soporte", "Mensajería"], liquidaciones: ["Finanzas", "Liquidaciones"], verificaciones: ["Técnicos", "Verificaciones"], verificaciones_tecnicos: ["Técnicos instaladores", "Verificaciones"], transportistas: ["Conductores", "Conductores y ayudantes"],
     verificaciones_transportistas: ["Conductores", "Verificaciones"], reportes: ["Centro de soporte", "Reportes"],
     resenas: ["Centro de soporte", "Reseñas"], auditoria: ["Administración", "Auditoría del equipo"], usuarios: ["Administración", "Usuarios y permisos"], correos: ["Administración", "Correos corporativos"], historial: ["Administración", "Historial de actividad"], sistemas: ["Administración", "Departamento de sistemas"],
-    finanzas: ["Finanzas", "Finanzas y contabilidad"], diseno: ["Diseño", "Diseño de la app"], ventas: ["Ventas", "Departamento de ventas"], tasa: ["Negocio", "Tasa oficial BCV"], tarifas: ["Negocio", "Tarifas de instalación"], precios: ["Negocio", "Tabulación de precios"], catalogo: ["Negocio", "Catálogo de productos"], qrs: ["Negocio", "QR de las tiendas"] };
+    finanzas: ["Finanzas", "Finanzas y contabilidad"], diseno: ["Diseño", "Diseño de la app"], ventas: ["Ventas", "Departamento de ventas"], marketing: ["Ventas", "Marketing y mercadeo"], tasa: ["Negocio", "Tasa oficial BCV"], tarifas: ["Negocio", "Tarifas de instalación"], precios: ["Negocio", "Tabulación de precios"], catalogo: ["Negocio", "Catálogo de productos"], qrs: ["Negocio", "QR de las tiendas"] };
 
   // Permiso que necesita cada pantalla (el CEO lo asigna a cada usuario)
   const PERM_RUTA = { inicio: "ver_tablero", clientes: "ver_clientes", empresas: "ver_empresas", tecnicos: "ver_tecnicos", verificaciones: "ver_tecnicos", transportistas: "ver_tecnicos", verificaciones_tecnicos: "ver_tecnicos", verificaciones_transportistas: "ver_tecnicos",
     ordenes: "ver_ordenes", asignaciones: "ver_ventas", dotacion: "ver_ventas", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
-    anuncios: "banners", finanzas: "ver_finanzas", diseno: "diseno", ventas: "ver_ventas", tasa: "ver_tablero", precios: "ver_tablero", catalogo: "precios", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
+    anuncios: "banners", finanzas: "ver_finanzas", diseno: "diseno", ventas: "ver_ventas", marketing: "ver_marketing", tasa: "ver_tablero", precios: "ver_tablero", catalogo: "precios", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
   const puede = (k) => S.yo?.es_ceo || !PERM_RUTA[k] || (S.yo?.permisos || []).includes(PERM_RUTA[k]);
   const puedeHacer = (p) => S.yo?.es_ceo || (S.yo?.permisos || []).includes(p);
 
@@ -1707,13 +1708,35 @@
   }
 
   async function pagTasa(main) {
-    const [t, h] = await Promise.all([api("/tasa"), editaTasa() ? api("/admin/tasas") : Promise.resolve([])]);
-    main.innerHTML += `<div class="grid" style="grid-template-columns:1fr 1.4fr"><div class="card"><div class="tit">Tasa vigente</div>
-      <div class="grande">${t.bs_por_usd ? "Bs " + Number(t.bs_por_usd).toLocaleString("es-VE", { minimumFractionDigits: 2 }) : "Sin cargar"}</div><div class="total">${t.fecha ? `por USD · del ${t.fecha} · fuente ${esc(t.fuente)}` : "Sin tasa la caja solo cobra en dólares."}</div>
-      ${editaTasa() ? `<div style="display:flex;gap:8px;margin-top:18px"><input id="nt" placeholder="Nueva tasa (Bs por USD)" style="flex:1;height:42px;border-radius:10px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 12px"><button class="btn pri" id="gt">Guardar</button></div><p class="error" id="et"></p>` : ""}
+    const [t, h, a] = await Promise.all([api("/tasa"), editaTasa() ? api("/admin/tasas") : Promise.resolve([]), editaTasa() ? api("/admin/tasa/automatica").catch(() => null) : Promise.resolve(null)]);
+    const bsF = (v) => "Bs " + Number(v).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const estT = { vigente: ["ok", "Vigente"], por_confirmar: ["pend", "Por confirmar"], descartada: ["neutro", "Descartada"] };
+    const pc = a && a.por_confirmar;
+    const auto = a ? `<div class="card" style="min-height:0;margin-bottom:14px"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <div style="flex:1;min-width:240px"><b>Tasa automática del BCV</b><div class="total">El servidor la busca en bcv.org.ve a las <b>4:30 p. m.</b> y otra vez a las <b>8:00 a. m.</b> (hora de Caracas) y la deja cargada con la «Fecha valor» del BCV. La carga manual sigue de respaldo.</div></div>
+        <label class="total" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="ta" ${a.activa ? "checked" : ""}> ${a.activa ? "Activa" : "Apagada"}</label>
+        <button class="btn pri" id="tb">Traer del BCV ahora</button></div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px" class="total">
+        <span>Último intento: <b>${a.ultimo_intento ? fmt("", a.ultimo_intento) : "todavía no"}</b></span>
+        <span>Resultado: ${a.ultimo_intento ? (a.ok ? `<span class="est ok">Bien</span>` : `<span class="est mal">Falló</span>`) : "—"}</span>
+        ${a.ultima_leida ? `<span>Última leída: <b>${bsF(a.ultima_leida)}</b> · fecha valor ${esc(a.ultima_fecha)}</span>` : ""}</div>
+      ${a.ok === false && a.error ? `<p class="error" style="margin-top:8px">${esc(a.error)}. La caja sigue cobrando con la última tasa; puedes cargarla a mano.</p>` : ""}
+      <p class="total" id="tm" style="margin-top:6px"></p></div>` : "";
+    const pend = pc ? `<div class="card" style="min-height:0;margin-bottom:14px;border:1px solid #f0b429"><b>⚠ Tasa por confirmar</b>
+      <p class="total" style="margin:6px 0 10px">El BCV publicó <b>${bsF(pc.bs_por_usd)}</b> para el <b>${esc(pc.fecha)}</b>, que cambia más de un 10 % frente a la vigente${t.bs_por_usd ? ` (${bsF(t.bs_por_usd)})` : ""}. No se aplicó sola: confírmala si es correcta.</p>
+      <button class="btn pri" id="tc">Confirmar y aplicar</button> <button class="btn pel" id="td">Descartar</button></div>` : "";
+    main.innerHTML += `${pend}${auto}<div class="grid" style="grid-template-columns:1fr 1.4fr"><div class="card"><div class="tit">Tasa vigente</div>
+      <div class="grande">${t.bs_por_usd ? bsF(t.bs_por_usd) : "Sin cargar"}</div><div class="total">${t.fecha ? `por USD · fecha valor ${t.fecha} · fuente <b>${esc(t.fuente)}</b>` : "Sin tasa la caja solo cobra en dólares."}</div>
+      ${editaTasa() ? `<div class="total" style="margin-top:16px">Carga manual (respaldo)</div><div style="display:flex;gap:8px;margin-top:6px"><input id="nt" placeholder="Nueva tasa (Bs por USD)" style="flex:1;height:42px;border-radius:10px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 12px"><button class="btn sec" id="gt">Guardar</button></div><p class="error" id="et"></p>` : ""}
       <p class="total" style="margin-top:10px">Cada cobro guarda la tasa del momento: si la tasa cambia, los cobros anteriores no se alteran.</p></div>
-      <div class="tabla"><div class="barra">Historial</div><table><thead><tr><th>Fecha</th><th>Bs por USD</th><th>Cargada</th></tr></thead><tbody>${h.map((x) => `<tr><td>${esc(x.fecha)}</td><td class="nombre">${esc(x.bs_por_usd)}</td><td>${fmt("", x.creado)}</td></tr>`).join("")}</tbody></table></div></div>`;
-    const gt = $("#gt"); if (gt) gt.onclick = () => api("/admin/tasa", { method: "PUT", body: { bs_por_usd: Number($("#nt").value.replace(/\./g, "").replace(",", ".")) } }).then(() => { S.cache = {}; pintar(); }).catch((e) => ($("#et").textContent = e.message));
+      <div class="tabla"><div class="barra">Historial</div><table><thead><tr><th>Fecha valor</th><th>Bs por USD</th><th>Fuente</th><th>Estado</th><th>Cargada</th></tr></thead><tbody>${h.map((x) => { const e = estT[x.estado] || estT.vigente;
+        return `<tr><td>${esc(x.fecha)}</td><td class="nombre">${bsF(x.bs_por_usd)}</td><td>${esc(x.fuente || "")}${x.por && x.por !== "Automática" ? `<div class="total">${esc(x.por)}</div>` : ""}</td><td><span class="est ${e[0]}">${e[1]}</span></td><td>${fmt("", x.creado)}</td></tr>`; }).join("")}</tbody></table></div></div>`;
+    const recarga = () => { S.cache = {}; pintar(); };
+    const gt = $("#gt"); if (gt) gt.onclick = () => api("/admin/tasa", { method: "PUT", body: { bs_por_usd: Number($("#nt").value.replace(/\./g, "").replace(",", ".")) } }).then(recarga).catch((e) => ($("#et").textContent = e.message));
+    const ta = $("#ta"); if (ta) ta.onchange = () => api("/admin/tasa/automatica", { method: "PUT", body: { activa: ta.checked } }).then(recarga);
+    const tb = $("#tb"); if (tb) tb.onclick = () => { tb.disabled = true; $("#tm").textContent = "Consultando bcv.org.ve…";
+      api("/admin/tasa/traer", { body: {} }).then((r) => { $("#tm").textContent = r.texto; setTimeout(recarga, 1500); }).catch((e) => { $("#tm").textContent = e.message; tb.disabled = false; }); };
+    if (pc) { $("#tc").onclick = () => api(`/admin/tasa/${pc.id}/confirmar`, { body: {} }).then(recarga); $("#td").onclick = () => api(`/admin/tasa/${pc.id}/descartar`, { body: {} }).then(recarga); }
   }
   async function pagTarifas(main) {
     const [ts, t, c] = await Promise.all([api("/admin/tarifas"), api("/tasa"), api("/inspeccion/costo")]);
@@ -2893,6 +2916,99 @@
     v.querySelectorAll("[data-vir]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); S.venTab = a.dataset.vir; pintar(true); }));
   }
 
+  // ---------- Marketing y mercadeo: captación, ventas, campañas, satisfacción y franquicias ----------
+  const MK_TABS = [["captacion", "Captación"], ["ventas", "Ventas"], ["campanas", "Campañas"], ["satisfaccion", "Satisfacción"], ["franquicias", "Franquicias"]];
+  async function marketingPag(main) {
+    S.mk = S.mk || { tab: "captacion", dias: 30, tienda: "", franquicia: "", zona: "" };
+    const f = S.mk;
+    const q = new URLSearchParams({ dias: f.dias }); if (f.tienda) q.set("tienda_id", f.tienda); if (f.franquicia) q.set("franquicia_id", f.franquicia); if (f.zona) q.set("zona", f.zona);
+    const r = await api("/marketing/resumen?" + q);
+    const o = r.opciones, sel = (id, v, ops, todo) => `<select class="sel" id="${id}"><option value="">${todo}</option>${ops.map(([k, t]) => `<option value="${k}" ${String(k) === String(v) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+    main.innerHTML += `<div class="fin-barra mk-barra"><div class="tabs">${MK_TABS.map(([k, t]) => `<button class="${f.tab === k ? "on" : ""}" data-mt="${k}">${t}</button>`).join("")}</div>
+      <div class="mk-filtros"><select class="sel" id="mdias">${[7, 30, 90, 180, 365].map((d) => `<option value="${d}" ${d === f.dias ? "selected" : ""}>${d === 365 ? "1 año" : d + " días"}</option>`).join("")}</select>
+      ${sel("mfr", f.franquicia, o.franquicias.map((x) => [x.id, x.nombre]), "Todas las franquicias")}
+      ${sel("mti", f.tienda, o.tiendas.filter((t) => !f.franquicia || String(t.franquicia_id) === String(f.franquicia)).map((x) => [x.id, x.nombre]), "Todas las tiendas")}
+      ${sel("mzo", f.zona, o.zonas.map((z) => [z, z]), "Todas las zonas")}</div></div><div id="mk"></div>`;
+    main.querySelectorAll("[data-mt]").forEach((b) => (b.onclick = () => { f.tab = b.dataset.mt; pintar(true); }));
+    $("#mdias").onchange = (e) => { f.dias = Number(e.target.value); pintar(true); };
+    $("#mfr").onchange = (e) => { f.franquicia = e.target.value; f.tienda = ""; pintar(true); };
+    $("#mti").onchange = (e) => { f.tienda = e.target.value; pintar(true); };
+    $("#mzo").onchange = (e) => { f.zona = e.target.value; pintar(true); };
+    const tile = (ic, t, val, nota) => `<div class="fin-kpi"><div class="fk-t"><span class="fk-ic">${ic}</span>${t}</div><div class="fk-v">${val}</div><div class="fk-n">${nota}</div></div>`;
+    const pc = (x) => (x === null || x === undefined ? "—" : x + "%");
+    const vacio = (t = "Sin datos en este período.") => `<div class="fin-vacio">${t}</div>`;
+    const barras = (lista, k, v = "n", fmtV = (x) => x) => { const max = Math.max(1, ...lista.map((x) => Number(x[v]) || 0));
+      return lista.length ? `<div class="barras-h">${lista.map((x) => `<div><span title="${esc(x[k])}">${esc(x[k])}</span><i style="width:${((Number(x[v]) || 0) * 100) / max}%"></i><b>${fmtV(x[v])}</b></div>`).join("")}</div>` : vacio(); };
+    const columnas = (lista, k) => { const max = Math.max(1, ...lista.map((x) => x.n));
+      return `<div class="mk-cols">${lista.map((x) => `<div><b>${x.n || ""}</b><i style="height:${Math.max(3, (x.n * 100) / max)}%"></i><span>${esc(String(x[k]))}</span></div>`).join("")}</div>`; };
+    const card = (tit, cuerpo, extra = "") => `<div class="card"><div class="tit"><span>${tit}</span><span class="total">${extra}</span></div>${cuerpo}</div>`;
+    const estrellas = (n) => n === null || n === undefined ? "—" : `${Number(n).toFixed(1)} ★`;
+    const tabla = (cols, filas) => filas.length ? `<div class="tabla mk-tabla"><table><thead><tr>${cols.map((c) => `<th>${c[1]}</th>`).join("")}</tr></thead><tbody>${filas.map((x) => `<tr>${cols.map((c) => `<td>${c[2] ? c[2](x) : esc(x[c[0]] ?? "—")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : vacio();
+    const v = $("#mk"), per = `Últimos ${r.dias} días`;
+    if (f.tab === "captacion") {
+      const c = r.captacion, e = c.embudo, e0 = Math.max(1, e[0].n);
+      const maxC = Math.max(1, ...c.calor.filas.flatMap((x) => x.valores));
+      v.innerHTML = `<div class="fin-kpis">
+          ${tile("👤", "Clientes nuevos", c.nuevos, c.variacion === null ? per : `${c.variacion >= 0 ? "▲" : "▼"} ${Math.abs(c.variacion)}% vs. el período anterior`)}
+          ${tile("📱", "Por la app", (c.origen.find((x) => x.clave === "app") || { n: 0 }).n, "Se registraron solos")}
+          ${tile("🏬", "Por la caja", (c.origen.find((x) => x.clave === "caja") || { n: 0 }).n, "Primera compra en tienda")}
+          ${tile("▦", "QR aprobados", c.qr.aprobadas, `${pc(c.qr.tasa_aprobacion)} de ${c.qr.enviadas} enviados`)}
+          ${tile("✕", "QR rechazados", c.qr.rechazadas, `${c.qr.sin_respuesta} sin respuesta`)}
+          ${tile("★", "Calificaron", e[3].n, `${pc(Math.round((e[3].n * 100) / e0))} de los nuevos`)}</div>
+        <div class="fin-dos">${card("Clientes nuevos por día", columnas(c.serie.map((x) => ({ n: x.n, d: x.dia.slice(8) })), "d"), per)}
+          ${card("¿Cómo nos conociste?", c.canales.length ? dona(Object.fromEntries(c.canales.map((x) => [x.canal, x.n]))) : vacio(), "Lo responden al registrarse en la app")}</div>
+        <div class="fin-dos">${card("Embudo del cliente nuevo", `<div class="mk-embudo">${e.map((x, i) => `<div><span>${x.paso}</span><i style="width:${Math.max(4, (x.n * 100) / e0)}%"></i><b>${x.n}</b><small>${i ? pc(Math.round((x.n * 100) / Math.max(1, e[i - 1].n))) + " del paso anterior" : ""}</small></div>`).join("")}</div>`, "Registro → primera orden → completado → calificación")}
+          ${card("Motivos de rechazo del QR", barras(c.qr.motivos, "motivo"), `${c.qr.rechazadas} rechazo(s)`)}</div>
+        <div class="fin-dos">${card("Mapa de calor: órdenes por municipio y día", c.calor.filas.length ? `<div class="mk-calor" style="grid-template-columns:minmax(120px,1.4fr) repeat(7,1fr)"><span></span>${c.calor.dias.map((d) => `<span class="mk-d">${d}</span>`).join("")}
+            ${c.calor.filas.map((x) => `<span class="mk-m">${esc(x.municipio)}</span>${x.valores.map((n) => `<i style="--a:${n ? 0.15 + (0.85 * n) / maxC : 0}" title="${n}">${n || ""}</i>`).join("")}`).join("")}</div>` : vacio(), "Según la dirección de la orden")}
+          ${card("Órdenes por tienda", barras(c.por_tienda, "tienda"), per)}</div>`;
+    } else if (f.tab === "ventas") {
+      const x = r.ventas, rc = x.recurrentes, vc = x.venta_cruzada;
+      v.innerHTML = `<div class="fin-kpis">
+          ${tile("🛒", "Órdenes", x.ordenes, `${x.ordenes_prev} en el período anterior`)}
+          ${tile("$", "Vendido", "$" + m2(x.vendido_usd), "Instalación + inspección")}
+          ${tile("🎟", "Ticket promedio", x.ticket_usd ? "$" + m2(x.ticket_usd) : "—", x.ticket_bs ? "Bs " + m2(x.ticket_bs) + " cuando pagan en Bs" : "Sin cobros en Bs")}
+          ${tile("🔧", "Venta cruzada", pc(vc.tasa), `${vc.con_instalacion} de ${vc.con_traslado} traslados sumaron instalación`)}
+          ${tile("↻", "Clientes que repiten", pc(rc.tasa), `${rc.repiten} de ${rc.clientes} clientes`)}
+          ${tile("⏱", "Frecuencia", rc.dias_entre_ordenes === null ? "—" : rc.dias_entre_ordenes + " días", rc.ordenes_por_cliente ? `${rc.ordenes_por_cliente} órdenes por cliente` : "Entre una orden y la siguiente")}</div>
+        <div class="fin-dos">${card("Por tipo de servicio", barras(x.por_servicio, "servicio", "n"), x.ordenes + " órdenes")}
+          ${card("Vendido por tipo de servicio", barras(x.por_servicio, "servicio", "monto_usd", (m) => "$" + m2(m)), "USD")}</div>
+        <div class="mk-tres">${card("Artículos más vendidos", barras(x.top_articulos, "nombre"))}${card("Marcas", barras(x.top_marcas, "nombre"))}${card("Modelos", barras(x.top_modelos, "nombre"))}</div>
+        <div class="fin-dos">${card("Días de más venta", columnas(x.por_dia_semana, "dia"), "Hora de Caracas")}
+          ${card("Horas de más venta", columnas(x.por_hora.filter((h) => h.hora >= 7 && h.hora <= 21).map((h) => ({ n: h.n, h: h.hora + "h" })), "h"), "De 7 a. m. a 9 p. m.")}</div>`;
+    } else if (f.tab === "campanas") {
+      const c = r.campanas, p = c.push;
+      v.innerHTML = `<div class="fin-kpis tres">
+          ${tile("📣", "Push enviadas", p.enviadas, per)}
+          ${tile("👥", "Personas alcanzadas", p.personas.toLocaleString("es-VE"), "Les quedó en la bandeja")}
+          ${tile("👆", "Tasa de apertura", pc(p.tasa_apertura), `${p.abiertas} apertura(s)`)}</div>
+        ${card("Notificaciones push", tabla([["titulo", "Campaña"], ["enviada", "Enviada", (x) => fmt("", x.enviada)], ["personas", "Personas"], ["abiertas", "Abiertas"], ["tasa", "Apertura", (x) => pc(x.tasa)], ["codigo", "Código", (x) => x.codigo ? `<b>${esc(x.codigo)}</b>` : "—"]], p.lista), per)}
+        <div class="fin-dos">${card("Clics en banners y aliados", barras(c.banners, "titulo", "clics"), "Total desde que se publicaron")}
+          ${card("Códigos promocionales", tabla([["codigo", "Código", (x) => `<b>${esc(x.codigo)}</b>`], ["usos", "Usos"], ["descuento_usd", "Costo del descuento", (x) => "$" + m2(x.descuento_usd)], ["ventas_usd", "Ventas", (x) => "$" + m2(x.ventas_usd)]], c.codigos), per)}</div>
+        ${card("Temas de temporada frente a días normales", tabla([["periodo", "Período", (x) => `<b>${esc(x.periodo)}</b>`], ["dias", "Días"], ["ordenes", "Órdenes"], ["por_dia", "Órdenes por día"], ["ticket_usd", "Ticket", (x) => x.ticket_usd ? "$" + m2(x.ticket_usd) : "—"]], c.temporada), "Según el tema de la app activo cada día")}`;
+    } else if (f.tab === "satisfaccion") {
+      const s = r.satisfaccion, n = s.nps, cc = s.cancelaciones, maxE = Math.max(1, ...s.estrellas.map((e) => e.n));
+      const motivos = (k, t) => `<div class="tit" style="margin-top:14px"><span>${t}</span></div>${barras(cc.motivos[k], "motivo")}`;
+      v.innerHTML = `<div class="fin-kpis">
+          ${tile("★", "Calificación promedio", estrellas(s.promedio), `${s.calificadas} de ${s.completadas} completadas`)}
+          ${tile("♥", "NPS", n.nps === null ? "—" : (n.nps > 0 ? "+" : "") + n.nps, "5★ promotores · 1–3★ detractores")}
+          ${tile("😀", "Promotores", n.promotores, "Calificaron 5 estrellas")}
+          ${tile("😞", "Detractores", n.detractores, "Calificaron 1 a 3")}
+          ${tile("✕", "Cancelados", cc.cancelados, pc(cc.tasa) + " de las órdenes")}
+          ${tile("↻", "Reprogramados", cc.reprogramados, `${cc.fallidos} entrega(s) fallida(s)`)}</div>
+        <div class="mk-tres">${card("Por tienda", barras(s.por_tienda, "nombre", "promedio", estrellas))}${card("Por profesional", barras(s.por_profesional, "nombre", "promedio", estrellas))}${card("Por servicio", barras(s.por_servicio, "nombre", "promedio", estrellas))}</div>
+        <div class="fin-dos">${card("Estrellas", `<div class="barras-h">${s.estrellas.map((e) => `<div><span>${"★".repeat(e.estrellas)}</span><i style="width:${(e.n * 100) / maxE}%"></i><b>${e.n}</b></div>`).join("")}</div>`)}
+          ${card("Cancelaciones y reprogramaciones", motivos("cancelado", "Motivos de cancelación") + motivos("reprogramado", "Motivos de reprogramación"))}</div>
+        ${card("Reseñas recientes", s.resenas.length ? `<div class="mk-resenas">${s.resenas.map((x) => `<div><div class="mk-est">${"★".repeat(x.estrellas)}<span>${"★".repeat(5 - x.estrellas)}</span></div><p>«${esc(x.comentario)}»</p><small>${esc(x.cliente)} · ${esc(x.tienda)} · ${esc(x.orden)} · ${fmt("", x.fecha)}</small></div>`).join("")}</div>` : vacio("Todavía no hay reseñas con comentario."))}`;
+    } else {
+      const x = r.franquicias;
+      v.innerHTML = `<div class="fin-dos">${card("Participación por franquicia", x.participacion.length ? dona(Object.fromEntries(x.participacion.map((p) => [p.franquicia, Number(p.vendido_usd)]))) : vacio(), "Sobre lo vendido")}
+          ${card("Franquicias", tabla([["franquicia", "Franquicia", (p) => `<b>${esc(p.franquicia)}</b>`], ["tiendas", "Tiendas"], ["ordenes", "Órdenes"], ["pct_ordenes", "% órdenes", (p) => pc(p.pct_ordenes)], ["vendido_usd", "Vendido", (p) => "$" + m2(p.vendido_usd)], ["pct_ventas", "% ventas", (p) => pc(p.pct_ventas)]], x.participacion), per)}</div>
+        ${card("Ranking de tiendas", tabla([["n", "#", (t) => `<b>${x.ranking.indexOf(t) + 1}</b>`], ["tienda", "Tienda", (t) => `<b>${esc(t.tienda)}</b><div class="total">${esc(t.franquicia)} · ${esc(t.zona)}</div>`], ["ordenes", "Órdenes"],
+          ["vendido_usd", "Vendido", (t) => "$" + m2(t.vendido_usd)], ["participacion", "Participación", (t) => `<div class="mk-part"><i style="width:${t.participacion || 0}%"></i></div>${pc(t.participacion)}`], ["calificacion", "Calificación", (t) => estrellas(t.calificacion)], ["cancelaciones", "Cancelaciones"]], x.ranking), per)}`;
+    }
+  }
+
   async function usuarios(main) {
     const [cat, us, ts, cc] = await Promise.all([api("/ceo/permisos"), api("/ceo/usuarios"), api("/admin/tiendas"), api("/ceo/correos")]);
     S.dominio = cc.dominio;
@@ -3133,6 +3249,7 @@
       else if (S.ruta === "finanzas") await finanzas(main);
       else if (S.ruta === "diseno") await diseno(main);
       else if (S.ruta === "ventas") await ventasPag(main);
+      else if (S.ruta === "marketing") await marketingPag(main);
       else if (S.ruta === "inicio") await inicio(main);
       else if (S.ruta === "anuncios") await anuncios(main);
       else if (S.ruta === "auditoria") await auditoria(main);

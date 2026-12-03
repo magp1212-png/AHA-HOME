@@ -46,6 +46,7 @@ PERMISOS = [
     ("ver_soporte", "Ver", "Mensajería, reportes y reseñas"),
     ("ver_personal", "Ver", "Personal interno"),
     ("ver_ventas", "Ver", "Ventas: servicios nuevos, cancelados y reprogramados"),
+    ("ver_marketing", "Ver", "Marketing y mercadeo: captación, campañas, satisfacción y franquicias"),
     ("tasa", "Editar", "Cargar la tasa BCV"),
     ("precios", "Editar", "Tabulación de precios e inspección"),
     ("qr_tiendas", "Editar", "Generar el QR de las tiendas"),
@@ -70,7 +71,7 @@ PERMISOS_POR_ROL = {
     "supervisor": _VER + ["altas_tecnicos", "editar_profesionales", "editar_clientes"],  # el centro de control también es el soporte
     "tecnico_supervisor": ["ver_tecnicos", "ver_ordenes", "altas_tecnicos"],
     "agente": [],
-    "ventas": ["ver_ventas"],
+    "ventas": ["ver_ventas", "ver_marketing"],
     "sistemas": [],  # el Departamento de sistemas no ve dinero ni clientes: solo su módulo
 }
 

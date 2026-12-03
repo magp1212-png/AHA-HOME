@@ -236,10 +236,13 @@ def _chequeos(db: Session) -> list[dict]:
         from .routers.tasa import tasa_vigente
         t = tasa_vigente(db)
         hoy = dia_caracas()
-        if t and t.fecha == hoy:
-            return "ok", f"Bs {t.bs_por_usd:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."), f"Cargada hoy ({hoy})"
+        from . import bcv
+        auto = bcv.estado(db)
+        nota = "" if auto.get("ok", True) else f" · la búsqueda automática falló: {auto.get('error', '')}"
+        if t and t.fecha >= hoy:
+            return ("ok" if not nota else "pend"), f"Bs {t.bs_por_usd:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."), f"Vigente del {t.fecha} ({t.fuente}){nota}"
         tarde = (ahora() + CARACAS).hour >= 9
-        return ("mal" if tarde else "pend"), "Sin cargar hoy", f"La caja cobra con la tasa del {t.fecha if t else '—'}"
+        return ("mal" if tarde else "pend"), "Sin la de hoy", f"La caja cobra con la tasa del {t.fecha if t else '—'}{nota}"
 
     def disco():
         u = shutil.disk_usage(config.BASE_DIR)
