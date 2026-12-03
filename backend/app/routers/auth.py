@@ -272,6 +272,35 @@ def editar_datos(body: DatosPersonales, user: User = Depends(current_user), db: 
     return perfil(user)
 
 
+class FotoPerfil(BaseModel):
+    data: str = Field(min_length=20, max_length=9_000_000)  # base64
+    tipo: str = "image/jpeg"
+
+
+@router.post("/yo/foto")
+def cambiar_foto(body: FotoPerfil, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """El cliente cambia su foto de perfil. La del profesional no: es la de su verificación de identidad."""
+    from .. import almacen, config
+    if user.rol != "cliente":
+        raise HTTPException(403, "Tu foto de perfil la cambia la oficina de AHA HOME")
+    ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}.get(body.tipo)
+    if not ext:
+        raise HTTPException(415, "Solo se aceptan fotos JPG, PNG o WEBP")
+    try:
+        datos = base64.b64decode(body.data.split(",")[-1], validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(422, "La foto llegó dañada; intenta de nuevo")
+    if len(datos) > config.MAX_IMAGE_BYTES:
+        raise HTTPException(413, "La foto pesa demasiado (máximo 6 MB)")
+    nombre = secrets.token_urlsafe(18) + ext
+    almacen.guardar(nombre, datos)
+    if not user.foto_registro and user.foto:
+        user.foto_registro = user.foto  # la selfie del registro sigue disponible para verificar su identidad
+    user.foto = f"/archivos/{nombre}"
+    db.commit()
+    return perfil(user)
+
+
 class CambioClave(BaseModel):
     actual: str = Field(max_length=100)
     nueva: str = Field(max_length=100)

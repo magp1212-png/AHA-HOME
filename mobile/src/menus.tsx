@@ -75,8 +75,8 @@ export function HamburguesaTecnico() {
   );
 }
 
-/** Menú flotante de vidrio (estilo iOS reciente) con el botón naranja al centro, que abre el rastreo en vivo. */
-export function MenuFlotanteCliente({ activo, onCentro }: { activo: "inicio" | "pedidos" | "avisos" | "cuenta"; onCentro: () => void }) {
+/** Menú flotante de vidrio (estilo iOS reciente) con el botón naranja al centro: escanear el QR de la caja para recibir la compra. */
+export function MenuFlotanteCliente({ activo }: { activo: "inicio" | "pedidos" | "avisos" | "cuenta" }) {
   const nav = useNav();
   const insets = useSafeAreaInsets();
   const avisos = useAvisos();
@@ -118,11 +118,11 @@ export function MenuFlotanteCliente({ activo, onCentro }: { activo: "inicio" | "
         backgroundColor: C.blanco }}>
         {contenido}
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Rastreo de mi pedido en vivo" onPress={onCentro}
+      <Pressable accessibilityRole="button" accessibilityLabel="Escanear el QR de la caja" onPress={() => nav.push("escanerCliente")}
         style={({ pressed }) => ({ position: "absolute", top: -28, width: 74, height: 74, borderRadius: 37, backgroundColor: C.naranja,
           borderWidth: 4, borderColor: "rgba(255,255,255,0.9)", alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.94 : 1 }],
           shadowColor: C.naranja, shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 10 })}>
-        <Ionicons name="car" size={32} color={C.blanco} />
+        <Ionicons name="qr-code" size={32} color={C.blanco} />
       </Pressable>
     </View>
   );

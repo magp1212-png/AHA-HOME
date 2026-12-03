@@ -32,7 +32,7 @@ DEFECTO = {
         "cliente": [{"id": "inicio", "texto": "Inicio", "visible": True}, {"id": "pedidos", "texto": "Mis pedidos", "visible": True},
                     {"id": "mensajes", "texto": "Mensajes", "visible": True}, {"id": "cuenta", "texto": "Mi cuenta", "visible": True}],
         "cliente_lateral": [{"id": "inicio", "texto": "Inicio", "visible": True}, {"id": "pedidos", "texto": "Mis pedidos", "visible": True},
-                            {"id": "mensajes", "texto": "Mensajes", "visible": True}, {"id": "avisos", "texto": "Avisos", "visible": True},
+                            {"id": "mensajes", "texto": "Mensajes", "visible": True}, {"id": "avisos", "texto": "Notificaciones", "visible": True},
                             {"id": "soporte", "texto": "Soporte AHA HOME", "visible": True}, {"id": "cuenta", "texto": "Mi cuenta", "visible": True}],
         "tecnico": [{"id": "inicio", "texto": "Inicio", "visible": True}, {"id": "ordenes", "texto": "Órdenes", "visible": True},
                     {"id": "mapa", "texto": "Mapa", "visible": True}, {"id": "perfil", "texto": "Perfil", "visible": True}],
@@ -84,6 +84,8 @@ def limpiar(datos: dict | None) -> dict:
         orden = [x.get("id") for x in ((d.get("menus") or {}).get(menu) or []) if isinstance(x, dict) and x.get("id") in {b["id"] for b in base}]
         orden += [b["id"] for b in base if b["id"] not in orden]
         por_id = {b["id"]: b for b in base}
+        if (enviados.get("avisos") or {}).get("texto") == "Avisos":  # el nombre de antes, guardado en diseños ya publicados, pasa al nuevo
+            enviados["avisos"] = {**enviados["avisos"], "texto": "Notificaciones"}
         out["menus"][menu] = [{"id": i, "texto": _texto(enviados.get(i, {}).get("texto"), por_id[i]["texto"], 22),
                                "visible": True if i == MENUS_FIJOS[menu] else bool(enviados.get(i, por_id[i]).get("visible", True))} for i in orden]
     a = d.get("aviso") or {}

@@ -8,6 +8,7 @@ backend/*.db
 backend/*.db-*
 backend/uploads/
 backend/.secreto-jwt.txt
+backend/.claude-api-key.txt
 node_modules/
 mobile/.expo/
 mobile/dist-web/

@@ -954,22 +954,35 @@ def dotacion_ventas(ordenes_normal: float | None = None, ordenes_pico: float | N
     return _dotacion(db, ordenes_normal, ordenes_pico, margen, zona, municipio)
 
 
+class Turno(BaseModel):
+    de: str = Field(max_length=20)
+    t: str = Field(max_length=4000)
+
+
 class Pregunta(BaseModel):
     texto: str = Field(min_length=1, max_length=500)
+    historial: list[Turno] = Field(default_factory=list, max_length=20)  # lo conversado antes en el chat (para seguir el hilo)
 
 
 @router.post("/cerebro/preguntar")
 def preguntar_al_cerebro(body: Pregunta, user: User = Depends(asigna), db: Session = Depends(get_db)):
     """Chat con GOMO IA para ventas y el centro de control: responde con los datos del sistema."""
     from .. import cerebro_chat
-    return cerebro_chat.responder(db, user, body.texto)
+    return cerebro_chat.responder(db, user, body.texto, [h.model_dump() for h in body.historial])
 
 
 @router.post("/cerebro/consultar")
 def consultar_cerebro_ceo(body: Pregunta, user: User = Depends(con_llave), db: Session = Depends(get_db)):
     """Chat del CEO en GOMO IA: además de lo de ventas, analiza cada departamento («¿cómo va finanzas hasta hoy?»)."""
     from .. import cerebro_chat
-    return cerebro_chat.responder_ceo(db, user, body.texto)
+    return cerebro_chat.responder_ceo(db, user, body.texto, [h.model_dump() for h in body.historial])
+
+
+@router.get("/cerebro/motor")
+def motor_del_cerebro(user: User = Depends(asigna), db: Session = Depends(get_db)):
+    """Si GOMO IA está conectado a Claude (la llave está en AHASERVER) o responde en modo básico."""
+    from .. import cerebro_chat
+    return cerebro_chat.estado_motor(db)
 
 
 @router.get("/cerebro/supervision")
