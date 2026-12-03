@@ -11,7 +11,7 @@ from .. import codigos
 from .. import ordenes as svc
 from ..db import get_db
 from ..deps import exigir_permiso, permisos_de, require
-from ..models import (ESTADO_CANCELADO, ESTADO_FALLIDA, ESTADO_TEXTO, METODO_PAGO_TEXTO, TIPO_SERVICIO_TEXTO, CierreCaja, Incidencia, Orden,
+from ..models import (Franquicia, ESTADO_CANCELADO, ESTADO_FALLIDA, ESTADO_TEXTO, METODO_PAGO_TEXTO, TIPO_SERVICIO_TEXTO, CierreCaja, Incidencia, Orden,
                       Tecnico, Tienda, TiendaQR, User, VisitaRetiro, ahora, dia_caracas)
 
 router = APIRouter(prefix="/panel-api", tags=["panel"])
@@ -83,7 +83,7 @@ def perfil_empresa(tid: int, user: User = Depends(panel), db: Session = Depends(
     cod = {o.id: o.codigo for o in ords}
 
     out = {
-        "id": t.id, "codigo": codigos.empresa(t), "nombre": t.nombre, "zona": t.zona, "direccion": t.direccion, "lat": t.lat, "lng": t.lng,
+        "id": t.id, "codigo": codigos.empresa(t), "nombre": t.nombre, "franquicia": (db.get(Franquicia, t.franquicia_id).nombre if t.franquicia_id else ""), "zona": t.zona, "direccion": t.direccion, "lat": t.lat, "lng": t.lng,
         "puede_editar": "editar_empresas" in puede, "puede_eliminar": "eliminar_registros" in puede, "con_ordenes_de_prueba": pruebas,
         "resumen": {"ordenes": len(ords), "ultimos_30": sum(1 for o in ords if o.creado and o.creado >= hace30),
                     "completadas": cuenta.get("completado", 0), "en_curso": len(ords) - cerradas,

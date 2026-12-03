@@ -381,7 +381,7 @@ def crear_usuario(body: NuevoUsuario, user: User = Depends(control), db: Session
     if db.scalar(select(User).where(User.telefono == tel)):
         raise HTTPException(409, "Ese teléfono ya está registrado")
     if body.rol in ("agente", "tecnico", "ayudante", "tecnico_supervisor") and not db.get(Tienda, tienda_id or 0):
-        raise HTTPException(422, "Indica la tienda Damasco")
+        raise HTTPException(422, "Indica la tienda")
     jefe = None
     if body.rol == "ayudante":
         jefe = db.get(Tecnico, body.jefe_id or 0)

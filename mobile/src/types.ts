@@ -1,6 +1,8 @@
 export type Rol = "cliente" | "agente" | "tecnico" | "ayudante" | "tecnico_supervisor" | "supervisor" | "superadmin";
 
+export type TiendaCaja = { id: number; nombre: string; zona: string; direccion: string; franquicia_id: number | null; franquicia: string };
 export type Perfil = { es_ceo?: boolean; clave_temporal?: boolean; permisos?: string[];
+  caja?: { tienda_fija: boolean; tienda: TiendaCaja | null; elegida_en: string | null };
   id: number; nombre: string; telefono: string | null; email: string | null; rol: Rol; cedula: string | null; tienda_id: number | null;
   foto: string | null; email_verificado: boolean; verificacion_vence: string | null; identidad_verificada?: boolean;
   tecnico?: { id: number; grupo: string | null; tienda: string; zona: string; verificado: boolean; tiene_pin: boolean;

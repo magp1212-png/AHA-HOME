@@ -1,4 +1,4 @@
-"""QR fijo de cada tienda Damasco (lo genera el superadmin).
+"""QR fijo de cada tienda aliada (lo genera el superadmin).
 
 El técnico llega a la tienda y escanea el QR: en su pantalla aparece todo lo que tiene para retirar y a la caja
 le llega un aviso con la misma información. La persona de caja revisa y autoriza con un OK: ahí las órdenes quedan

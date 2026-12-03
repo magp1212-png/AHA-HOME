@@ -19,4 +19,4 @@ $env:EAS_NO_VCS = "1"
 Set-Location "C:\Users\Administrator\APP AHA HOME\mobile"
 $canal = if ($Tienda) { "production" } else { "preview" }
 Write-Host "Actualización para el canal «$canal» · proyecto $($env:AHAHOME_EAS_PROJECT_ID)"
-npx -y eas-cli@latest update --channel $canal --platform android --message $Mensaje --non-interactive
+npx -y eas-cli@latest update --channel $canal --environment $canal --platform android --message $Mensaje --non-interactive

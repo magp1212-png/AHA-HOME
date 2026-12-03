@@ -30,7 +30,7 @@ CATALOGO: dict[str, dict] = {
                                "titulo": "¡Bienvenido a AHA HOME!", "texto": "Tu alta está lista: {tienda}, {grupo}. Entra a la app con tu teléfono y la clave que te entregaron en la oficina.",
                                "vars": ["tienda", "grupo"]},
 }
-EJEMPLOS = {"codigo": "WO-4921", "fecha": "2026-12-05", "franja": "8:00 a 12:00", "equipo": "Carlos y Luis", "total": "85,00",
+EJEMPLOS = {"codigo": "ORD-2612-000123", "fecha": "2026-12-05", "franja": "8:00 a 12:00", "equipo": "Carlos y Luis", "total": "85,00",
             "detalle": "Instalación · Aire 12.000 BTU · 2026-12-05 8:00 a 12:00 · Av. Urdaneta", "tienda": "Damasco San Martín", "grupo": "Grupo A"}
 VAR = re.compile(r"\{(\w+)\}")
 
