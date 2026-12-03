@@ -8,9 +8,9 @@ import { PagoServicio } from "../../components";
 import { Aviso, Boton, C, Cargando, Etiqueta, Pantalla, QR, Seccion, Tarjeta, Texto, tonoEstado } from "../../ui";
 
 /** El QR de la caja para el cliente con su código de 6 caracteres debajo (si la cámara no lo lee, lo escribe). */
-export function QrParaCliente({ qr, size = 190, children }: { qr: QrCaja | null | undefined; size?: number; children?: React.ReactNode }) {
+export function QrParaCliente({ qr, size = 190, enFila, children }: { qr: QrCaja | null | undefined; size?: number; enFila?: boolean; children?: React.ReactNode }) {
   return (
-    <Tarjeta style={{ alignItems: "center", gap: 8, flexGrow: 1, flexBasis: 280 }}>
+    <Tarjeta style={[{ alignItems: "center", gap: 8 }, enFila ? { flexGrow: 1, flexBasis: 280 } : null]}>
       <Seccion>QR PARA EL CLIENTE</Seccion>
       {qr ? (
         <>
@@ -57,7 +57,7 @@ export default function OrdenCaja({ id }: { id: number }) {
         </Tarjeta>
       ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
-        <QrParaCliente qr={o.qr_cliente}>
+        <QrParaCliente qr={o.qr_cliente} enFila>
           {esc?.escaneada_en ? <Aviso tono="ok" texto={`El cliente aprobó la orden en su app a las ${hora(esc.escaneada_en)}.`} />
             : esc?.rechazada_en ? <Aviso texto={`El cliente la rechazó a las ${hora(esc.rechazada_en)}: «${esc.motivo_rechazo}». Corrige lo que indica y pídele que escanee de nuevo.`} />
             : esc?.habilitada ? <Aviso tono="info" texto={`Esperando al cliente: si su teléfono o su cédula son los de esta orden, la verá en su app para aprobarla o rechazarla (hasta el ${fecha(esc.vence)}).`} />

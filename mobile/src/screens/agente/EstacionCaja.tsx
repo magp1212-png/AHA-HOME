@@ -194,7 +194,12 @@ function ModResumen({ res, error, recargar, ir, abrir }: { res: Resumen | null; 
               {res.rechazadas_cliente?.length ? (
                 <Tarjeta style={{ borderWidth: 2, borderColor: C.error }}>
                   <Seccion>RECHAZADAS POR EL CLIENTE · CORRÍGELAS</Seccion>
-                  {res.rechazadas_cliente.map((f) => <FilaOrden key={f.id} f={f} onPress={() => abrir(f.id)} extra={`«${f.motivo}»`} />)}
+                  {res.rechazadas_cliente.map((f) => (
+                    <View key={f.id}>
+                      <FilaOrden f={f} onPress={() => abrir(f.id)} />
+                      <Text style={{ color: C.error, fontWeight: "700", fontSize: 13.5, marginLeft: 18, marginTop: -4, marginBottom: 6 }}>Motivo del cliente: «{f.motivo}»</Text>
+                    </View>
+                  ))}
                 </Tarjeta>
               ) : null}
               <Tarjeta>

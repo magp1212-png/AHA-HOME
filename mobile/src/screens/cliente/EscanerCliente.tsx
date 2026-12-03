@@ -52,7 +52,7 @@ export default function EscanerCliente() {
               <Text style={{ flex: 1, fontSize: 17, fontWeight: "900", color: C.marino }}>{o.codigo}</Text>
               <Text style={{ color: C.gris, fontWeight: "700" }}>{o.tipo_servicio_texto}</Text>
             </View>
-            {o.articulos.map((a) => <Texto key={a.id}>• {a.nombre} {a.marca} {a.modelo} {a.instalar ? "— con instalación" : ""}</Texto>)}
+            {o.articulos.map((a) => <Texto key={a.id}>• {a.nombre} {a.modelo}{a.instalar ? " — con instalación" : ""}</Texto>)}
             <Texto gris size={13.5}>A nombre de {o.cliente.nombre}{o.cliente.telefono ? ` · ${o.cliente.telefono}` : ""}</Texto>
             <Texto gris size={13.5}>{o.cliente.direccion}</Texto>
             <Texto gris size={13.5}>Cita: {o.fecha} · {o.franja}</Texto>
