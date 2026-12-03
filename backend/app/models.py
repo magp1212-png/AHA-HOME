@@ -338,9 +338,12 @@ class Orden(Base):
     agente_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
     tecnico_id: Mapped[int | None] = mapped_column(ForeignKey("tecnicos.id"))
     qr_token: Mapped[str] = mapped_column(String(40), unique=True, index=True)
-    # El cliente escanea el QR de la caja para recibir la compra en su app (caja la habilita primero; vale 30 minutos)
+    # El cliente escanea el QR de la caja: si la orden tiene su teléfono o su cédula la ve en su app y la aprueba o la rechaza.
+    # Vale 48 horas desde que se creó; la caja puede volver a habilitarla 30 minutos más después de ese plazo.
     habilitada_cliente_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
-    cliente_escaneo_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    cliente_escaneo_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)  # el cliente la aprobó
+    cliente_rechazo_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    cliente_rechazo_motivo: Mapped[str] = mapped_column(String(300), default="")
 
     retirado_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     completado_en: Mapped[dt.datetime | None] = mapped_column(DateTime)

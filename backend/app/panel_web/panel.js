@@ -1816,12 +1816,12 @@
   }
   async function pagQrs(main) {
     const d = await api("/admin/qrs"), papelera = S.qrPapelera === true, lista = papelera ? d.papelera : d.activos;
-    main.querySelector("h1").insertAdjacentHTML("afterend", `<p class="total" style="margin-top:-8px">Cada QR tiene un nombre y un código únicos. Se imprime y se pega en la caja: el técnico lo escanea al llegar y la caja autoriza el retiro con un OK.</p>`);
+    main.querySelector("h1").insertAdjacentHTML("afterend", `<p class="total" style="margin-top:-8px">Cada QR tiene un nombre y un código únicos. Se imprime y se pega en la caja. El cliente lo escanea con el botón naranja de su app (o escribe el código de 6 caracteres que va debajo) para ver y aprobar su orden; el técnico lo escanea al llegar y la caja autoriza el retiro con un OK.</p>`);
     main.innerHTML += `<div class="qr-barra">${esSA() && !papelera ? `<button class="btn pri" id="qnuevo">＋ Nuevo QR</button>` : "<span></span>"}
         <div class="qr-vista"><button class="${papelera ? "" : "on"}" data-pap="0">Activos (${d.activos.length})</button><button class="${papelera ? "on" : ""}" data-pap="1">🗑 Papelera (${d.papelera.length})</button></div></div>
       ${lista.length ? `<div class="qr-grid">${lista.map((q) => `<div class="card qr-card"><div class="total">${q.codigo}${q.principal ? ` · <span class="est ok">Principal</span>` : ""}</div>
           <div class="qr-nom">${esc(q.nombre)}</div><div class="total">${esc(q.tienda)} · ${esc(q.zona)}</div>
-          <img class="qr-img" data-qimg="${q.id}" alt="Código QR de ${esc(q.nombre)}"><div class="total">${q.escaneos} escaneo(s)</div>
+          <img class="qr-img" data-qimg="${q.id}" alt="Código QR de ${esc(q.nombre)}"><div class="qr-man" title="El cliente lo escribe en su app si la cámara no lee el QR">${esc(q.codigo_manual || "")}</div><div class="total">${q.escaneos} escaneo(s)</div>
           <div class="total">Creado por ${esc(q.creado_por)} · ${fmt("", q.creado)}</div>
           ${esSA() ? `<div class="qr-acc">${papelera ? `<button class="btn sec" data-qrec="${q.id}">↺ Recuperar</button>`
             : `<button class="btn sec" data-qnom="${q.id}">✎ Nombre</button><button class="btn sec" data-qimp="${q.id}">🖨 Imprimir</button><button class="btn rojo" data-qdel="${q.id}">🗑 Eliminar</button>`}</div>` : ""}</div>`).join("")}</div>`
@@ -1836,7 +1836,7 @@
       cajonFin("Enviar a la papelera", `<p class="total">El QR «${esc(q.nombre)}» deja de servir en la caja hasta que lo recuperes de la papelera.</p>`, () => api(`/admin/qrs/${q.id}/papelera`, { body: {} }), "QR de las tiendas"); }));
     main.querySelectorAll("[data-qrec]").forEach((b) => (b.onclick = () => api(`/admin/qrs/${b.dataset.qrec}/recuperar`, { body: {} }).then(() => pintar(true))));
     main.querySelectorAll("[data-qimp]").forEach((b) => (b.onclick = () => { const q = lista.find((x) => x.id === Number(b.dataset.qimp)), img = main.querySelector(`[data-qimg="${q.id}"]`);
-      const w = window.open(""); if (!w) return; w.document.write(`<div style="font-family:sans-serif;text-align:center"><h2>${esc(q.nombre)}</h2><p>${esc(q.tienda)} · ${q.codigo}</p><img src="${img.src}" style="width:70%"></div><script>print()<\/script>`); }));
+      const w = window.open(""); if (!w) return; w.document.write(`<div style="font-family:sans-serif;text-align:center"><h2>${esc(q.nombre)}</h2><p>${esc(q.tienda)} · ${q.codigo}</p><img src="${img.src}" style="width:70%"><p style="margin:4px 0 0;color:#555">Si la cámara no lee el QR, escribe este código en la app AHA HOME:</p><p style="font-size:40px;font-weight:900;letter-spacing:6px;margin:4px 0">${esc(q.codigo_manual || "")}</p></div><script>print()<\/script>`); }));
   }
   async function historial(main) {
     S.hTab = S.hTab || "actividad";

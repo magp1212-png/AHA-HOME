@@ -375,6 +375,7 @@ b.acento,.acento{color:var(--acento)}
 .qr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
 .qr-card{text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px}
 .qr-nom{font-weight:800;font-size:15px}
+.qr-man{font-size:20px;font-weight:900;letter-spacing:4px;margin:-4px 0 2px}
 .qr-img{width:150px;height:150px;margin:10px auto;background:#fff;border-radius:10px;padding:6px;object-fit:contain}
 .qr-acc{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px}.qr-acc .btn{padding:5px 11px;font-size:12px}
 .btn.rojo{background:rgba(242,85,90,.14);color:#E5484D;border:0}

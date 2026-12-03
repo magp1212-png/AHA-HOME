@@ -1,13 +1,31 @@
 import React, { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 
 import { api } from "../../api";
 import ConfirmarPin from "../../ConfirmarPin";
-import type { Orden } from "../../types";
+import type { Orden, QrCaja } from "../../types";
 import { PagoServicio } from "../../components";
-import { Aviso, Boton, Cargando, Etiqueta, Pantalla, QR, Seccion, Tarjeta, Texto, tonoEstado } from "../../ui";
+import { Aviso, Boton, C, Cargando, Etiqueta, Pantalla, QR, Seccion, Tarjeta, Texto, tonoEstado } from "../../ui";
 
-/** Detalle de la orden en caja: el QR de retiro para el almacén, la cuadrilla y los artículos. */
+/** El QR de la caja para el cliente con su código de 6 caracteres debajo (si la cámara no lo lee, lo escribe). */
+export function QrParaCliente({ qr, size = 190, children }: { qr: QrCaja | null | undefined; size?: number; children?: React.ReactNode }) {
+  return (
+    <Tarjeta style={{ alignItems: "center", gap: 8, flexGrow: 1, flexBasis: 280 }}>
+      <Seccion>QR PARA EL CLIENTE</Seccion>
+      {qr ? (
+        <>
+          <QR valor={qr.contenido} size={size} />
+          <Text style={{ fontSize: 13, color: C.gris }}>Código si la cámara no lo lee</Text>
+          <Text selectable style={{ fontSize: 28, fontWeight: "900", letterSpacing: 4, color: C.marino }}>{qr.codigo_manual}</Text>
+          <Text style={{ fontSize: 13, color: C.gris, textAlign: "center" }}>Es el QR de la caja ({qr.nombre}). El cliente toca el botón naranja de su app AHA HOME y lo escanea.</Text>
+        </>
+      ) : <Aviso texto="Esta tienda todavía no tiene QR. Pide al administrador que lo cree en el panel › QR de las tiendas." />}
+      {children}
+    </Tarjeta>
+  );
+}
+
+/** Detalle de la orden en caja: el QR para el cliente, el de retiro para el almacén, la cuadrilla y los artículos. */
 export default function OrdenCaja({ id }: { id: number }) {
   const [o, setO] = useState<Orden | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -20,6 +38,8 @@ export default function OrdenCaja({ id }: { id: number }) {
   }
   const esc = o?.escaneo_cliente;
   const hora = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString("es-VE", { hour: "numeric", minute: "2-digit" }) : "");
+  const fecha = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString("es-VE", { weekday: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
+  // mientras espera al cliente, se actualiza sola para ver si la aprobó o la rechazó
   useEffect(() => { if (!esc?.habilitada) return; const t = setInterval(cargar, 5000); return () => clearInterval(t); }, [esc?.habilitada]);
 
   async function cancelar() {
@@ -36,22 +56,27 @@ export default function OrdenCaja({ id }: { id: number }) {
           {o.cerebro.revision.map((a) => <Aviso key={a.clave} tono={a.nivel === "falta" ? undefined : "info"} texto={a.texto} />)}
         </Tarjeta>
       ) : null}
-      <Tarjeta style={{ gap: 8 }}>
-        <Seccion>ENTREGAR EN LA APP DEL CLIENTE</Seccion>
-        {esc?.escaneada_en ? <Aviso tono="ok" texto={`El cliente ya escaneó el QR de la caja a las ${hora(esc.escaneada_en)}: la compra está en su app.`} />
-          : esc?.habilitada ? <Aviso tono="info" texto={`Habilitada hasta las ${hora(esc.vence)}: pide al cliente que toque el botón naranja de su app AHA HOME y escanee el QR de la caja.`} />
-          : <Texto gris size={13}>Habilita la compra y pide al cliente que escanee el QR de la caja con el botón naranja de su app. Se le entrega si su teléfono o su cédula son los de esta orden.</Texto>}
-        {!esc?.escaneada_en && !["completado", "cancelado"].includes(o.estado)
-          ? <Boton titulo={esc?.habilitada ? "Habilitar de nuevo (30 min más)" : "Habilitar para que el cliente escanee"} tipo={esc?.habilitada ? "secundario" : "lima"} icono="qr-code" onPress={habilitar} /> : null}
-      </Tarjeta>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+        <QrParaCliente qr={o.qr_cliente}>
+          {esc?.escaneada_en ? <Aviso tono="ok" texto={`El cliente aprobó la orden en su app a las ${hora(esc.escaneada_en)}.`} />
+            : esc?.rechazada_en ? <Aviso texto={`El cliente la rechazó a las ${hora(esc.rechazada_en)}: «${esc.motivo_rechazo}». Corrige lo que indica y pídele que escanee de nuevo.`} />
+            : esc?.habilitada ? <Aviso tono="info" texto={`Esperando al cliente: si su teléfono o su cédula son los de esta orden, la verá en su app para aprobarla o rechazarla (hasta el ${fecha(esc.vence)}).`} />
+            : !["completado", "cancelado"].includes(o.estado) ? <Aviso tono="info" texto="Pasaron más de 48 horas desde que se creó: habilítala para que el cliente la pueda escanear." /> : null}
+          {!esc?.escaneada_en && !esc?.habilitada && !["completado", "cancelado"].includes(o.estado)
+            ? <Boton titulo="Habilitar 30 minutos" tipo="lima" icono="qr-code" onPress={habilitar} /> : null}
+        </QrParaCliente>
+        {o.qr ? (
+          <Tarjeta style={{ alignItems: "center", gap: 8, flexGrow: 1, flexBasis: 280 }}>
+            <Seccion>QR DE RETIRO EN ALMACÉN</Seccion>
+            <QR valor={o.qr} size={190} />
+            <View style={{ backgroundColor: C.errorSuave, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 }}>
+              <Text style={{ color: C.error, fontWeight: "800", fontSize: 13, textAlign: "center" }}>Solo para el almacén y la cuadrilla · no es para el cliente</Text>
+            </View>
+            <Texto gris size={13}>El técnico asignado lo escanea en el área de despacho.</Texto>
+          </Tarjeta>
+        ) : <Tarjeta style={{ flexGrow: 1, flexBasis: 280 }}><Seccion>QR DE RETIRO EN ALMACÉN</Seccion><Texto gris size={13}>Solo instalación: no hay retiro en almacén.</Texto></Tarjeta>}
+      </View>
       <ConfirmarPin o={o} onListo={cargar} quien="caja" />
-      {o.qr ? (
-        <Tarjeta style={{ alignItems: "center" }}>
-          <Seccion>QR DE RETIRO EN ALMACÉN</Seccion>
-          <QR valor={o.qr} size={230} />
-          <Texto gris size={13}>El técnico asignado lo escanea en el área de despacho.</Texto>
-        </Tarjeta>
-      ) : <Aviso tono="info" texto="Solo instalación: no hay retiro en almacén." />}
       <Tarjeta>
         <Seccion>CUADRILLA</Seccion>
         {o.tecnico ? (

@@ -19,9 +19,7 @@ def test_resumen_del_dia(client):
     assert r["cobrado_hoy"]["cobros"] == antes["cobrado_hoy"]["cobros"] + 1
     assert float(r["cobrado_hoy"]["usd"]) == float(antes["cobrado_hoy"]["usd"]) + 10
     assert r["ultimas"][0]["codigo"] == o["codigo"] and r["cierre"]["cerrado"] is False
-    client.post(f"/ordenes/{o['id']}/habilitar-cliente", headers=agente)
-    r = client.get("/caja/resumen", headers=agente).json()
-    assert [x["codigo"] for x in r["esperando_escaneo"]] == [o["codigo"]] and r["esperando_escaneo"][0]["vence"]
+    assert r["esperando_escaneo"][0]["codigo"] == o["codigo"] and r["esperando_escaneo"][0]["vence"]  # sin habilitar nada
     # el superadmin pasa el permiso pero no tiene tienda; el cliente no entra
     assert client.get("/caja/resumen", headers=sa).status_code == 409
     assert client.get("/caja/resumen", headers=login(client, "maria@ahahome.test")).status_code == 403
