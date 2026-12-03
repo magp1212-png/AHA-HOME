@@ -18,7 +18,8 @@ from ..deps import require
 from ..models import (ESTADO_CANCELADO, ESTADO_TEXTO, TIPO_SERVICIO_TEXTO, CierreCaja, Franquicia, Orden, PrecioItem, Producto, Tienda, User,
                       VisitaRetiro, ahora, dia_caracas)
 from ..franquicias import vista as vista_tienda
-from .escaneo_cliente import habilitada, VIGENCIA
+from .escaneo_cliente import _vence, habilitada
+from .qr_tiendas import qr_de_tienda
 from .finanzas_libro import _sistema, _vista_cierre
 
 router = APIRouter(prefix="/caja", tags=["estación de caja"])
@@ -65,7 +66,8 @@ def resumen(user: User = Depends(require("agente")), db: Session = Depends(get_d
     activas = [o for o in ords if o.estado not in CERRADAS]
     metodos = _sistema(db, t.id, hoy)
     cerrado = db.scalar(select(CierreCaja).where(CierreCaja.tienda_id == t.id, CierreCaja.dia == hoy, CierreCaja.abierto.is_(False)))
-    esperando = [o for o in ords if habilitada(o) and not o.cliente_escaneo_en]
+    esperando = [o for o in ords if habilitada(o) and not o.cliente_rechazo_en]
+    rechazadas = [o for o in ords if habilitada(o) and o.cliente_rechazo_en]
     return {
         "dia": hoy, "tienda": t.nombre,
         "ordenes_hoy": sum(1 for o in ords if dia_caracas(o.creado) == hoy),
@@ -76,7 +78,9 @@ def resumen(user: User = Depends(require("agente")), db: Session = Depends(get_d
         "activas": len(activas),
         "sin_tecnico": sum(1 for o in activas if not o.tecnico_id),
         "retiros_pendientes": len(list(db.scalars(select(VisitaRetiro.id).where(VisitaRetiro.tienda_id == t.id, VisitaRetiro.estado == "pendiente")))),
-        "esperando_escaneo": [_fila(o) | {"vence": (o.habilitada_cliente_en + VIGENCIA).isoformat() + "Z"} for o in esperando],
+        "esperando_escaneo": [_fila(o) | {"vence": _vence(o).isoformat() + "Z"} for o in esperando[:8]],
+        "rechazadas_cliente": [_fila(o) | {"motivo": o.cliente_rechazo_motivo} for o in rechazadas],
+        "qr_cliente": qr_de_tienda(db, t.id),
         "cierre": {"cerrado": bool(cerrado), "cuadra": cerrado.cuadra if cerrado else None},
         "ultimas": [_fila(o) for o in ords[:6]],
     }

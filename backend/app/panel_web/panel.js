@@ -76,20 +76,26 @@
   const puede = (k) => S.yo?.es_ceo || !PERM_RUTA[k] || (S.yo?.permisos || []).includes(PERM_RUTA[k]);
   const puedeHacer = (p) => S.yo?.es_ceo || (S.yo?.permisos || []).includes(p);
 
+  // Flechas de orden de las tablas (dibujadas, para que se vean igual en todas las computadoras)
+  const ORD_SVG = {
+    no: `<svg viewBox="0 0 10 14" width="9" height="12"><path d="M5 1 9 5.5H1z M5 13 1 8.5h8z" fill="currentColor"/></svg>`,
+    asc: `<svg viewBox="0 0 10 14" width="9" height="12"><path d="M5 1 9 5.5H1z" fill="currentColor"/><path d="M5 13 1 8.5h8z" fill="currentColor" opacity=".25"/></svg>`,
+    desc: `<svg viewBox="0 0 10 14" width="9" height="12"><path d="M5 1 9 5.5H1z" fill="currentColor" opacity=".25"/><path d="M5 13 1 8.5h8z" fill="currentColor"/></svg>`,
+  };
   function menuHTML() {
-    const it = (k, t, i) => `<a class="it ${S.ruta === k ? "on" : ""}" href="#${k}"><span class="i">${i}</span>${t}</a>`;
+    const it = (k, t, i) => `<a class="it ${S.ruta === k ? "on" : ""}" href="#${k}"><span class="i">${i}</span><span class="t">${t}</span></a>`;
     let h = "";
     const vis = MENU.map((m) => (m.hijos ? { ...m, hijos: m.hijos.filter(([k]) => puede(k)) } : m))
       .filter((m) => m.sec || (m.ceo ? S.yo?.es_ceo : m.sis ? S.yo?.es_ceo || S.yo?.rol === "sistemas" : S.yo?.rol === "sistemas" ? (m.k ? !!PERM_RUTA[m.k] && puede(m.k) : m.hijos.length) : m.k ? puede(m.k) : m.hijos.length));
     const lim = vis.filter((m, i) => !m.sec || (vis[i + 1] && !vis[i + 1].sec));
     for (const m of lim) {
-      if (m.sec) { h += `<div style="margin:14px 12px 4px;font-size:11.5px;font-weight:800;letter-spacing:.08em;color:var(--suave)">${m.sec}</div>`; continue; }
+      if (m.sec) { h += `<div class="lat-sec">${m.sec}</div>`; continue; }
       if (m.k) { h += it(m.k, m.t, m.i); continue; }
       const abierto = S.gAbiertos.has(m.g) || m.hijos.some(([k]) => k === S.ruta);
       const pend = m.hijos.reduce((n, [, , c]) => n + (c && S.cuentas?.[c] ? S.cuentas[c] : 0), 0);
-      h += `<button type="button" class="grupo ${abierto ? "abierto" : ""}" data-grupo="${esc(m.g)}" aria-expanded="${abierto}"><span style="display:flex;gap:12px;align-items:center"><span class="i" style="width:22px;text-align:center">${m.i}</span>${m.g}</span><span class="g-der">${!abierto && pend ? `<span class="cuenta">${pend}</span>` : ""}<span class="flecha">${CHEV}</span></span></button>`;
+      h += `<button type="button" class="grupo ${abierto ? "abierto" : ""}" data-grupo="${esc(m.g)}" aria-expanded="${abierto}"><span class="g-izq"><span class="i">${m.i}</span><span class="t">${m.g}</span></span><span class="g-der">${!abierto && pend ? `<span class="cuenta">${pend}</span>` : ""}<span class="flecha">${CHEV}</span></span></button>`;
       if (m.cap) h += `<div class="cap" ${abierto ? "" : "hidden"}>${m.cap}</div>`;
-      h += `<div class="sub" ${abierto ? "" : "hidden"}>${m.hijos.map(([k, t, c]) => `<a href="#${k}" class="${S.ruta === k ? "on" : ""}">${t}${c && S.cuentas?.[c] ? `<span class="cuenta">${S.cuentas[c]}</span>` : ""}</a>`).join("")}</div>`;
+      h += `<div class="sub" ${abierto ? "" : "hidden"}>${m.hijos.map(([k, t, c]) => `<a href="#${k}" class="${S.ruta === k ? "on" : ""}"><span class="t">${t}</span>${c && S.cuentas?.[c] ? `<span class="cuenta">${S.cuentas[c]}</span>` : ""}</a>`).join("")}</div>`;
     }
     return h;
   }
@@ -291,8 +297,8 @@
     const r = await api(`/panel-api/tabla/${nombre}?${qs}`);
     const nombreCol = r.columnas.find((c) => ["nombre", "codigo", "quien", "tecnico"].includes(c.k))?.k;
     $("#tb").innerHTML = `<div class="barra"><span style="flex:1;color:var(--suave)">${r.total} registro(s)</span>
-        ${r.estados.length ? `<label style="display:flex;gap:6px;align-items:center;color:var(--suave)">⏷ Estado <select class="sel" id="fe"><option value="">Todos</option>${r.estados.map((e) => `<option ${st.estado === e ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></label>` : ""}</div>
-      <div style="overflow:auto"><table><thead><tr>${r.columnas.map((c) => `<th data-o="${c.k}" class="${r.orden === c.k ? "on" : ""}">${esc(c.t)} ${r.orden === c.k ? (r.dir === "desc" ? "↓" : "↑") : "↕"}</th>`).join("")}<th></th></tr></thead>
+        ${r.estados.length ? `<label class="fil-est">Estado <select class="sel" id="fe" aria-label="Estado"><option value="">Todos</option>${r.estados.map((e) => `<option ${st.estado === e ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></label>` : ""}</div>
+      <div style="overflow:auto"><table><thead><tr>${r.columnas.map((c) => `<th data-o="${c.k}" class="ordenable ${r.orden === c.k ? "on" : ""}" aria-sort="${r.orden === c.k ? (r.dir === "desc" ? "descending" : "ascending") : "none"}"><span class="th-in"><span class="th-t">${esc(c.t)}</span><span class="th-flecha" aria-hidden="true">${ORD_SVG[r.orden === c.k ? r.dir : "no"]}</span></span></th>`).join("")}<th></th></tr></thead>
       <tbody>${r.filas.map((f, i) => `<tr>${r.columnas.map((c) => c.k === "estado" ? `<td><span class="est ${ESTADO_TONO(String(f.estado))}">${esc(f.estado)}</span></td>`
         : `<td class="${c.k === nombreCol ? "nombre" : ""}">${fmt(c.k, f[c.k])}</td>`).join("")}<td><div class="acc"><button title="Ver" data-ver="${i}">👁</button>${(f._acciones || []).includes("ficha") ? `<button title="Ficha financiera" data-fi="${i}">🧾</button>` : (f._acciones || []).length ? `<button title="Editar" data-ed="${i}">✎</button>` : ""}</div></td></tr>`).join("") || `<tr><td colspan="${r.columnas.length + 1}" style="color:var(--suave)">Sin resultados.</td></tr>`}</tbody></table></div>
       <div class="pie"><span style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">Página ${r.pagina} de ${r.paginas}
@@ -1816,12 +1822,12 @@
   }
   async function pagQrs(main) {
     const d = await api("/admin/qrs"), papelera = S.qrPapelera === true, lista = papelera ? d.papelera : d.activos;
-    main.querySelector("h1").insertAdjacentHTML("afterend", `<p class="total" style="margin-top:-8px">Cada QR tiene un nombre y un código únicos. Se imprime y se pega en la caja: el técnico lo escanea al llegar y la caja autoriza el retiro con un OK.</p>`);
+    main.querySelector("h1").insertAdjacentHTML("afterend", `<p class="total" style="margin-top:-8px">Cada QR tiene un nombre y un código únicos. Se imprime y se pega en la caja. El cliente lo escanea con el botón naranja de su app (o escribe el código de 6 caracteres que va debajo) para ver y aprobar su orden; el técnico lo escanea al llegar y la caja autoriza el retiro con un OK.</p>`);
     main.innerHTML += `<div class="qr-barra">${esSA() && !papelera ? `<button class="btn pri" id="qnuevo">＋ Nuevo QR</button>` : "<span></span>"}
         <div class="qr-vista"><button class="${papelera ? "" : "on"}" data-pap="0">Activos (${d.activos.length})</button><button class="${papelera ? "on" : ""}" data-pap="1">🗑 Papelera (${d.papelera.length})</button></div></div>
       ${lista.length ? `<div class="qr-grid">${lista.map((q) => `<div class="card qr-card"><div class="total">${q.codigo}${q.principal ? ` · <span class="est ok">Principal</span>` : ""}</div>
           <div class="qr-nom">${esc(q.nombre)}</div><div class="total">${esc(q.tienda)} · ${esc(q.zona)}</div>
-          <img class="qr-img" data-qimg="${q.id}" alt="Código QR de ${esc(q.nombre)}"><div class="total">${q.escaneos} escaneo(s)</div>
+          <img class="qr-img" data-qimg="${q.id}" alt="Código QR de ${esc(q.nombre)}"><div class="qr-man" title="El cliente lo escribe en su app si la cámara no lee el QR">${esc(q.codigo_manual || "")}</div><div class="total">${q.escaneos} escaneo(s)</div>
           <div class="total">Creado por ${esc(q.creado_por)} · ${fmt("", q.creado)}</div>
           ${esSA() ? `<div class="qr-acc">${papelera ? `<button class="btn sec" data-qrec="${q.id}">↺ Recuperar</button>`
             : `<button class="btn sec" data-qnom="${q.id}">✎ Nombre</button><button class="btn sec" data-qimp="${q.id}">🖨 Imprimir</button><button class="btn rojo" data-qdel="${q.id}">🗑 Eliminar</button>`}</div>` : ""}</div>`).join("")}</div>`
@@ -1836,7 +1842,7 @@
       cajonFin("Enviar a la papelera", `<p class="total">El QR «${esc(q.nombre)}» deja de servir en la caja hasta que lo recuperes de la papelera.</p>`, () => api(`/admin/qrs/${q.id}/papelera`, { body: {} }), "QR de las tiendas"); }));
     main.querySelectorAll("[data-qrec]").forEach((b) => (b.onclick = () => api(`/admin/qrs/${b.dataset.qrec}/recuperar`, { body: {} }).then(() => pintar(true))));
     main.querySelectorAll("[data-qimp]").forEach((b) => (b.onclick = () => { const q = lista.find((x) => x.id === Number(b.dataset.qimp)), img = main.querySelector(`[data-qimg="${q.id}"]`);
-      const w = window.open(""); if (!w) return; w.document.write(`<div style="font-family:sans-serif;text-align:center"><h2>${esc(q.nombre)}</h2><p>${esc(q.tienda)} · ${q.codigo}</p><img src="${img.src}" style="width:70%"></div><script>print()<\/script>`); }));
+      const w = window.open(""); if (!w) return; w.document.write(`<div style="font-family:sans-serif;text-align:center"><h2>${esc(q.nombre)}</h2><p>${esc(q.tienda)} · ${q.codigo}</p><img src="${img.src}" style="width:70%"><p style="margin:4px 0 0;color:#555">Si la cámara no lee el QR, escribe este código en la app AHA HOME:</p><p style="font-size:40px;font-weight:900;letter-spacing:6px;margin:4px 0">${esc(q.codigo_manual || "")}</p></div><script>print()<\/script>`); }));
   }
   async function historial(main) {
     S.hTab = S.hTab || "actividad";
@@ -3526,6 +3532,11 @@
     const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
     Object.defineProperty(sel, "value", { get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); sync(); } });
   }
+  document.addEventListener("click", (e) => {
+    const lab = e.target.closest("label"); if (!lab || e.target.closest(".sel-btn,.sel-lista")) return;
+    const sel = lab.control; if (!sel || !sel.classList.contains("sel-oculto")) return;
+    e.preventDefault(); const btn = sel.nextElementSibling; if (btn?.classList.contains("sel-btn")) btn.click();
+  }, true);
   document.addEventListener("mousedown", (e) => { if (listaAbierta && !e.target.closest(".sel-lista") && e.target.closest(".sel-btn") !== listaAbierta.btn) cerrarLista(); });
   window.addEventListener("resize", cerrarLista);
   document.addEventListener("scroll", (e) => { if (listaAbierta && !e.target.closest?.(".sel-lista")) cerrarLista(); }, true);

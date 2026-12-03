@@ -7,12 +7,12 @@ import { AvisoPanel } from "../../AvisoPanel";
 import { fmtBs, PreciosCaja, usePreciosCaja, useTasa, VisitasPendientes } from "../../components";
 import { useNav } from "../../nav";
 import { useSession } from "../../session";
-import type { Orden } from "../../types";
+import type { Orden, QrCaja } from "../../types";
 import { Aviso, Boton, C, Campana, Campo, Cargando, Embebido, Etiqueta, Logo, Pantalla, Seccion, Tarjeta, Texto, tonoEstado, type Icono, useAvisos } from "../../ui";
 import ElegirTienda from "./ElegirTienda";
 import InicioCaja from "./InicioCaja";
 import NuevaOrden from "./NuevaOrden";
-import OrdenCaja from "./OrdenCaja";
+import OrdenCaja, { QrParaCliente } from "./OrdenCaja";
 
 /** Inicio de la caja: en una computadora (www.aha-go.com, pantalla ancha) es la estación de trabajo con menú lateral;
  *  en el teléfono sigue siendo la pantalla de siempre. */
@@ -43,9 +43,9 @@ const MODULOS: { id: Modulo; texto: string; icono: Icono }[] = [
 ];
 
 type Fila = { id: number; codigo: string; cliente: string; telefono: string; estado: string; estado_texto: string; tipo_servicio_texto: string;
-  fecha: string; franja: string; creado: string; vence?: string };
+  fecha: string; franja: string; creado: string; vence?: string; motivo?: string };
 type Resumen = { dia: string; tienda: string; ordenes_hoy: number; cobrado_hoy: { usd: string; bs: string; cobros: number }; citas_hoy: number;
-  activas: number; sin_tecnico: number; retiros_pendientes: number; esperando_escaneo: Fila[]; cierre: { cerrado: boolean; cuadra: boolean | null }; ultimas: Fila[] };
+  activas: number; sin_tecnico: number; retiros_pendientes: number; esperando_escaneo: Fila[]; rechazadas_cliente?: Fila[]; qr_cliente?: QrCaja | null; cierre: { cerrado: boolean; cuadra: boolean | null }; ultimas: Fila[] };
 
 const hora = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString("es-VE", { hour: "numeric", minute: "2-digit" }) : "");
 const plano = (x: string) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -191,10 +191,21 @@ function ModResumen({ res, error, recargar, ir, abrir }: { res: Resumen | null; 
           </View>
           <View style={{ flexDirection: "row", gap: 14, alignItems: "flex-start" }}>
             <View style={{ flex: 1.4, gap: 14 }}>
+              {res.rechazadas_cliente?.length ? (
+                <Tarjeta style={{ borderWidth: 2, borderColor: C.error }}>
+                  <Seccion>RECHAZADAS POR EL CLIENTE · CORRÍGELAS</Seccion>
+                  {res.rechazadas_cliente.map((f) => (
+                    <View key={f.id}>
+                      <FilaOrden f={f} onPress={() => abrir(f.id)} />
+                      <Text style={{ color: C.error, fontWeight: "700", fontSize: 13.5, marginLeft: 18, marginTop: -4, marginBottom: 6 }}>Motivo del cliente: «{f.motivo}»</Text>
+                    </View>
+                  ))}
+                </Tarjeta>
+              ) : null}
               <Tarjeta>
-                <Seccion>ESPERANDO QUE EL CLIENTE ESCANEE EL QR DE LA CAJA</Seccion>
-                {res.esperando_escaneo.length ? res.esperando_escaneo.map((f) => <FilaOrden key={f.id} f={f} onPress={() => abrir(f.id)} extra={`vence ${hora(f.vence)}`} />)
-                  : <Texto gris size={13.5}>Ninguna. Al crear una orden, pulsa «Habilitar» en el detalle y pide al cliente que escanee el QR con su app.</Texto>}
+                <Seccion>ESPERANDO QUE EL CLIENTE LA APRUEBE EN SU APP</Seccion>
+                {res.esperando_escaneo.length ? res.esperando_escaneo.map((f) => <FilaOrden key={f.id} f={f} onPress={() => abrir(f.id)} extra={`hasta ${hora(f.vence)}`} />)
+                  : <Texto gris size={13.5}>Ninguna. Al crear una orden, pide al cliente que escanee el QR de la caja con el botón naranja de su app: la verá para aprobarla.</Texto>}
               </Tarjeta>
               <Tarjeta>
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -205,6 +216,7 @@ function ModResumen({ res, error, recargar, ir, abrir }: { res: Resumen | null; 
               </Tarjeta>
             </View>
             <View style={{ flex: 1, gap: 14 }}>
+              <QrParaCliente qr={res.qr_cliente} size={160} />
               <Tarjeta>
                 <Seccion>TASA OFICIAL BCV DEL DÍA</Seccion>
                 <Text style={{ fontSize: 22, fontWeight: "900", color: C.texto }}>{tasa?.bs_por_usd ? `Bs ${fmtBs(Number(tasa.bs_por_usd))} por USD` : "Sin cargar"}</Text>
@@ -276,7 +288,7 @@ function ModOrdenes({ sel, setSel }: { sel: number | null; setSel: (id: number |
         {sel ? <OrdenCaja key={sel} id={sel} /> : (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 8 }}>
             <Ionicons name="receipt-outline" size={42} color={C.borde} />
-            <Texto gris>Elige una orden para ver su detalle, su QR y habilitarla para el cliente.</Texto>
+            <Texto gris>Elige una orden para ver su detalle, el QR para el cliente y el de retiro.</Texto>
           </View>
         )}
       </View>

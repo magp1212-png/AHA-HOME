@@ -23,7 +23,8 @@ export type Orden = {
     piso?: number | null; ascensor?: boolean | null; acceso_camion?: string; acceso_camion_texto?: string;
     ubicacion_fuente?: string; ubicacion_confirmada?: boolean; puede_mover_pin?: boolean };
   requiere_dos?: boolean; foto_articulo?: string | null;
-  escaneo_cliente?: { habilitada: boolean; vence: string | null; escaneada_en: string | null };
+  escaneo_cliente?: { habilitada: boolean; vence: string | null; escaneada_en: string | null; rechazada_en?: string | null; motivo_rechazo?: string };
+  qr_cliente?: QrCaja | null;
   llegada?: { eta: string | null; eta_texto: string; salida_en?: string | null; nivel?: string; texto?: string; fuente?: string } | null;
   cerebro?: { revision: { nivel: "falta" | "atencion"; clave: string; texto: string }[]; sugerido: Persona | null; oferta_vence: string | null; rechazados: number };
   articulos: Articulo[]; fecha: string; franja: string;
@@ -60,3 +61,6 @@ export type Presupuesto = {
   cliente_acepto: boolean; admin_aprobo: boolean; pago: { metodo: string | null; referencia: string };
   cuenta_tecnico?: CuentaPago; cliente?: string;
 };
+
+/** QR de la caja que el cliente escanea con el botón naranja (y su código para escribirlo a mano). */
+export type QrCaja = { contenido: string; codigo_manual: string; nombre: string; tienda: string };

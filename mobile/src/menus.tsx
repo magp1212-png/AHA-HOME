@@ -65,7 +65,7 @@ export function HamburguesaTecnico() {
       { icono: "document-text-outline", texto: "Mis órdenes", onPress: () => nav.push("ordenesTecnico") },
       { icono: "notifications-outline", texto: "Notificaciones", onPress: () => nav.push("notificaciones"), avisos: true },
       ...(!esAyudante ? [
-        { icono: "people-outline" as const, texto: "Mis ayudantes", onPress: () => nav.push("ayudantes") },
+        { icono: "people-outline" as const, texto: "Mi equipo de trabajo", onPress: () => nav.push("ayudantes") },
         { icono: "school-outline" as const, texto: "Mis títulos y cursos", onPress: () => nav.push("formacion") },
         { icono: "wallet-outline" as const, texto: "Datos financieros", onPress: () => nav.push("cuentaPago") },
       ] : []),
