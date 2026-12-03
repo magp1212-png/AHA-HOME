@@ -306,24 +306,23 @@ export function BandejaMensajes({ abajo }: { abajo?: React.ReactNode }) {
   );
 }
 
-/** Tarjeta del perfil del técnico: comunicación directa con AHA HOME. */
+/** Contenido de «Comunicación directa con AHA HOME» en Mi perfil del profesional (se abre como Datos personales). */
 export function ComunicacionDirecta() {
   const nav = useNav();
   const [h, setH] = useState<Hilo | null>(null);
   useEffect(() => { api<Hilo>("/soporte").then(setH).catch(() => {}); }, []);
   const ult = h?.mensajes.filter((m) => !m.mio).slice(-1)[0];
   return (
-    <View style={{ backgroundColor: C.marino, borderRadius: 20, padding: 16, gap: 12 }}>
-      <Text style={{ color: C.lima, fontWeight: "900", fontSize: 13, letterSpacing: 0.6 }}>COMUNICACIÓN DIRECTA CON AHA HOME</Text>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: "#3DDC84" }} />
-        <Text style={{ color: "#DCDEF0", fontSize: 12.5 }}>Centro de control · responde en minutos</Text></View>
-      <Text style={{ color: "#DCDEF0", fontSize: 13.5 }}>Para lo que no es de una orden: pagos, documentos, la app, tu guardia o una emergencia en la calle.</Text>
+    <Tarjeta style={{ gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: C.ok }} />
+        <Text style={{ color: C.ok, fontSize: 13, fontWeight: "700" }}>Centro de control · responde en minutos</Text></View>
+      <Texto gris size={14}>Para lo que no es de una orden: pagos, documentos, la app, tu guardia o una emergencia en la calle.</Texto>
       <View style={{ flexDirection: "row", gap: 10 }}>
         <View style={{ flex: 1 }}><Boton titulo="Escribir" tipo="lima" icono="chatbubble-ellipses" onPress={() => nav.push("soporte")} /></View>
         <View style={{ flex: 1 }}><Boton titulo="Llamar" tipo="exito" icono="call" onPress={() => h?.llamar && Linking.openURL(`tel:${h.llamar}`)} /></View>
       </View>
-      {ult ? <Text style={{ color: C.blanco, fontSize: 12.5, backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 12, padding: 10 }}>Último mensaje · {ult.autor ?? "AHA HOME"}: «{ult.texto.slice(0, 80)}» · {hora(ult.creado)}</Text> : null}
-    </View>
+      {ult ? <Text style={{ color: C.texto, fontSize: 12.5, backgroundColor: C.fondo, borderRadius: 12, padding: 10 }}>Último mensaje · {ult.autor ?? "AHA HOME"}: «{ult.texto.slice(0, 80)}» · {hora(ult.creado)}</Text> : null}
+    </Tarjeta>
   );
 }
 

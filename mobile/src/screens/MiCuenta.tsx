@@ -10,7 +10,7 @@ import { useNav } from "../nav";
 import { useSession } from "../session";
 import { MenuCliente, MenuTecnico } from "../menus";
 import { ComunicacionDirecta } from "../fusion";
-import MiUbicacion from "./tecnico/MiUbicacion";
+import MiUbicacion, { RespaldoPerfil } from "./tecnico/MiUbicacion";
 import { tomarFoto } from "../photo";
 import type { CuentaPago } from "../types";
 import { Aviso, Avatar, Boton, C, Campana, Campo, Casilla, ESTILO, type Icono, Pantalla, superficie, Tarjeta, Texto } from "../ui";
@@ -135,11 +135,25 @@ function Modulo({ icono, titulo, abierto, onPress, children }: { icono: Icono; t
           ...(pressed ? { backgroundColor: "#EEF0F7" } : null),
           flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 44 })}>
         <Ionicons name={icono} size={19} color={C.marino} />
-        <Text style={{ color: C.marino, fontWeight: "800", fontSize: 16 }}>{titulo}</Text>
+        <Text style={{ color: C.marino, fontWeight: "800", fontSize: 16, flexShrink: 1, textAlign: "center" }}>{titulo}</Text>
         <Ionicons name={abierto ? "chevron-up" : "chevron-down"} size={18} color={C.marino} style={{ position: "absolute", right: 18 }} />
       </Pressable>
       {abierto ? children : null}
     </View>
+  );
+}
+
+/** Igual que Modulo, pero abre otra pantalla o una página (flecha hacia la derecha). */
+function Enlace({ icono, titulo, onPress }: { icono: Icono; titulo: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={titulo} onPress={onPress}
+      style={({ pressed }) => ({ minHeight: 52, borderRadius: 26, borderWidth: 1.5, ...(ESTILO.glass ? { ...superficie(26), borderColor: "rgba(33,36,77,0.22)" } : { borderColor: C.marino, backgroundColor: C.blanco }),
+        ...(pressed ? { backgroundColor: "#EEF0F7" } : null),
+        flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 44 })}>
+      <Ionicons name={icono} size={19} color={C.marino} />
+      <Text style={{ color: C.marino, fontWeight: "800", fontSize: 16, flexShrink: 1, textAlign: "center" }}>{titulo}</Text>
+      <Ionicons name="chevron-forward" size={18} color={C.marino} style={{ position: "absolute", right: 18 }} />
+    </Pressable>
   );
 }
 
@@ -203,8 +217,12 @@ export default function MiCuenta() {
   const nav = useNav();
   const [confirmar, setConfirmar] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [abierto, setAbierto] = useState<"datos" | "seguridad" | "banco" | null>(null);
-  const abrir = (k: "datos" | "seguridad" | "banco") => setAbierto((a) => (a === k ? null : k));
+  const [abierto, setAbierto] = useState<"datos" | "seguridad" | "banco" | "aha" | null>(null);
+  const abrir = (k: "datos" | "seguridad" | "banco" | "aha") => setAbierto((a) => (a === k ? null : k));
+  const pro = perfil?.rol === "tecnico" || perfil?.rol === "ayudante";
+  const legal = (icono: Icono, titulo: string, ruta: string) => pro
+    ? <Enlace icono={icono} titulo={titulo} onPress={() => Linking.openURL(getServer() + ruta)} />
+    : <Boton titulo={titulo} tipo="secundario" icono={icono} onPress={() => Linking.openURL(getServer() + ruta)} />;
 
   async function eliminar() {
     try { await api("/yo/eliminar", { body: {} }); await salir(); } catch (e: any) { setError(e.message); }
@@ -222,6 +240,7 @@ export default function MiCuenta() {
           <Texto gris>{[perfil.telefono, perfil.email].filter(Boolean).join(" · ")}</Texto>
         </Tarjeta>
       )}
+      {perfil.rol === "tecnico" ? <RespaldoPerfil /> : null}
       {perfil.rol === "tecnico" ? <MiUbicacion /> : null}
       <Modulo icono="person-circle-outline" titulo="Datos personales" abierto={abierto === "datos"} onPress={() => abrir("datos")}>
         <DatosPersonales />
@@ -231,19 +250,21 @@ export default function MiCuenta() {
         <Huella />
       </Modulo>
       {perfil.rol === "tecnico" ? (
-        <Modulo icono="card-outline" titulo="Datos bancarios" abierto={abierto === "banco"} onPress={() => abrir("banco")}>
-          <DatosBancarios />
-        </Modulo>
-      ) : null}
-      {perfil.rol === "tecnico" || perfil.rol === "ayudante" ? <ComunicacionDirecta /> : null}
-      {perfil.rol === "tecnico" ? (
         <>
-          <Boton titulo="Mis ayudantes" tipo="secundario" icono="people-outline" onPress={() => nav.push("ayudantes")} />
-          <Boton titulo="Mis títulos y cursos" tipo="secundario" icono="school-outline" onPress={() => nav.push("formacion")} />
+          <Modulo icono="card-outline" titulo="Datos bancarios" abierto={abierto === "banco"} onPress={() => abrir("banco")}>
+            <DatosBancarios />
+          </Modulo>
+          <Enlace icono="people-outline" titulo="Mi equipo de trabajo" onPress={() => nav.push("ayudantes")} />
+          <Enlace icono="school-outline" titulo="Mis títulos y cursos" onPress={() => nav.push("formacion")} />
         </>
       ) : null}
-      <Boton titulo="Términos de uso" tipo="secundario" icono="document-text-outline" onPress={() => Linking.openURL(getServer() + "/legal/terminos")} />
-      <Boton titulo="Política de privacidad" tipo="secundario" icono="shield-checkmark-outline" onPress={() => Linking.openURL(getServer() + "/legal/privacidad")} />
+      {legal("document-text-outline", "Términos de uso", "/legal/terminos")}
+      {legal("shield-checkmark-outline", "Política de privacidad", "/legal/privacidad")}
+      {pro ? (
+        <Modulo icono="headset-outline" titulo="Comunicación directa con AHA HOME" abierto={abierto === "aha"} onPress={() => abrir("aha")}>
+          <ComunicacionDirecta />
+        </Modulo>
+      ) : null}
       <Boton titulo="Cerrar sesión" icono="log-out-outline" onPress={salir} />
       <Tarjeta>
         <Texto negrita>Eliminar mi cuenta</Texto>

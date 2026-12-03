@@ -50,7 +50,7 @@ export default function Ayudantes() {
   }
 
   return (
-    <Pantalla titulo="Mis ayudantes">
+    <Pantalla titulo="Mi equipo de trabajo">
       {lista.map((a) => (
         <Tarjeta key={a.id} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Avatar nombre={a.nombre} foto={a.foto} size={52} />

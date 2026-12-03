@@ -297,7 +297,7 @@ body > .cam-menu.saliendo + .cam-velo,.cam-velo.saliendo{animation:cam-velo-sale
 
 /* ===== SIS-007 · Dimensiones: todo cabe al 100 % en 1366 × 768 ===== */
 .lat [hidden]{display:none!important}
-.lat .it{white-space:nowrap}
+.lat .it{white-space:normal}
 .lat .grupo{width:100%;background:none;border:0;color:var(--texto);font:inherit;text-align:left;border-radius:12px}
 .lat .grupo:hover{background:var(--vidrio2)}
 .lat .grupo .g-der{display:flex;align-items:center;gap:8px}
@@ -307,7 +307,7 @@ body > .cam-menu.saliendo + .cam-velo,.cam-velo.saliendo{animation:cam-velo-sale
   .lat{width:218px;top:68px;max-height:calc(100vh - 80px);padding:10px 8px;gap:1px}
   .lat .it,.lat .grupo{padding:6px 10px;font-size:13.5px;gap:10px}
   .lat .sub{padding-left:40px}.lat .sub a{padding:4px 0;font-size:13px}
-  .lat>div[style*="letter-spacing"]{margin:9px 10px 2px!important;font-size:10.5px!important}
+  .lat .lat-sec{margin:9px 10px 2px!important;font-size:10.5px!important}
   .main{padding:2px 6px 24px}
   .migas{font-size:12.5px;margin-bottom:6px}
   h1{font-size:26px;margin:0 0 12px}
@@ -810,3 +810,27 @@ b.acento,.acento{color:var(--acento)}
 .ps-camp{margin-top:auto;border-radius:20px;background:#F4F7FB;color:#1A1C3D;padding:10px}.ps-cab2{font-weight:800;font-size:13px;margin:0 0 8px 4px}
 .ps-noti.claro{background:#fff;box-shadow:0 2px 8px rgba(20,24,60,.08)}.ps-noti.claro .ps-cab{color:#6B6F8A}
 .cc-motor{font-size:11px;font-weight:800;padding:3px 8px;border-radius:10px;margin-left:auto;white-space:nowrap}.cc-motor.si{background:#E5F4E4;color:#1E6B3A}.cc-motor.no{background:rgba(127,127,127,.15);color:inherit;opacity:.8}
+
+/* ---------- Menú lateral: textos que bajan de línea, sin barras de desplazamiento (sigue bajando con la rueda o el dedo) ---------- */
+.lat{overflow-x:hidden;overflow-y:auto;scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior:contain}
+.lat::-webkit-scrollbar{display:none;width:0;height:0}
+.lat .it,.lat .grupo{align-items:center;font-weight:600;letter-spacing:-.005em;line-height:1.25;color:var(--texto)}
+.lat .it .t,.lat .grupo .t,.lat .sub a .t{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.lat .it .i,.lat .grupo .i{width:22px;flex:none;text-align:center;font-size:15px;opacity:.9}
+.lat .g-izq{display:flex;gap:12px;align-items:center;min-width:0;text-align:left}
+.lat .grupo .g-der{flex:none}
+.lat .sub a{font-weight:500;line-height:1.3;gap:8px;color:var(--suave)}
+.lat .sub a.on{font-weight:700;color:var(--acento)}
+.lat .it.on{font-weight:700}
+.lat-sec{margin:16px 12px 5px;font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--suave);opacity:.85}
+.lat .lat-sec:first-child{margin-top:4px}
+/* ---------- Encabezados de tabla: alineados al centro, la flecha de orden siempre junto al título ---------- */
+.main table th{vertical-align:middle}
+th.ordenable{cursor:pointer;user-select:none}
+.th-in{display:inline-flex;align-items:center;gap:5px;max-width:100%}
+.th-t{min-width:0}
+.th-in .ord{flex:none;display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;font-size:11px;line-height:1;opacity:.45;letter-spacing:0}
+th.on .th-in .ord{opacity:1;color:var(--acento)}
+th.ordenable:hover .th-in .ord{opacity:.8}
+.fil-est{display:inline-flex;gap:8px;align-items:center;color:var(--suave);font-size:13px;font-weight:600}
+.main table th:not(.ordenable){cursor:default}
