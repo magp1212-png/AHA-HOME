@@ -39,6 +39,7 @@ import CuentaPagoTecnico from "./src/screens/tecnico/CuentaPago";
 import PresupuestoTecnico from "./src/screens/tecnico/Presupuesto";
 import Checklist from "./src/screens/tecnico/Checklist";
 import Escaner from "./src/screens/tecnico/Escaner";
+import HistorialTecnico from "./src/screens/tecnico/HistorialTecnico";
 import EscanerCliente from "./src/screens/cliente/EscanerCliente";
 import Incidencia from "./src/screens/tecnico/Incidencia";
 import InicioTecnico from "./src/screens/tecnico/InicioTecnico";
@@ -89,6 +90,7 @@ function Router() {
           case "mapaTecnico": return <MapaTecnico />;
           case "perfilTecnico": return <MiCuenta />;
           case "escaner": return <Escaner />;
+          case "historialTecnico": return <HistorialTecnico />;
           case "escanerCliente": return <EscanerCliente />;
           case "checklist": return <Checklist id={p.id} />;
           case "ayudantes": return <Ayudantes />;

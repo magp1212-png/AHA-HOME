@@ -15,6 +15,7 @@ os.environ["AHAHOME_PBKDF2_ITER"] = "1000"
 os.environ["AHAHOME_CEREBRO_MODO"] = "automatico"  # las pruebas de siempre: el cerebro asigna solo
 os.environ["AHAHOME_GEOCODIFICAR"] = "0"
 os.environ["AHAHOME_OFERTAS"] = "0"
+os.environ["AHAHOME_EXIGIR_UBICACION"] = "0"  # las pruebas de siempre: sin GPS; la regla se prueba aparte
 os.environ["AHAHOME_CAMPANAS"] = "0"
 os.environ["AHAHOME_BCV"] = "0"
 os.environ["AHAHOME_CLAUDE"] = "0"  # las pruebas nunca llaman a Claude de verdad (usan un cliente falso)  # las pruebas envían las programadas a mano

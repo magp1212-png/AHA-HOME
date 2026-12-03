@@ -237,7 +237,7 @@ class Tecnico(Base):
     cuenta_titular: Mapped[str] = mapped_column(String(120), default="")
     cuenta_cedula: Mapped[str] = mapped_column(String(20), default="")
     cuenta_modalidad: Mapped[str] = mapped_column(String(12), default="ambos")  # cuenta | pago_movil | ambos: cómo se le paga
-    cuenta_desde_app: Mapped[bool] = mapped_column(Boolean, default=False)       # la oficina le permite cargar o cambiar sus datos desde la app
+    cuenta_desde_app: Mapped[bool] = mapped_column(Boolean, default=False)       # carga sus datos financieros desde la app: sí si se registró en la app; no si lo registró el panel (la oficina lo cambia)
     pago_movil_telefono: Mapped[str] = mapped_column(String(20), default="")
     pago_movil_banco: Mapped[str] = mapped_column(String(60), default="")
     ausente_motivo: Mapped[str] = mapped_column(String(200), default="")

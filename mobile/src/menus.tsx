@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { segunPanel, useInterfaz } from "./interfaz";
 import { useNav } from "./nav";
 import { useSession } from "./session";
+import { biometriaDisponible, confirmarIdentidad } from "./biometria";
 import { MenuBandeja } from "./bandeja";
 import { C, type Icono, MenuInferior, useAvisos, VeloInferior } from "./ui";
 
@@ -45,13 +46,45 @@ export function HamburguesaCliente({ claro }: { claro?: boolean } = {}) {
 export function MenuTecnico({ activo }: { activo: "inicio" | "ordenes" | "mapa" | "perfil" }) {
   const nav = useNav();
   const ui = useInterfaz();
+  const { perfil } = useSession();
+  const items = segunPanel<ItemInferior>("tecnico", [
+    { id: "inicio", icono: activo === "inicio" ? "home" : "home-outline", texto: "Inicio", activo: activo === "inicio", onPress: () => nav.reset("tecnico") },
+    { id: "ordenes", icono: "document-text-outline", texto: "Órdenes", activo: activo === "ordenes", onPress: () => activo !== "ordenes" && nav.push("ordenesTecnico") },
+    { id: "mapa", icono: "location-outline", texto: "Mapa", activo: activo === "mapa", onPress: () => activo !== "mapa" && nav.push("mapaTecnico") },
+    { id: "perfil", icono: "person-outline", texto: "Perfil", activo: activo === "perfil", onPress: () => activo !== "perfil" && nav.push("perfilTecnico") },
+  ], ui);
+  if (perfil?.rol === "ayudante") return <MenuInferior items={items} />;
+  const mitad = Math.ceil(items.length / 2);
+  // Botón fijo al centro (como el del cliente): escanear el QR de la caja o de la orden para retirar el pedido del almacén
   return (
-    <MenuInferior items={segunPanel<ItemInferior>("tecnico", [
-      { id: "inicio", icono: activo === "inicio" ? "home" : "home-outline", texto: "Inicio", activo: activo === "inicio", onPress: () => nav.reset("tecnico") },
-      { id: "ordenes", icono: "document-text-outline", texto: "Órdenes", activo: activo === "ordenes", onPress: () => activo !== "ordenes" && nav.push("ordenesTecnico") },
-      { id: "mapa", icono: "location-outline", texto: "Mapa", activo: activo === "mapa", onPress: () => activo !== "mapa" && nav.push("mapaTecnico") },
-      { id: "perfil", icono: "person-outline", texto: "Perfil", activo: activo === "perfil", onPress: () => activo !== "perfil" && nav.push("perfilTecnico") },
-    ], ui)} />
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
+      <View style={{ flex: mitad }}><MenuInferior items={items.slice(0, mitad)} /></View>
+      <BotonEscanearRetiro />
+      <View style={{ flex: items.length - mitad }}><MenuInferior items={items.slice(mitad)} /></View>
+    </View>
+  );
+}
+
+/** Abre el escáner del retiro en tienda; antes confirma la identidad con la huella si el teléfono la tiene. */
+export async function irAEscanearRetiro(nav: ReturnType<typeof useNav>, alFallar?: (m: string) => void) {
+  if (await biometriaDisponible()) {
+    const ok = await confirmarIdentidad("Confirma tu identidad para retirar el pedido");
+    if (!ok) { alFallar?.("No se confirmó tu identidad."); return; }
+  }
+  nav.push("escaner");
+}
+
+function BotonEscanearRetiro() {
+  const nav = useNav();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Escanear el QR para retirar el pedido" onPress={() => irAEscanearRetiro(nav)}
+      style={({ pressed }) => ({ width: 78, height: 62, alignItems: "center", justifyContent: "center", gap: 2, transform: [{ scale: pressed ? 0.94 : 1 }] })}>
+      <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.naranja, alignItems: "center", justifyContent: "center",
+        shadowColor: C.naranja, shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}>
+        <Ionicons name="qr-code" size={24} color={C.blanco} />
+      </View>
+      <Text style={{ fontSize: 11, fontWeight: "800", color: C.marino }}>Escanear</Text>
+    </Pressable>
   );
 }
 
@@ -63,6 +96,10 @@ export function HamburguesaTecnico() {
     <MenuBandeja items={[
       { icono: "home-outline", texto: "Inicio", onPress: () => nav.reset("tecnico") },
       { icono: "document-text-outline", texto: "Mis órdenes", onPress: () => nav.push("ordenesTecnico") },
+      ...(!esAyudante ? [
+        { icono: "qr-code-outline" as const, texto: "Escanear QR de retiro", onPress: () => irAEscanearRetiro(nav) },
+        { icono: "cash-outline" as const, texto: "Historial y ganancias", onPress: () => nav.push("historialTecnico") },
+      ] : []),
       { icono: "notifications-outline", texto: "Notificaciones", onPress: () => nav.push("notificaciones"), avisos: true },
       ...(!esAyudante ? [
         { icono: "people-outline" as const, texto: "Mi equipo de trabajo", onPress: () => nav.push("ayudantes") },

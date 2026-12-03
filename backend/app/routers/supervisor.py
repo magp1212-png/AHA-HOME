@@ -1053,6 +1053,7 @@ class Pesos(BaseModel):
     calidad: int = Field(ge=0, le=100)
     ruta: int = Field(ge=0, le=100)
     experiencia: int = Field(ge=0, le=100)
+    vehiculo: int = Field(default=0, ge=0, le=100)
     dias: int = Field(default=7, ge=1, le=60)
 
 
