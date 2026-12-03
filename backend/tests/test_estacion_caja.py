@@ -113,3 +113,19 @@ def test_catalogo_de_productos(client):
     assert client.get("/caja/productos", params={"q": "rf-90x"}, headers=agente).json()[0]["marca"] == "Frigilux"
     cats = client.get("/caja/productos/categorias", headers=agente).json()
     assert any(c["categoria"] == "Refrigeración" for c in cats)
+
+
+def test_codigo_de_orden_ord_aamm_numero(client):
+    import re
+    from app.db import SessionLocal
+    from app.ordenes import buscar_por_codigo
+    from app.models import dia_caracas
+    agente = login(client, "agente@ahahome.test")
+    o = nueva(client, agente)
+    aamm = dia_caracas()[2:7].replace("-", "")
+    assert re.fullmatch(rf"ORD-{aamm}-\d{{6,}}", o["codigo"]), o["codigo"]
+    assert int(o["codigo"].rsplit("-", 1)[1]) == o["id"]
+    with SessionLocal() as db:
+        for texto in (o["codigo"], o["codigo"].lower(), f"ord {o['id']:06d}", f"¿cómo va la {o['codigo']}?"):
+            assert buscar_por_codigo(db, texto).id == o["id"], texto
+        assert buscar_por_codigo(db, "ORD-2612-999999") is None

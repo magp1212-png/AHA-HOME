@@ -256,6 +256,7 @@ def crear(body: NuevaOrden, user: User = Depends(require("agente", "supervisor")
     cerebro.revisar_orden(o)
     db.add(o)
     db.flush()
+    svc.asignar_codigo(o)
     o.tienda = tienda
     pago = (f" · cobrado en caja {info_pago(o.pago_metodo, total + insp, o.pago_moneda, o.pago_tasa)['cobrado']} ({o.pago_metodo})"
             + (f": servicio {svc.dinero(total)} + inspección {svc.dinero(insp)}" if insp else "")) if total or insp else ""

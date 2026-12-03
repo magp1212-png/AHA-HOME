@@ -293,7 +293,7 @@ class Orden(Base):
                       Index("ix_ordenes_cliente_tel", "cliente_telefono"), Index("ix_ordenes_estado", "estado"), Index("ix_ordenes_creado", "creado"),
                       Index("ix_ordenes_pagado", "pagado_en"))
     id: Mapped[int] = mapped_column(primary_key=True)
-    codigo: Mapped[str] = mapped_column(String(20), unique=True, index=True)  # WO-4921
+    codigo: Mapped[str] = mapped_column(String(20), unique=True, index=True)  # ORD-2612-000123 (las antiguas: WO-4921)
     estado: Mapped[str] = mapped_column(String(30), default="solicitud_enviada")
     tipo_servicio: Mapped[str] = mapped_column(String(30), default="traslado_instalacion")
 

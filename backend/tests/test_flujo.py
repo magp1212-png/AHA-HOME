@@ -1035,7 +1035,7 @@ def test_panel_superadmin_resumen_y_tablas(client):
     assert v["filas"] and all(f["estado"] == "Aprobado" for f in v["filas"])
     c = client.get("/panel-api/tabla/clientes?q=maria gonzalez", headers=sa).json()
     assert c["total"] == 1
-    assert client.get("/panel-api/buscar?q=WO", headers=sa).json()[0]["tipo"] == "Orden"
+    assert client.get("/panel-api/buscar?q=ORD", headers=sa).json()[0]["tipo"] == "Orden"
 
 
 def test_v2_codigo_vence_pedir_otro_perfil_y_campanita(client):

@@ -363,8 +363,8 @@
     return j.url;
   }
   // ---------- Tablas: los códigos, cédulas, órdenes y fechas no se parten en el guion ----------
-  // (WO-4929, V-12.345.678, PRO-000003, 2026-11-30). Se marca cada uno al pintar cualquier tabla del panel.
-  const NO_CORTAR = /\b(?:[A-Z]{1,4}-[\d.]+(?:-\d)?|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})\b/g;
+  // (ORD-2612-000123, V-12.345.678, PRO-000003, 2026-11-30). Se marca cada uno al pintar cualquier tabla del panel.
+  const NO_CORTAR = /\b(?:[A-Z]{1,4}-[\d.]+(?:-\d+)*|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})\b/g;
   const NO_CORTAR_1 = new RegExp(NO_CORTAR.source);  // sin «g»: .test() no guarda posición entre llamadas
   function noCortar(raiz) {
     raiz.querySelectorAll("td").forEach((td) => {
@@ -2288,7 +2288,7 @@
       finSel("mp", "Tipo de pago", [["", "Elige el tipo de pago"]].concat(cat.medios.filter((m) => m.activo).map((m) => [m.id, m.nombre])), "") +
       finSel("mk", "Cuenta (opcional)", [["", "Ninguna"]].concat(cat.cuentas.filter((c) => c.activo).map((c) => [c.id, `${c.nombre} · ${c.moneda}`])), "") +
       finCampo("mr", "Referencia", "") + `<div class="total">Obligatoria si no es efectivo. Cada cuenta solo recibe pagos de su moneda.</div>` +
-      finCampo("mn", "Orden (opcional)", "", "text", 'placeholder="WO-1234"'),
+      finCampo("mn", "Orden (opcional)", "", "text", 'placeholder="ORD-2612-000123"'),
       () => api("/finanzas/movimientos", { body: { tipo, categoria: $("#mc").value, descripcion: $("#md").value, fecha: $("#mf").value, monto: Number($("#mm").value), moneda: $("#mo").value,
         medio_id: $("#mp").value ? Number($("#mp").value) : null, cuenta_id: $("#mk").value ? Number($("#mk").value) : null, referencia: $("#mr").value, orden: $("#mn").value,
         beneficiario: $("#mb").value, por_pagar: !!$("#mpp")?.checked } }));
@@ -2296,7 +2296,7 @@
     $("#mm").oninput = conv; $("#mo").onchange = conv;
   }
   function fichaReclamo(cat, x) {
-    if (!x) return cajonFin("Nuevo reclamo", finCampo("rcl", "Cliente o tienda") + finCampo("ror", "Orden (opcional)", "", "text", 'placeholder="WO-1234"') +
+    if (!x) return cajonFin("Nuevo reclamo", finCampo("rcl", "Cliente o tienda") + finCampo("ror", "Orden (opcional)", "", "text", 'placeholder="ORD-2612-000123"') +
       `<label class="flab">Motivo</label><textarea id="rmo" class="finp" rows="3" placeholder="Ej. cobro doble en caja"></textarea>` + finCampo("rmn", "Monto en disputa (USD)", "", "number", 'step="0.01" min="0"'),
       () => api("/finanzas/reclamos", { body: { cliente: $("#rcl").value, orden: $("#ror").value, motivo: $("#rmo").value, monto: Number($("#rmn").value || 0) } }));
     if (x.estado === "reembolsado") {
@@ -2738,7 +2738,7 @@
       el.innerHTML = `<div class="tp tp-lat"><div class="tp-lat-c">${logo(40)}<b>${esc(D.marca.nombre)}</b></div>${vis("cliente_lateral").map((x) => `<div class="tp-lat-i"><span>${ICO_MENU[x.id]}</span>${esc(x.texto)}</div>`).join("")}<div class="tp-lat-i rojo"><span>↩</span>Cerrar sesión</div></div>`;
     } else if (v === "tecnico") {
       const bp = ini.tecnico.banners ? [...bnDe("tecnico", "aha"), ...bnDe("tecnico", "aliado")][0] : null;
-      el.innerHTML = `<div class="tp">${adornos("tecnico")}${cab(D.marca.nombre + " Técnico", "Tienda San Martín")}${saludo("tecnico")}${aviso("tecnico")}<div class="tp-card"><b>Guardia de hoy · Grupo A</b><small>2 órdenes asignadas</small></div><div class="tp-card"><b>WO-4921 · En ruta</b><small>Av. Urdaneta · Instalación</small></div>
+      el.innerHTML = `<div class="tp">${adornos("tecnico")}${cab(D.marca.nombre + " Técnico", "Tienda San Martín")}${saludo("tecnico")}${aviso("tecnico")}<div class="tp-card"><b>Guardia de hoy · Grupo A</b><small>2 órdenes asignadas</small></div><div class="tp-card"><b>ORD-2612-000123 · En ruta</b><small>Av. Urdaneta · Instalación</small></div>
         ${bp ? `<b class="tp-bt">${esc(ini.tecnico.titulo_banners.toUpperCase())}</b><div class="tp-bn">${bannerHtml(bp, c)}</div>` : ""}
         <div class="tp-bar">${vis("tecnico").map((x, i) => `<div class="tp-tab ${i === 0 ? "on" : ""}"><span>${ICO_MENU[x.id]}</span>${esc(x.texto)}</div>`).join("")}</div></div>`;
     } else {
