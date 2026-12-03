@@ -207,7 +207,10 @@ tr:hover td{background:rgba(255,255,255,.05)}
 .tp{height:100%;padding:58px 14px 14px;color:#1A1C3D;font-size:13px;display:flex;flex-direction:column;gap:9px;position:relative;font-family:-apple-system,Inter,sans-serif;letter-spacing:0}
 .tp-portada{background:#fff;align-items:center;text-align:center;padding-top:62px;gap:6px}.tp-portada svg{margin-bottom:-2px}
 .tp-nom{font-size:24px;font-weight:900;color:var(--m)}.tp-tit{font-size:17px;font-weight:900;color:var(--m)}.tp-sub{font-size:11.5px;color:#4A5568;line-height:1.35;margin-bottom:4px}
-.tp-paso{display:flex;gap:9px;align-items:center;width:100%;padding:6px 9px;border-radius:12px;background:var(--f);border:1px solid #E2E8F0;text-align:left}
+.tp-pasos{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+.tp-paso{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-height:84px;padding:8px;border-radius:12px;background:var(--f);border:1px solid #E2E8F0;text-align:left}
+.tp-paso.osc{background:var(--m);border-color:var(--m);color:#fff}.tp-paso.osc small{color:rgba(255,255,255,.78)!important}.tp-paso.osc b{color:#fff}
+.tp-paso i{position:absolute;top:6px;right:8px;font-style:normal;font-weight:900;font-size:13px;color:#CBD5E1}.tp-paso.osc i{color:rgba(255,255,255,.3)}
 .tp-paso span{width:30px;height:30px;border-radius:9px;background:var(--l);display:flex;align-items:center;justify-content:center;flex:none}.tp-paso small{display:block;color:#4A5568;font-size:10.5px}
 .tp-btn{width:100%;padding:11px;border-radius:24px;color:#fff;font-weight:900;font-size:12px;text-align:center;margin-top:3px}.tp-btn.n{background:var(--n);margin-top:auto}.tp-btn.m{background:var(--m)}.tp-btn.l{background:var(--l);color:var(--m)}
 .tp-cab{position:absolute;top:0;left:0;right:0;padding:52px 14px 12px;background:var(--m);color:#fff;display:flex;align-items:center;gap:10px}.tp-cab div{flex:1}.tp-cab small{display:block;opacity:.75;font-size:10.5px}
@@ -225,7 +228,7 @@ tr:hover td{background:rgba(255,255,255,.05)}
 
 .telefono{width:300px;height:min(620px,calc(100vh - 230px));min-height:520px;border-radius:46px;padding:10px}.tel-pantalla{border-radius:37px}
 .tp{overflow:hidden;gap:7px}.tp-portada{padding-top:54px;gap:4px}.tp-portada svg{width:60px;height:60px}.tp-nom{font-size:21px}.tp-tit{font-size:15px}
-.tp-paso{padding:5px 8px}.tp-paso span{width:26px;height:26px}.tp-btn{padding:9px}
+.tp-paso{padding:6px;min-height:74px}.tp-paso span{width:26px;height:26px}.tp-btn{padding:9px}
 
 /* ===== Campana y departamento de ventas ===== */
 .campana{position:relative}.campana .badge[hidden]{display:none}

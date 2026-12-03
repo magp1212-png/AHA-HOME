@@ -2724,7 +2724,7 @@
     const vis = (m) => D.menus[m].filter((x) => x.visible);
     if (v === "portada") {
       el.innerHTML = `<div class="tp tp-portada">${logo(78)}<div class="tp-nom">${esc(D.marca.nombre)}</div><div class="tp-tit">${esc(D.portada.titulo)}</div><div class="tp-sub">${esc(D.portada.subtitulo)}</div>
-        ${D.portada.pasos.map((p, i) => `<div class="tp-paso"><span>${["🏬", "🚚", "🛠", "♻"][i]}</span><div><b>${esc(p.titulo)}</b><small>${esc(p.detalle)}</small></div></div>`).join("")}
+        <div class="tp-pasos">${D.portada.pasos.map((p, i) => `<div class="tp-paso ${i === 0 || i === 3 ? "osc" : ""}"><span>${["🏬", "🚚", "🛠", "♻"][i]}</span><i>0${i + 1}</i><div><b>${esc(p.titulo)}</b><small>${esc(p.detalle)}</small></div></div>`).join("")}</div>
         <div class="tp-btn n">${esc(D.portada.boton_crear)}</div><div class="tp-btn m">${esc(D.portada.boton_entrar)}</div></div>`;
     } else if (v === "cliente") {
       const it = vis("cliente"), mitad = Math.ceil(it.length / 2), b = (x, i) => `<div class="tp-tab ${i === 0 ? "on" : ""}"><span>${ICO_MENU[x.id]}</span>${esc(x.texto)}</div>`;
