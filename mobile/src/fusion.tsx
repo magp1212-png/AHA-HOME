@@ -254,11 +254,14 @@ export function SoporteChat({ hilo }: { hilo?: number }) {
 export function BandejaMensajes({ abajo }: { abajo?: React.ReactNode }) {
   const nav = useNav();
   const [ordenes, setOrdenes] = useState<Orden[] | null>(null);
+  const [todas, setTodas] = useState<Orden[]>([]);
+  const [busca, setBusca] = useState("");
   const [nl, setNl] = useState<Record<string, number>>({});
   const cargar = useCallback(async () => {
     try {
-      const os = (await api<Orden[]>("/ordenes")).filter((o) => !["completado", "cancelado"].includes(o.estado));
-      setOrdenes(os);
+      const ts = await api<Orden[]>("/ordenes");
+      const os = ts.filter((o) => !["completado", "cancelado"].includes(o.estado));
+      setTodas(ts); setOrdenes(os);
       const s = await api<{ no_leidos: number }>("/soporte", { query: { solo_resumen: true } });
       const r: Record<string, number> = { soporte: s.no_leidos };
       for (const o of os) { try { r[o.id] = (await api<{ no_leidos: number }>(`/ordenes/${o.id}/chat`, { query: { solo_resumen: true } })).no_leidos; } catch { /* sin chat */ } }
@@ -274,13 +277,31 @@ export function BandejaMensajes({ abajo }: { abajo?: React.ReactNode }) {
       <Ionicons name="chevron-forward" size={20} color={C.gris} />
     </Pressable>
   );
+  // Buscador: sin acentos ni mayúsculas; busca en el código, los artículos, la tienda, el técnico y el estado (también pedidos anteriores)
+  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = norm(busca.trim());
+  const coincide = (o: Orden) => norm([o.codigo, o.estado_texto, o.tienda?.nombre, o.tecnico?.nombre, ...o.articulos.map((a) => `${a.nombre} ${a.marca} ${a.modelo}`)].filter(Boolean).join(" ")).includes(q);
+  const enCurso = q ? (ordenes ?? []).filter(coincide) : ordenes;
+  const anteriores = q ? todas.filter((o) => ["completado", "cancelado"].includes(o.estado) && coincide(o)) : [];
+  const soporte = !q || norm("soporte aha home ayuda dudas reclamos cambios de fecha pagos").includes(q);
+  const sinNada = !!q && ordenes !== null && !enCurso?.length && !anteriores.length && !soporte;
+  const filaOrden = (o: Orden) => <Fila key={o.id} icono="chatbubbles-outline" titulo={`Tu técnico · ${o.codigo}`} sub={`${o.articulos.map((a) => a.nombre).join(" · ")} · ${o.estado === "completado" || o.estado === "cancelado" ? o.estado_texto : "supervisado"}`} n={nl[o.id]} onPress={() => nav.push("chat", { id: o.id })} />;
   return (
     <Pantalla titulo="Mensajes" volver={false} abajo={abajo} onRefresh={cargar}>
-      <Seccion>TUS PEDIDOS EN CURSO</Seccion>
-      {ordenes === null ? <Cargando /> : ordenes.length === 0 ? <Texto gris size={14}>Cuando tengas un pedido en curso podrás escribirle aquí a tu técnico.</Texto> : null}
-      {ordenes?.map((o) => <Fila key={o.id} icono="chatbubbles-outline" titulo={`Tu técnico · ${o.codigo}`} sub={`${o.articulos.map((a) => a.nombre).join(" · ")} · supervisado`} n={nl[o.id]} onPress={() => nav.push("chat", { id: o.id })} />)}
-      <Seccion>AYUDA</Seccion>
-      <Fila icono="headset-outline" titulo="Soporte AHA HOME" sub="Dudas, reclamos o cambios de fecha" n={nl.soporte} onPress={() => nav.push("soporte")} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.blanco, borderRadius: 22, borderWidth: 1, borderColor: C.linea, paddingHorizontal: 14, minHeight: 46 }}>
+        <Ionicons name="search" size={19} color={C.gris} />
+        <TextInput value={busca} onChangeText={setBusca} placeholder="Buscar por pedido, artículo, tienda o técnico" placeholderTextColor="#6B7789"
+          accessibilityLabel="Buscar en mensajes" returnKeyType="search" autoCorrect={false} style={{ flex: 1, fontSize: 15, color: C.texto, paddingVertical: 10 }} />
+        {busca ? <Pressable accessibilityRole="button" accessibilityLabel="Borrar búsqueda" onPress={() => setBusca("")} hitSlop={10}><Ionicons name="close-circle" size={19} color={C.gris} /></Pressable> : null}
+      </View>
+      {sinNada ? <Texto gris size={14}>No hay mensajes que coincidan con «{busca.trim()}».</Texto> : null}
+      {!q || enCurso?.length ? <Seccion>TUS PEDIDOS EN CURSO</Seccion> : null}
+      {ordenes === null ? <Cargando /> : !q && ordenes.length === 0 ? <Texto gris size={14}>Cuando tengas un pedido en curso podrás escribirle aquí a tu técnico.</Texto> : null}
+      {enCurso?.map(filaOrden)}
+      {anteriores.length ? <Seccion>PEDIDOS ANTERIORES</Seccion> : null}
+      {anteriores.map(filaOrden)}
+      {soporte ? <Seccion>AYUDA</Seccion> : null}
+      {soporte ? <Fila icono="headset-outline" titulo="Soporte AHA HOME" sub="Dudas, reclamos o cambios de fecha" n={nl.soporte} onPress={() => nav.push("soporte")} /> : null}
     </Pantalla>
   );
 }

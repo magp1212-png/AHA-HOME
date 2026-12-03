@@ -14,6 +14,14 @@ export default function OrdenCaja({ id }: { id: number }) {
   const cargar = () => api<Orden>(`/ordenes/${id}`).then(setO).catch((e) => setError(e.message));
   useEffect(() => { cargar(); }, [id]);
 
+  async function habilitar() {
+    setError(null);
+    try { setO(await api<Orden>(`/ordenes/${id}/habilitar-cliente`, { body: {} })); } catch (e: any) { setError(e.message); }
+  }
+  const esc = o?.escaneo_cliente;
+  const hora = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString("es-VE", { hour: "numeric", minute: "2-digit" }) : "");
+  useEffect(() => { if (!esc?.habilitada) return; const t = setInterval(cargar, 5000); return () => clearInterval(t); }, [esc?.habilitada]);
+
   async function cancelar() {
     try { setO(await api<Orden>(`/ordenes/${id}/cancelar`, { body: { motivo: "Cancelada en caja" } })); } catch (e: any) { setError(e.message); }
   }
@@ -28,6 +36,14 @@ export default function OrdenCaja({ id }: { id: number }) {
           {o.cerebro.revision.map((a) => <Aviso key={a.clave} tono={a.nivel === "falta" ? undefined : "info"} texto={a.texto} />)}
         </Tarjeta>
       ) : null}
+      <Tarjeta style={{ gap: 8 }}>
+        <Seccion>ENTREGAR EN LA APP DEL CLIENTE</Seccion>
+        {esc?.escaneada_en ? <Aviso tono="ok" texto={`El cliente ya escaneó el QR de la caja a las ${hora(esc.escaneada_en)}: la compra está en su app.`} />
+          : esc?.habilitada ? <Aviso tono="info" texto={`Habilitada hasta las ${hora(esc.vence)}: pide al cliente que toque el botón naranja de su app AHA HOME y escanee el QR de la caja.`} />
+          : <Texto gris size={13}>Habilita la compra y pide al cliente que escanee el QR de la caja con el botón naranja de su app. Se le entrega si su teléfono o su cédula son los de esta orden.</Texto>}
+        {!esc?.escaneada_en && !["completado", "cancelado"].includes(o.estado)
+          ? <Boton titulo={esc?.habilitada ? "Habilitar de nuevo (30 min más)" : "Habilitar para que el cliente escanee"} tipo={esc?.habilitada ? "secundario" : "lima"} icono="qr-code" onPress={habilitar} /> : null}
+      </Tarjeta>
       <ConfirmarPin o={o} onListo={cargar} quien="caja" />
       {o.qr ? (
         <Tarjeta style={{ alignItems: "center" }}>

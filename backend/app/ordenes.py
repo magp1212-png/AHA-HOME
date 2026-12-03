@@ -293,6 +293,11 @@ def _insp(orden: Orden) -> int:
     return precio_inspeccion_centavos(db) if db else round(config.INSPECCION_USD * 100)
 
 
+def _escaneo(orden: Orden) -> dict:
+    from .routers.escaneo_cliente import estado
+    return estado(orden)
+
+
 def vista(orden: Orden, rol: str) -> dict:
     """Lo que ve cada rol. El cliente recibe la ficha de seguridad de la cuadrilla cuando ya va en camino."""
     from .routers.tasa import info_pago
@@ -308,6 +313,7 @@ def vista(orden: Orden, rol: str) -> dict:
                     "ubicacion_fuente": orden.ubicacion_fuente, "ubicacion_confirmada": orden.ubicacion_confirmada,
                     "puede_mover_pin": orden.estado not in ("completado", "cancelado", "en_progreso")},
         "foto_articulo": orden.foto_articulo, "requiere_dos": orden.requiere_dos,
+        "escaneo_cliente": _escaneo(orden),
         "articulos": articulos_vista(orden),
         "compra": {"factura": orden.factura, "numero_factura": orden.numero_factura, "fecha_compra": orden.fecha_compra},
         "pago_instalacion": {**info_pago(orden.pago_metodo, orden.monto_instalacion_centavos + orden.inspeccion_centavos, orden.pago_moneda, orden.pago_tasa),

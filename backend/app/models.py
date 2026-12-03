@@ -148,6 +148,7 @@ class User(Base):
     eliminado_motivo: Mapped[str] = mapped_column(String(200), default="")
     # Verificación de identidad del cliente (en producción se hará con biometría facial en la app, como el profesional)
     foto_cedula: Mapped[str] = mapped_column(String(200), default="")             # foto con su cédula (la sube la oficina o la app)
+    foto_registro: Mapped[str] = mapped_column(String(200), default="")           # la selfie del registro: queda para la verificación aunque cambie su foto de perfil
     identidad_oficina_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)  # la oficina lo verificó en persona
     identidad_oficina_por: Mapped[int | None] = mapped_column(Integer, nullable=True)
     identidad_nota: Mapped[str] = mapped_column(String(200), default="")
@@ -325,6 +326,9 @@ class Orden(Base):
     agente_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
     tecnico_id: Mapped[int | None] = mapped_column(ForeignKey("tecnicos.id"))
     qr_token: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    # El cliente escanea el QR de la caja para recibir la compra en su app (caja la habilita primero; vale 30 minutos)
+    habilitada_cliente_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    cliente_escaneo_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
 
     retirado_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     completado_en: Mapped[dt.datetime | None] = mapped_column(DateTime)

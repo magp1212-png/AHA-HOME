@@ -9,6 +9,7 @@ import { useSession } from "../session";
 import { MenuCliente, MenuTecnico } from "../menus";
 import { ComunicacionDirecta } from "../fusion";
 import MiUbicacion from "./tecnico/MiUbicacion";
+import { tomarFoto } from "../photo";
 import type { CuentaPago } from "../types";
 import { Aviso, Avatar, Boton, C, Campana, Campo, Casilla, ESTILO, type Icono, Pantalla, superficie, Tarjeta, Texto } from "../ui";
 
@@ -140,6 +141,49 @@ function Modulo({ icono, titulo, abierto, onPress, children }: { icono: Icono; t
   );
 }
 
+/** Tarjeta del cliente: su foto (la puede cambiar), su nombre y si está verificado. Sin cédula, teléfono ni correo. */
+function TarjetaCliente() {
+  const { perfil, recargar } = useSession();
+  const [opciones, setOpciones] = useState(false);
+  const [subiendo, setSubiendo] = useState(false);
+  const [msg, setMsg] = useState<{ t: string; ok: boolean } | null>(null);
+  if (!perfil) return null;
+  const verificado = !!perfil.identidad_verificada;
+  async function cambiar(galeria: boolean) {
+    setOpciones(false); setMsg(null);
+    const f = await tomarFoto({ frontal: true, galeria });
+    if (!f) return;
+    if ("error" in f) { setMsg({ t: f.error, ok: false }); return; }
+    setSubiendo(true);
+    try { await api("/yo/foto", { body: { data: f.base64 } }); await recargar(); setMsg({ t: "Listo: tu foto de perfil quedó actualizada.", ok: true }); }
+    catch (e: any) { setMsg({ t: e.message, ok: false }); }
+    setSubiendo(false);
+  }
+  return (
+    <Tarjeta style={{ alignItems: "center" }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Cambiar mi foto de perfil" onPress={() => setOpciones(!opciones)} disabled={subiendo}>
+        <Avatar nombre={perfil.nombre} foto={perfil.foto ?? undefined} size={84} borde={C.lima} />
+        <View style={{ position: "absolute", right: -2, bottom: -2, width: 30, height: 30, borderRadius: 15, backgroundColor: C.naranja,
+          borderWidth: 2, borderColor: C.blanco, alignItems: "center", justifyContent: "center" }}>
+          <Ionicons name={subiendo ? "hourglass-outline" : "camera"} size={15} color={C.blanco} />
+        </View>
+      </Pressable>
+      {opciones ? (
+        <View style={{ flexDirection: "row", gap: 8, alignSelf: "stretch" }}>
+          <View style={{ flex: 1 }}><Boton titulo="Tomar foto" tipo="secundario" icono="camera-outline" onPress={() => cambiar(false)} /></View>
+          <View style={{ flex: 1 }}><Boton titulo="Galería" tipo="secundario" icono="images-outline" onPress={() => cambiar(true)} /></View>
+        </View>
+      ) : null}
+      <Texto negrita size={18}>{perfil.nombre}</Texto>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+        <Ionicons name={verificado ? "checkmark-circle" : "alert-circle-outline"} size={17} color={verificado ? C.ok : C.gris} />
+        <Text style={{ color: verificado ? C.ok : C.gris, fontWeight: "700", fontSize: 14 }}>{verificado ? "Cliente verificado" : "Cliente no verificado"}</Text>
+      </View>
+      {msg ? <Aviso tono={msg.ok ? "ok" : "error"} texto={msg.t} /> : null}
+    </Tarjeta>
+  );
+}
+
 const ROL: Record<string, string> = { cliente: "Cliente", agente: "Agente en caja", tecnico: "Profesional", ayudante: "Ayudante",
   tecnico_supervisor: "Técnico supervisor", supervisor: "Supervisor", superadmin: "Superadministrador" };
 
@@ -159,13 +203,15 @@ export default function MiCuenta() {
   if (!perfil) return null;
   return (
     <Pantalla titulo={perfil.rol === "tecnico" || perfil.rol === "ayudante" ? "Mi perfil" : "Mi cuenta"} derecha={<Campana />} abajo={perfil?.rol === "cliente" ? <MenuCliente activo="cuenta" /> : (perfil?.rol === "tecnico" || perfil?.rol === "ayudante") ? <MenuTecnico activo="perfil" /> : undefined}>
-      <Tarjeta style={{ alignItems: "center" }}>
-        <Avatar nombre={perfil.nombre} foto={perfil.foto ?? undefined} size={84} borde={C.lima} />
-        <Texto negrita size={18}>{perfil.nombre}</Texto>
-        <Texto gris>{ROL[perfil.rol] ?? perfil.rol}</Texto>
-        {perfil.cedula ? <Texto gris>{perfil.cedula}</Texto> : null}
-        <Texto gris>{[perfil.telefono, perfil.email].filter(Boolean).join(" · ")}</Texto>
-      </Tarjeta>
+      {perfil.rol === "cliente" ? <TarjetaCliente /> : (
+        <Tarjeta style={{ alignItems: "center" }}>
+          <Avatar nombre={perfil.nombre} foto={perfil.foto ?? undefined} size={84} borde={C.lima} />
+          <Texto negrita size={18}>{perfil.nombre}</Texto>
+          <Texto gris>{ROL[perfil.rol] ?? perfil.rol}</Texto>
+          {perfil.cedula ? <Texto gris>{perfil.cedula}</Texto> : null}
+          <Texto gris>{[perfil.telefono, perfil.email].filter(Boolean).join(" · ")}</Texto>
+        </Tarjeta>
+      )}
       {perfil.rol === "tecnico" ? <MiUbicacion /> : null}
       <Modulo icono="person-circle-outline" titulo="Datos personales" abierto={abierto === "datos"} onPress={() => abrir("datos")}>
         <DatosPersonales />
