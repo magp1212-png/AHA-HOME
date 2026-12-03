@@ -871,10 +871,11 @@ th.ordenable:hover .th-in .th-flecha{opacity:.8}
 .per-r{display:flex;align-items:center;gap:6px}.per-r b{font-weight:800}.per-r i{font-style:normal;color:var(--suave)}
 .per-n{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(207,215,42,.25);color:var(--texto)}
 .per-fl .chev{display:block}
-.per-pop{position:absolute;z-index:60;top:calc(100% + 8px);left:0;width:360px;max-width:calc(100vw - 32px);padding:16px;border-radius:18px;background:var(--panel,#fff);border:1px solid var(--filo);box-shadow:0 18px 50px rgba(18,20,43,.25)}
+.per-pop{position:absolute;z-index:60;top:calc(100% + 8px);left:0;width:430px;max-width:calc(100vw - 32px);padding:16px;border-radius:18px;background:#FCFCFE;border:1px solid var(--filo);box-shadow:0 24px 60px rgba(18,20,43,.28);box-sizing:border-box}
 [data-tema="oscuro"] .per-pop{background:#1B1E3F}
+.per-pop *{box-sizing:border-box}.per-fila>*{min-width:0}.per-fila .sel-btn{min-width:0;width:100%;height:38px;padding:0 8px;font-size:13.5px}.per-fila .sel-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .per-tit{font-weight:800;margin-bottom:10px}
-.per-fila{display:grid;grid-template-columns:56px 62px 1fr 78px;gap:8px;align-items:end;margin-bottom:10px}
+.per-fila{display:grid;grid-template-columns:52px 58px minmax(130px,1fr) 74px;gap:8px;align-items:end;margin-bottom:10px}
 .per-et{font-size:12.5px;font-weight:800;color:var(--suave);padding-bottom:10px}
 .per-fila label{display:flex;flex-direction:column;gap:3px}.per-fila small{font-size:11px;color:var(--suave)}
 .per-in{height:38px;border-radius:10px;border:1px solid var(--filo);background:var(--vidrio2);color:var(--texto);padding:0 10px;font:inherit;font-size:14px;font-weight:700;width:100%;min-width:0}
