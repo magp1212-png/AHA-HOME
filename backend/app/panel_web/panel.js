@@ -159,7 +159,8 @@
     if (!S.cache[dias]) S.cache[dias] = await api(`/panel-api/resumen?dias=${dias}`);
     return S.cache[dias];
   }
-  const logo3D = (px) => `<div class="logo3d" style="--s:${px}px">${Array.from({ length: 16 }, (_, i) => `<svg style="--z:${i}"><use href="#logo"/></svg>`).join("")}</div>`;
+  // Logotipo en 3D (la versión en relieve del diseño), con un vaivén suave
+  const logo3D = (px) => `<div class="logo3d" style="--s:${px}px"><img src="/panel/logo-3d.png" alt=""></div>`;
   // Inclinación 3D de las tarjetas con el mouse (estilo vidrio de iOS)
   document.addEventListener("pointermove", (e) => {
     const c = e.target.closest && e.target.closest(".card:not(.quieta)"); document.querySelectorAll(".card.incl").forEach((x) => { if (x !== c) { x.classList.remove("incl"); x.style.transform = ""; } });
