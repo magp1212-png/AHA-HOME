@@ -46,6 +46,15 @@ def perfil(u: User) -> dict:
          "verificacion_vence": u.verificacion_vence.isoformat() + "Z" if u.verificacion_vence and not u.email_verificado else None,
          # símbolo de verificado en la app: el profesional con alta; el cliente verificado en persona por la oficina
          "identidad_verificada": bool(u.tecnico.verificado) if u.tecnico else bool(u.identidad_oficina_en)}
+    if u.rol == "agente":
+        # Caja: con tienda asignada desde el panel entra directo; si no, elige franquicia y tienda al entrar
+        from sqlalchemy.orm import object_session
+        from ..models import Tienda
+        from ..franquicias import vista
+        db = object_session(u)
+        t = db.get(Tienda, u.tienda_id) if db and u.tienda_id else None
+        d["caja"] = {"tienda_fija": bool(t and not u.turno_en), "tienda": vista(db, t) if t else None,
+                     "elegida_en": u.turno_en.isoformat() + "Z" if u.turno_en else None}
     if u.rol in ("agente", "tecnico_supervisor", "supervisor", "superadmin", "ventas"):
         from ..deps import permisos_de
         d["permisos"] = permisos_de(u)

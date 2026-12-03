@@ -51,6 +51,7 @@
     { sec: "NEGOCIO" },
     { k: "tasa", t: "Tasa BCV", i: "💱" },
     { k: "precios", t: "Tabulación de precios", i: "🏷" },
+    { k: "catalogo", t: "Catálogo de productos", i: "📦" },
     { k: "qrs", t: "QR de las tiendas", i: "▦" },
     { k: "diseno", t: "Diseño de la app", i: "🎨" },
     { sec: "ADMINISTRACIÓN AHA HOME" },
@@ -66,12 +67,12 @@
     mensajeria: ["Centro de soporte", "Mensajería"], liquidaciones: ["Finanzas", "Liquidaciones"], verificaciones: ["Técnicos", "Verificaciones"], verificaciones_tecnicos: ["Técnicos instaladores", "Verificaciones"], transportistas: ["Conductores", "Conductores y ayudantes"],
     verificaciones_transportistas: ["Conductores", "Verificaciones"], reportes: ["Centro de soporte", "Reportes"],
     resenas: ["Centro de soporte", "Reseñas"], auditoria: ["Administración", "Auditoría del equipo"], usuarios: ["Administración", "Usuarios y permisos"], correos: ["Administración", "Correos corporativos"], historial: ["Administración", "Historial de actividad"], sistemas: ["Administración", "Departamento de sistemas"],
-    finanzas: ["Finanzas", "Finanzas y contabilidad"], diseno: ["Diseño", "Diseño de la app"], ventas: ["Ventas", "Departamento de ventas"], tasa: ["Negocio", "Tasa oficial BCV"], tarifas: ["Negocio", "Tarifas de instalación"], precios: ["Negocio", "Tabulación de precios"], qrs: ["Negocio", "QR de las tiendas"] };
+    finanzas: ["Finanzas", "Finanzas y contabilidad"], diseno: ["Diseño", "Diseño de la app"], ventas: ["Ventas", "Departamento de ventas"], tasa: ["Negocio", "Tasa oficial BCV"], tarifas: ["Negocio", "Tarifas de instalación"], precios: ["Negocio", "Tabulación de precios"], catalogo: ["Negocio", "Catálogo de productos"], qrs: ["Negocio", "QR de las tiendas"] };
 
   // Permiso que necesita cada pantalla (el CEO lo asigna a cada usuario)
   const PERM_RUTA = { inicio: "ver_tablero", clientes: "ver_clientes", empresas: "ver_empresas", tecnicos: "ver_tecnicos", verificaciones: "ver_tecnicos", transportistas: "ver_tecnicos", verificaciones_tecnicos: "ver_tecnicos", verificaciones_transportistas: "ver_tecnicos",
     ordenes: "ver_ordenes", asignaciones: "ver_ventas", dotacion: "ver_ventas", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
-    anuncios: "banners", finanzas: "ver_finanzas", diseno: "diseno", ventas: "ver_ventas", tasa: "ver_tablero", precios: "ver_tablero", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
+    anuncios: "banners", finanzas: "ver_finanzas", diseno: "diseno", ventas: "ver_ventas", tasa: "ver_tablero", precios: "ver_tablero", catalogo: "precios", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
   const puede = (k) => S.yo?.es_ceo || !PERM_RUTA[k] || (S.yo?.permisos || []).includes(PERM_RUTA[k]);
   const puedeHacer = (p) => S.yo?.es_ceo || (S.yo?.permisos || []).includes(p);
 
@@ -219,7 +220,8 @@
   }
   function formEmpresa(e, alGuardar) {
     const c = cajonFin(e ? `Editar ${esc(e.nombre)}` : "Nueva empresa aliada", `${e ? "" : `<p class="total">La tienda donde la caja registra los servicios. Después podrás crear su QR y registrar su personal y sus profesionales.</p>`}
-      ${campoReg("en", "Nombre de la tienda", { max: 120, ph: "Damasco Los Ruices" })}
+      ${campoReg("efq", "Franquicia (cadena a la que pertenece)", { max: 80, ph: "Escribe una nueva o elige una existente" })}<datalist id="efq-l"></datalist>
+      ${campoReg("en", "Nombre de la tienda", { max: 120, ph: "Tienda Los Ruices" })}
       <label class="flab">Zona</label><select class="finp" id="ez">${["Oeste", "Central", "Este"].map((z) => `<option ${e && z === e.zona ? "selected" : ""}>${z}</option>`).join("")}</select>
       ${campoReg("edir", "Dirección", { max: 250, ph: "Av. Principal de Los Ruices, Caracas" })}
       <label class="flab">Ubicación <span class="total">toca el mapa para mover el punto, o pega un enlace de Google Maps</span></label>
@@ -228,7 +230,9 @@
       <div class="fila2"><div><label class="flab">Latitud</label><input class="finp" id="ela" inputmode="decimal"></div><div><label class="flab">Longitud</label><input class="finp" id="elo" inputmode="decimal"></div></div>`,
       alGuardar, "Empresas aliadas");
     const pon = (k, v) => { c.querySelector("#" + k).value = v; };
-    if (e) { pon("en", e.nombre); pon("edir", e.direccion || ""); }
+    if (e) { pon("en", e.nombre); pon("edir", e.direccion || ""); pon("efq", e.franquicia || ""); }
+    c.querySelector("#efq").setAttribute("list", "efq-l");
+    api("/panel-api/registros/franquicias").then((fs) => { c.querySelector("#efq-l").innerHTML = fs.map((f) => `<option value="${esc(f.nombre)}">`).join(""); }).catch(() => {});
     let lat = e ? e.lat : 10.4880, lng = e ? e.lng : -66.8792, pin = null, mapa = null;
     const fijar = (a, b, mover = true) => { lat = Number(a.toFixed ? a.toFixed(6) : a); lng = Number(b.toFixed ? b.toFixed(6) : b); pon("ela", lat); pon("elo", lng); if (pin) pin.setLatLng([lat, lng]); if (mapa && mover) mapa.setView([lat, lng], Math.max(mapa.getZoom(), 15)); };
     fijar(lat, lng, false);
@@ -243,7 +247,7 @@
     }).catch(() => { c.querySelector("#emapa").innerHTML = `<p class="total" style="padding:12px">No se pudo cargar el mapa: escribe la latitud y la longitud.</p>`; });
     return c;
   }
-  const datosEmpresa = () => ({ nombre: valReg("en"), zona: document.getElementById("ez").value, direccion: valReg("edir"), lat: Number(valReg("ela")), lng: Number(valReg("elo")) });
+  const datosEmpresa = () => ({ franquicia: valReg("efq"), nombre: valReg("en"), zona: document.getElementById("ez").value, direccion: valReg("edir"), lat: Number(valReg("ela")), lng: Number(valReg("elo")) });
   const nuevaEmpresa = () => formEmpresa(null, () => guardarYAbrir("/panel-api/registros/empresas", datosEmpresa()));
   async function nuevoProfesional(actividad) {
     const ts = await api("/admin/tiendas").catch(() => []);
@@ -1717,6 +1721,67 @@
       api(`/admin/tarifas/${b.dataset.g}`, { method: "PUT", body: { precio: v || 0, activa: v > 0 } }).then(() => pintar()).catch((e) => ($("#ef").textContent = e.message));
     }));
   }
+  // Catálogo de productos (marca y modelo) que la caja busca al crear la orden. Se carga pegando desde Excel o subiendo un CSV;
+  // lo que la caja escribe a mano llega como «propuesto» y se aprueba aquí.
+  async function pagCatalogo(main) {
+    S.catEstado = S.catEstado || "activos"; S.catQ = S.catQ || "";
+    const r = await api(`/admin/productos?estado=${S.catEstado}&q=${encodeURIComponent(S.catQ)}`);
+    const inpS = "height:38px;border-radius:10px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 10px";
+    const opcArt = (sel) => `<option value="">Sin precio todavía</option>` + r.articulos.map((a) => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.categoria)} · ${esc(a.nombre)}</option>`).join("");
+    const plantilla = "data:text/csv;charset=utf-8," + encodeURIComponent("Categoría;Marca;Modelo;Descripción;Artículo\nRefrigeración;Samsung;RT38K5932SL;Nevera 2 puertas 14 pies;Nevera\nAires acondicionados;LG;S4-Q12JA3WF;Aire split 12.000 BTU inverter;Aire acondicionado 12.000 BTU\n");
+    main.innerHTML += `<p class="total" style="margin-top:-6px">La lista de marcas y modelos que la caja busca en <b>Nueva orden</b>. Cada producto va enlazado a su artículo de la <a href="#precios" style="color:var(--acento)">tabulación de precios</a>: al elegirlo, la caja cobra sola. No depende de ninguna franquicia: se carga la lista de cada aliado y se suma.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0">
+        ${[["activos", `En el catálogo · ${r.activos}`], ["propuestos", `Propuestos por la caja · ${r.propuestos}`], ["inactivos", "Quitados"]].map(([k, t]) => `<button class="btn ${S.catEstado === k ? "pri" : "sec"}" data-ce="${k}">${t}</button>`).join("")}
+        <div class="esp"></div><input id="cq" placeholder="Buscar marca, modelo o producto" value="${esc(S.catQ)}" style="${inpS};width:300px">
+      </div>
+      ${editaPrecios() ? `<div class="card" style="min-height:0;margin-bottom:14px"><b>Cargar la lista amplia</b>
+        <p class="total" style="margin:4px 0 8px">Copia las filas desde Excel (con los títulos) y pégalas aquí, o sube un archivo CSV. Columnas: <b>Categoría, Marca, Modelo, Descripción</b> y, opcional, <b>Artículo</b> (el nombre en la tabulación de precios). Si la marca y el modelo ya están, se actualizan. <a href="${plantilla}" download="plantilla-catalogo.csv" style="color:var(--acento)">Descargar plantilla</a></p>
+        <textarea id="ct" rows="5" placeholder="Categoría&#9;Marca&#9;Modelo&#9;Descripción&#9;Artículo" style="width:100%;border-radius:10px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:10px;font-family:ui-monospace,monospace;font-size:12.5px"></textarea>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><button class="btn pri" id="ci">Cargar al catálogo</button><label class="btn sec" style="cursor:pointer">Subir CSV<input type="file" id="cf" accept=".csv,.txt,text/csv,text/plain" style="display:none"></label><span class="total" id="cm"></span></div>
+        <div id="cerr"></div></div>
+      <div class="card" style="min-height:0;margin-bottom:14px"><b id="cft">Agregar un producto</b>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px">
+          <input id="pm" placeholder="Marca" maxlength="60" style="${inpS}"><input id="pmo" placeholder="Modelo" maxlength="80" style="${inpS}">
+          <input id="pn" placeholder="Descripción (ej. Nevera 14 pies)" maxlength="140" style="${inpS}"><input id="pc" placeholder="Categoría (opcional)" maxlength="40" style="${inpS}">
+          <select id="pa" style="${inpS}">${opcArt(null)}</select></div>
+        <div style="display:flex;gap:8px;margin-top:8px"><button class="btn pri" id="pg">Agregar</button><button class="btn sec" id="px" style="display:none">Cancelar edición</button></div></div>` : ""}
+      <p class="error" id="ce"></p>
+      <div class="tabla"><div class="barra"><b style="flex:1">${r.total} producto(s)${r.total > 500 ? " · se muestran 500: busca para afinar" : ""}</b></div><table><thead><tr><th>Marca</th><th>Modelo</th><th>Producto</th><th>Categoría</th><th>Artículo de precios</th>${S.catEstado === "propuestos" ? "<th>Propuesto por</th>" : ""}${editaPrecios() ? "<th></th>" : ""}</tr></thead><tbody>
+      ${r.productos.map((x, i) => `<tr><td class="nombre">${esc(x.marca)}</td><td>${esc(x.modelo || "—")}</td><td>${esc(x.nombre)}</td><td>${esc(x.categoria)}</td><td>${x.precio_nombre ? esc(x.precio_nombre) : `<span class="est neutro">Sin precio</span>`}</td>
+        ${S.catEstado === "propuestos" ? `<td>${esc(x.propuesto_por || "—")}</td>` : ""}
+        ${editaPrecios() ? `<td style="white-space:nowrap">${x.propuesto ? `<button class="btn pri" data-ap="${x.id}">Aprobar</button> ` : ""}<button class="btn sec" data-ed="${i}">Editar</button> ${S.catEstado === "inactivos" ? `<button class="btn sec" data-re="${i}">Volver a activar</button>` : `<button class="btn ${x.propuesto ? "pel" : "sec"}" data-qu="${x.id}">${x.propuesto ? "Descartar" : "Quitar"}</button>`}</td>` : ""}</tr>`).join("")
+        || `<tr><td colspan="7" class="total">${S.catEstado === "propuestos" ? "No hay productos propuestos por la caja." : "Nada por aquí."}</td></tr>`}
+      </tbody></table></div>`;
+    const err = (e) => ($("#ce").textContent = e.message);
+    main.querySelectorAll("[data-ce]").forEach((b) => (b.onclick = () => { S.catEstado = b.dataset.ce; pintar(); }));
+    let t = null; $("#cq").oninput = (e) => { clearTimeout(t); t = setTimeout(() => { S.catQ = e.target.value; pintar(); setTimeout(() => { const q = $("#cq"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 50); }, 400); };
+    main.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => api(`/admin/productos/${b.dataset.ap}/aprobar`, { body: {} }).then(pintar).catch(err)));
+    main.querySelectorAll("[data-qu]").forEach((b) => (b.onclick = () => api(`/admin/productos/${b.dataset.qu}`, { method: "DELETE" }).then(pintar).catch(err)));
+    main.querySelectorAll("[data-re]").forEach((b) => (b.onclick = () => { const x = r.productos[b.dataset.re];
+      api(`/admin/productos/${x.id}`, { method: "PUT", body: { marca: x.marca, modelo: x.modelo, nombre: x.nombre, categoria: x.categoria, precio_id: x.precio_id, activo: true } }).then(pintar).catch(err); }));
+    if (!editaPrecios()) return;
+    let editando = null;
+    const val = (k) => $("#" + k).value.trim();
+    main.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => { const x = r.productos[b.dataset.ed]; editando = x;
+      $("#pm").value = x.marca; $("#pmo").value = x.modelo; $("#pn").value = x.nombre; $("#pc").value = x.categoria; $("#pa").innerHTML = opcArt(x.precio_id);
+      $("#cft").textContent = `Editar ${x.marca} ${x.modelo}`; $("#pg").textContent = x.propuesto ? "Guardar y aprobar" : "Guardar cambios"; $("#px").style.display = "";
+      $("#pm").scrollIntoView({ behavior: "smooth", block: "center" }); }));
+    $("#px").onclick = () => pintar();
+    $("#pg").onclick = () => { const body = { marca: val("pm"), modelo: val("pmo"), nombre: val("pn"), categoria: val("pc"), precio_id: $("#pa").value ? Number($("#pa").value) : null, activo: true };
+      (editando ? api(`/admin/productos/${editando.id}`, { method: "PUT", body }) : api("/admin/productos", { body })).then(pintar).catch(err); };
+    const cargar = async (texto) => {
+      $("#cm").textContent = "Cargando…"; $("#cerr").innerHTML = "";
+      try {
+        const x = await api("/admin/productos/importar", { body: { texto } });
+        $("#cm").textContent = `Listo: ${x.nuevos} nuevo(s), ${x.actualizados} actualizado(s)${x.con_errores ? `, ${x.con_errores} fila(s) con aviso` : ""}.`;
+        if (x.errores.length) $("#cerr").innerHTML = `<div class="total" style="margin-top:8px">${x.errores.map((e) => `Fila ${e.fila}: ${esc(e.motivo)}`).join("<br>")}</div>`;
+        setTimeout(pintar, x.errores.length ? 4000 : 1200);
+      } catch (e) { $("#cm").textContent = ""; err(e); }
+    };
+    $("#ci").onclick = () => { const v = $("#ct").value; if (v.trim()) cargar(v); };
+    $("#cf").onchange = (e) => { const f = e.target.files[0]; if (!f) return; const lr = new FileReader(); lr.onload = () => cargar(String(lr.result)); lr.readAsText(f, "utf-8"); };
+  }
+
   async function pagPrecios(main) {
     const [pr, t] = await Promise.all([api("/precios"), api("/tasa")]);
     S.verBs = S.verBs || false;
@@ -2673,11 +2738,11 @@
       el.innerHTML = `<div class="tp tp-lat"><div class="tp-lat-c">${logo(40)}<b>${esc(D.marca.nombre)}</b></div>${vis("cliente_lateral").map((x) => `<div class="tp-lat-i"><span>${ICO_MENU[x.id]}</span>${esc(x.texto)}</div>`).join("")}<div class="tp-lat-i rojo"><span>↩</span>Cerrar sesión</div></div>`;
     } else if (v === "tecnico") {
       const bp = ini.tecnico.banners ? [...bnDe("tecnico", "aha"), ...bnDe("tecnico", "aliado")][0] : null;
-      el.innerHTML = `<div class="tp">${adornos("tecnico")}${cab(D.marca.nombre + " Técnico", "Damasco San Martín")}${saludo("tecnico")}${aviso("tecnico")}<div class="tp-card"><b>Guardia de hoy · Grupo A</b><small>2 órdenes asignadas</small></div><div class="tp-card"><b>WO-4921 · En ruta</b><small>Av. Urdaneta · Instalación</small></div>
+      el.innerHTML = `<div class="tp">${adornos("tecnico")}${cab(D.marca.nombre + " Técnico", "Tienda San Martín")}${saludo("tecnico")}${aviso("tecnico")}<div class="tp-card"><b>Guardia de hoy · Grupo A</b><small>2 órdenes asignadas</small></div><div class="tp-card"><b>WO-4921 · En ruta</b><small>Av. Urdaneta · Instalación</small></div>
         ${bp ? `<b class="tp-bt">${esc(ini.tecnico.titulo_banners.toUpperCase())}</b><div class="tp-bn">${bannerHtml(bp, c)}</div>` : ""}
         <div class="tp-bar">${vis("tecnico").map((x, i) => `<div class="tp-tab ${i === 0 ? "on" : ""}"><span>${ICO_MENU[x.id]}</span>${esc(x.texto)}</div>`).join("")}</div></div>`;
     } else {
-      el.innerHTML = `<div class="tp">${cab(D.marca.nombre + " · Caja", "Damasco San Martín")}${aviso("agente")}<div class="tp-btn l">＋ Nueva orden de servicio</div><div class="tp-card"><b>Precios · Bs o $</b><small>Tasa BCV del día y tabla de precios</small></div><div class="tp-card"><b>Órdenes de la tienda</b><small>Hoy: 3</small></div></div>`;
+      el.innerHTML = `<div class="tp">${cab(D.marca.nombre + " · Caja", "Tienda San Martín")}${aviso("agente")}<div class="tp-btn l">＋ Nueva orden de servicio</div><div class="tp-card"><b>Precios · Bs o $</b><small>Tasa BCV del día y tabla de precios</small></div><div class="tp-card"><b>Órdenes de la tienda</b><small>Hoy: 3</small></div></div>`;
     }
   }
 
@@ -2861,7 +2926,9 @@
       <h2 style="margin-top:8px">${u ? esc(u.nombre) : rolPedido === "ceo" ? "Nuevo CEO" : "Nuevo usuario"}</h2>
       ${campo("fn", "Nombre y apellido", u?.nombre)}${campo("fe", "Usuario (correo)", u?.email)}${u?.principal ? `<div class="total">El correo de la cuenta principal no se cambia desde el panel.</div>` : u ? `<div class="total">Es el usuario con el que entra. Si lo cambias, avísale: desde ahora entra con el correo nuevo.</div>` : ""}${campo("ft", "Teléfono (opcional)", u?.telefono || "")}
       <label style="display:block;font-size:13px;font-weight:700;margin-top:10px">Rol</label><select id="fr" class="sel" style="width:100%;height:40px">${Object.entries(cat.roles).map(([k, t]) => `<option value="${k}" ${k === rolIni ? "selected" : ""}>${t}</option>`).join("")}</select>
-      <div id="ftw"><label style="display:block;font-size:13px;font-weight:700;margin-top:10px">Tienda</label><select id="fti" class="sel" style="width:100%;height:40px"><option value="">—</option>${ts.map((t) => `<option value="${t.id}" ${u?.tienda_id === t.id ? "selected" : ""}>${esc(t.nombre)}</option>`).join("")}</select></div>
+      <div id="ftw"><label style="display:block;font-size:13px;font-weight:700;margin-top:10px">Franquicia</label><select id="ffq" class="sel" style="width:100%;height:40px"></select>
+        <label style="display:block;font-size:13px;font-weight:700;margin-top:10px">Tienda</label><select id="fti" class="sel" style="width:100%;height:40px"></select>
+        <div class="total" id="ftw-ayuda" style="margin-top:4px"></div></div>
       ${u ? "" : `${campo("fc", "Clave (vacía = la genera el sistema)")}<div class="total">Mínimo 8 caracteres, una letra y un número. La persona deberá cambiarla al entrar.</div>`}
       <div id="avceo" class="card" style="min-height:0;margin-top:16px;border-color:var(--acento2)"><b>Acceso total, igual que tú</b><div class="total" style="margin-top:4px">Un CEO ve y hace todo: Centro de mando, usuarios y permisos, correos corporativos y auditoría. Puede crear y quitar otros CEO, pero nunca puede cambiar ni desactivar tu cuenta principal.</div></div>
       <div id="lims"><h3 style="margin:18px 0 4px">Limitaciones · qué puede ver y hacer</h3><div class="total">Marca lo que permites. <a href="#" id="dr" style="color:var(--acento)">Usar los del rol</a></div>
@@ -2870,7 +2937,18 @@
         ${u ? `<button class="btn sec" id="rc">Restablecer clave</button><button class="btn ${u.activo ? "pel" : "sec"}" id="ac">${u.activo ? "Desactivar" : "Activar"}</button>` : ""}</div>
       <div id="clv"></div><p class="error" id="err"></p>`;
     document.body.appendChild(c);
-    const verTienda = () => { $("#ftw").style.display = ["agente", "tecnico_supervisor"].includes($("#fr").value) ? "block" : "none";
+    // Franquicia y tienda: con tienda asignada la caja entra directo a su estación; «sin tienda fija» la elige al entrar.
+    const fqs = [...new Map(ts.map((t) => [t.franquicia || "Sin franquicia", t.franquicia || "Sin franquicia"])).keys()].sort();
+    const tiendaU = ts.find((t) => t.id === u?.tienda_id);
+    $("#ffq").innerHTML = fqs.map((f) => `<option ${(tiendaU ? (tiendaU.franquicia || "Sin franquicia") === f : false) ? "selected" : ""}>${esc(f)}</option>`).join("");
+    const pintarTiendas = () => {
+      const caja = $("#fr").value === "agente", f = $("#ffq").value;
+      $("#fti").innerHTML = (caja ? `<option value="">Sin tienda fija · la elige al entrar a caja</option>` : "")
+        + ts.filter((t) => (t.franquicia || "Sin franquicia") === f).map((t) => `<option value="${t.id}" ${u?.tienda_id === t.id ? "selected" : ""}>${esc(t.nombre)} · ${esc(t.zona)}</option>`).join("");
+            $("#ftw-ayuda").textContent = caja ? ($("#fti").value ? "Entra directo a la estación de caja de esta tienda, sin elegir nada." : "Al entrar, elige en qué franquicia y tienda está trabajando.") : "";
+    };
+    $("#ffq").onchange = pintarTiendas; $("#fti").onchange = pintarTiendas;
+    const verTienda = () => { pintarTiendas(); $("#ftw").style.display = ["agente", "tecnico_supervisor"].includes($("#fr").value) ? "block" : "none";
       const esCeo = $("#fr").value === "ceo"; $("#avceo").style.display = esCeo ? "block" : "none"; $("#lims").style.display = esCeo ? "none" : "block"; };
     verTienda();
     if (u?.soy_yo) { $("#fr").disabled = true; $("#ac")?.remove(); }
@@ -2891,8 +2969,9 @@
     const permisos = () => [...c.querySelectorAll("[data-p]")].filter((x) => x.checked).map((x) => x.dataset.p);
     $("#gu").onclick = async () => {
       const tienda = $("#fti").value ? Number($("#fti").value) : null;
+      const sinTienda = $("#fr").value === "agente" && !tienda;
       try {
-        if (u) { await api(`/ceo/usuarios/${u.id}`, { method: "PUT", body: { nombre: $("#fn").value, email: $("#fe").value, telefono: $("#ft").value, rol: $("#fr").value, tienda_id: tienda,
+        if (u) { await api(`/ceo/usuarios/${u.id}`, { method: "PUT", body: { nombre: $("#fn").value, email: $("#fe").value, telefono: $("#ft").value, rol: $("#fr").value, tienda_id: tienda, sin_tienda: sinTienda,
             ...(delRol ? { usar_permisos_del_rol: true } : { permisos: permisos() }) } }); c.remove(); if (u.soy_yo) S.yo = null; pintar(); }
         else { const r = await api("/ceo/usuarios", { body: { nombre: $("#fn").value, email: $("#fe").value, telefono: $("#ft").value, rol: $("#fr").value, tienda_id: tienda, clave: $("#fc").value, permisos: delRol ? null : permisos() } });
           mostrarClave(r.clave, r.nombre); $("#gu").remove(); pintar(true); }
@@ -3056,6 +3135,7 @@
       else if (S.ruta === "dotacion") await pagDotacion(main);
       else if (S.ruta === "tarifas") await pagTarifas(main);
       else if (S.ruta === "precios") await pagPrecios(main);
+      else if (S.ruta === "catalogo") await pagCatalogo(main);
       else if (S.ruta === "qrs") await pagQrs(main);
       else if (S.ruta === "historial") await historial(main);
       else if (S.ruta === "sistemas") await pagSistemas(main);

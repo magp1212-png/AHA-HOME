@@ -1108,7 +1108,9 @@ def test_ceo_crea_usuarios_con_clave_y_limitaciones(client):
     clave = r["clave"]
     assert r["clave_temporal"] and r["permisos"] == ["ver_tablero", "ver_ordenes"] and len(clave) >= 8
     assert client.post("/ceo/usuarios", json={"nombre": "Otra", "email": "ana@aha-go.com", "rol": "supervisor"}, headers=ceo).status_code == 409
-    assert client.post("/ceo/usuarios", json={"nombre": "Caja 2", "email": "caja2@aha-go.com", "rol": "agente"}, headers=ceo).status_code == 422  # falta tienda
+    # la caja puede quedar sin tienda fija (la elige al entrar); el técnico supervisor no
+    assert client.post("/ceo/usuarios", json={"nombre": "Caja 2", "email": "caja2@aha-go.com", "rol": "agente"}, headers=ceo).json()["tienda_id"] is None
+    assert client.post("/ceo/usuarios", json={"nombre": "Sup 2", "email": "sup2@aha-go.com", "rol": "tecnico_supervisor"}, headers=ceo).status_code == 422
     ana = {"Authorization": "Bearer " + client.post("/auth/login", json={"usuario": "ana@aha-go.com", "password": clave}).json()["token"]}
     yo = client.get("/yo", headers=ana).json()
     assert yo["clave_temporal"] and yo["permisos"] == ["ver_tablero", "ver_ordenes"]

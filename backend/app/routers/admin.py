@@ -74,13 +74,14 @@ class NuevaTienda(BaseModel):
 
 @router.get("/tiendas")
 def tiendas(user: User = Depends(seguimiento_roles), db: Session = Depends(get_db)):
-    return [{"id": t.id, "nombre": t.nombre, "zona": t.zona, "direccion": t.direccion, "lat": t.lat, "lng": t.lng}
+    from ..franquicias import vista
+    return [vista(db, t) | {"lat": t.lat, "lng": t.lng}
             for t in db.scalars(select(Tienda).where(Tienda.eliminada_en.is_(None)).order_by(Tienda.id))]
 
 
 @router.post("/tiendas")
 def crear_tienda(body: NuevaTienda, user: User = Depends(solo_superadmin), db: Session = Depends(get_db)):
-    """Para replicar AHA HOME en otra sucursal Damasco después del piloto."""
+    """Para llevar AHA HOME a otra tienda aliada."""
     if body.zona not in ZONAS:
         raise HTTPException(422, "Zona inválida (Oeste, Central o Este)")
     t = Tienda(nombre=body.nombre.strip(), zona=body.zona, direccion=body.direccion.strip(), lat=body.lat, lng=body.lng)

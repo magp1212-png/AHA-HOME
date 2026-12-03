@@ -6,7 +6,7 @@ import { Aviso, Boton, C, Cargando, Pantalla, QR, Tarjeta, Texto } from "../../u
 
 type Tienda = { id: number; nombre: string; zona: string; direccion: string; qr: string | null };
 
-/** Superadmin: el QR fijo de cada tienda Damasco. Se imprime y se pega en caja; el técnico lo escanea al llegar. */
+/** Superadmin: el QR fijo de cada tienda aliada. Se imprime y se pega en caja; el técnico lo escanea al llegar. */
 export default function TiendasQR() {
   const [ts, setTs] = useState<Tienda[] | null>(null);
   const [error, setError] = useState<string | null>(null);

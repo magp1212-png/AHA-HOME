@@ -100,6 +100,9 @@ ACCIONES = [
     ("POST", r"^/sistemas/sesiones/(\w+)/cerrar$", "Cerró a distancia una sesión del equipo"),
     ("PUT", r"^/sistemas/ajustes$", "Cambió los avisos del Departamento de sistemas"),
     ("POST", r"^/sistemas/probar$", "Pidió revisar el estado del sistema"),
+    ("POST", r"^/caja/turno$", "Eligió la franquicia y la tienda donde trabaja en caja"),
+    ("POST", r"^/caja/cierre$", "Cerró la caja del día"),
+    ("POST", r"^/caja/productos$", "Propuso un producto para el catálogo"),
     ("POST", r"^/sistemas/resumen$", "Envió el resumen de sistemas por correo"),
 ]
 SIN_AUDITAR = (r"^/supervisor/cerebro/preguntar$", r"^/supervisor/cerebro/consultar$", r"^/supervisor/cerebro/prueba$", r"^/panel-api/actividad$", r"^/notificaciones", r"^/auth/", r"^/archivos", r"^/sistemas/errores/panel$")

@@ -20,7 +20,7 @@ def dia_caracas(t: dt.datetime | None = None) -> str:
 
 
 # Roles:
-#   cliente            compra en Damasco y sigue su servicio
+#   cliente            compra en una tienda aliada y sigue su servicio
 #   agente             Agente AHA HOME en la caja de la tienda
 #   tecnico            técnico instalador (encabeza la cuadrilla)
 #   ayudante           ayudante del técnico (también registrado y verificado)
@@ -103,7 +103,7 @@ def fotos_de(tipo_servicio: str, hay_sin_instalar: bool = False) -> tuple[str, .
 
 
 def con_retiro(tipo_servicio: str) -> bool:
-    """Traslado y traslado+instalación pasan por el almacén Damasco (QR); solo instalación va directo al cliente."""
+    """Traslado y traslado+instalación pasan por el almacén de la tienda (QR); solo instalación va directo al cliente."""
     return tipo_servicio != "instalacion"
 
 
@@ -141,6 +141,7 @@ class User(Base):
     ultimo_ip: Mapped[str] = mapped_column(String(64), default="")
     push_token: Mapped[str | None] = mapped_column(String(200))
     tienda_id: Mapped[int | None] = mapped_column(ForeignKey("tiendas.id"))  # agentes y supervisores
+    turno_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)  # caja: cuándo eligió la tienda donde trabaja
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
     # Eliminado desde el panel (con permiso «eliminar_registros»): queda archivado con su historial, no entra y no aparece en las tablas
     eliminado_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
@@ -156,10 +157,21 @@ class User(Base):
     tecnico: Mapped["Tecnico | None"] = relationship(back_populates="user", uselist=False, foreign_keys="Tecnico.user_id")
 
 
+class Franquicia(Base):
+    """Cadena o empresa aliada a la que AHA HOME le presta servicio (puede tener varias tiendas). AHA HOME no depende de ninguna:
+    cada operador de caja elige al entrar en qué franquicia y tienda está trabajando."""
+    __tablename__ = "franquicias"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(80), unique=True)
+    activa: Mapped[bool] = mapped_column(Boolean, default=True)
+    creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+
+
 class Tienda(Base):
     __tablename__ = "tiendas"
     id: Mapped[int] = mapped_column(primary_key=True)
-    nombre: Mapped[str] = mapped_column(String(120))  # ej. "Damasco Oeste"
+    nombre: Mapped[str] = mapped_column(String(120))  # nombre de la tienda tal como se muestra, ej. "Tienda Los Ruices"
+    franquicia_id: Mapped[int | None] = mapped_column(ForeignKey("franquicias.id"), nullable=True, index=True)
     zona: Mapped[str] = mapped_column(String(20))
     direccion: Mapped[str] = mapped_column(String(250), default="")
     lat: Mapped[float] = mapped_column(Float)
@@ -647,6 +659,23 @@ class PrecioItem(Base):
     orden: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class Producto(Base):
+    """Catálogo de productos (categoría, marca y modelo) que la caja busca al crear la orden. Cada uno se enlaza con su línea de la
+    tabla de precios. Los que la caja escribe a mano quedan «propuestos» hasta que el panel los aprueba."""
+    __tablename__ = "productos"
+    __table_args__ = (Index("ix_productos_marca_modelo", "marca", "modelo"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    categoria: Mapped[str] = mapped_column(String(40), default="Otros")
+    marca: Mapped[str] = mapped_column(String(60))
+    modelo: Mapped[str] = mapped_column(String(80), default="")
+    nombre: Mapped[str] = mapped_column(String(140), default="")  # descripción: «Nevera 2 puertas 14 pies»
+    precio_item_id: Mapped[int | None] = mapped_column(ForeignKey("precios.id"), nullable=True)
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    propuesto: Mapped[bool] = mapped_column(Boolean, default=False)  # lo escribió la caja; espera aprobación del panel
+    propuesto_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+    creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+
+
 class CorreoCorporativo(Base):
     """Base de datos de correos corporativos @aha-go.com: los de cada persona del equipo, los de cada área y los del sistema."""
     __tablename__ = "correos_corporativos"
@@ -667,7 +696,7 @@ CORREOS_BASE = [
     ("control", "area", "Centro de control: órdenes del día y emergencias"),
     ("tecnicos", "area", "Registro, expedientes y altas de técnicos"),
     ("pagos", "area", "Pagos, liquidaciones y facturación"),
-    ("tiendas", "area", "Relación con las tiendas aliadas (Damasco)"),
+    ("tiendas", "area", "Relación con las tiendas aliadas"),
     ("no-responder", "sistema", "Remitente de los correos automáticos de la app"),
 ]
 

@@ -178,7 +178,7 @@ def obtener(db: Session, orden_id: int, user: User) -> Orden:
 
 @router.post("/ordenes")
 def crear(body: NuevaOrden, user: User = Depends(require("agente", "supervisor")), db: Session = Depends(get_db)):
-    """Se crea en la caja Damasco. Traslado de todo lo comprado; instalación solo de lo que el cliente elige y paga ahí mismo."""
+    """Se crea en la caja de la tienda aliada. Traslado de todo lo comprado; instalación solo de lo que el cliente elige y paga ahí mismo."""
     if not body.acepta_terminos:
         raise HTTPException(422, "Debe aceptar los términos del servicio")
     if body.fecha < dt.date.today() - dt.timedelta(days=1):
@@ -186,7 +186,7 @@ def crear(body: NuevaOrden, user: User = Depends(require("agente", "supervisor")
     tienda_id = user.tienda_id if user.rol == "agente" else body.tienda_id
     tienda = db.get(Tienda, tienda_id) if tienda_id else None
     if not tienda:
-        raise HTTPException(422, "Indica la tienda Damasco donde se compró el equipo")
+        raise HTTPException(422, "Indica la tienda donde se compró el equipo")
     # Tipo de servicio según lo que el cliente pidió
     a_instalar = [a for a in body.articulos if a.instalar]
     if body.solo_instalacion:
@@ -248,6 +248,10 @@ def crear(body: NuevaOrden, user: User = Depends(require("agente", "supervisor")
         pin = geocodificar.ubicar(o.direccion, o.referencia)
         if pin:
             o.lat, o.lng, o.ubicacion_fuente = pin["lat"], pin["lng"], pin["fuente"]
+    if user.rol == "agente":
+        from .catalogo import proponer
+        for a, item, *_ in lineas:
+            proponer(db, user, a.marca, a.modelo, a.descripcion, item)
     from .. import cerebro
     cerebro.revisar_orden(o)
     db.add(o)
