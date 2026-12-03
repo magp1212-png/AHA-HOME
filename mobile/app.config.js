@@ -10,7 +10,7 @@ module.exports = () => ({
     name: "AHA HOME",
     slug: "aha-home",
     scheme: "ahahome",
-    version: "1.3.0",
+    version: "1.3.1",
     // Actualizaciones de Expo (EAS Update): los cambios de pantallas llegan a los teléfonos sin una APK nueva.
     // runtimeVersion marca la «base nativa» de la APK: solo cambia (nativo-2, nativo-3…) cuando se agrega un módulo
     // nativo, un permiso o un plugin; entonces hace falta APK nueva y las actualizaciones viejas no le llegan.
@@ -24,7 +24,7 @@ module.exports = () => ({
       bundleIdentifier: "com.ahahome.app",
       buildNumber: "6",
       appleTeamId: "RBX8RRR6ZU",  // el mismo equipo de Apple de anunciate
-      supportsTablet: true,  // la caja Damasco usa tablet
+      supportsTablet: true,  // la caja usa tablet
       config: { usesNonExemptEncryption: false },
       infoPlist: {
         NSCameraUsageDescription: "AHA HOME usa la cámara para leer el QR de retiro en el almacén y tomar las fotos de evidencia.",

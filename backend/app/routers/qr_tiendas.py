@@ -1,5 +1,6 @@
 """QR de las tiendas: cada caja tiene su QR con nombre. Se imprime y se pega en la caja; el técnico lo escanea al
 llegar y la caja autoriza el retiro con un OK. Los QR se pueden renombrar, enviar a la papelera y recuperar."""
+import hashlib
 import io
 import secrets
 
@@ -29,6 +30,40 @@ def sembrar(db: Session) -> None:
         db.commit()
 
 
+LETRAS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # sin 0/O, 1/I/L: no se confunden al escribir
+
+
+def codigo_manual(token: str) -> str:
+    """Código corto de 6 caracteres (ABC-123) que va debajo de cada QR, para escribirlo si la cámara no lo lee."""
+    n = int.from_bytes(hashlib.sha256(token.encode()).digest()[:8], "big")
+    c = ""
+    for _ in range(6):
+        n, r = divmod(n, len(LETRAS))
+        c += LETRAS[r]
+    return f"{c[:3]}-{c[3:]}"
+
+
+def token_de_codigo(db: Session, texto: str) -> str | None:
+    """El token del QR activo cuyo código manual es `texto` (sin importar guiones, espacios ni mayúsculas)."""
+    limpio = "".join(ch for ch in texto.upper() if ch.isalnum())
+    if len(limpio) != 6:
+        return None
+    tokens = list(db.scalars(select(TiendaQR.token).where(TiendaQR.en_papelera.is_(False))))
+    tokens += [t for t in db.scalars(select(Tienda.qr_token).where(Tienda.qr_token != "")) if t not in tokens]
+    return next((t for t in tokens if codigo_manual(t).replace("-", "") == limpio), None)
+
+
+def qr_de_tienda(db: Session, tienda_id: int) -> dict | None:
+    """El QR que la caja le muestra al cliente: el principal de la tienda (o el primero activo)."""
+    q = db.scalar(select(TiendaQR).where(TiendaQR.tienda_id == tienda_id, TiendaQR.en_papelera.is_(False))
+                  .order_by(TiendaQR.principal.desc(), TiendaQR.id))
+    t = db.get(Tienda, tienda_id)
+    token, nombre = (q.token, q.nombre) if q else ((t.qr_token, f"Principal {t.nombre}") if t and t.qr_token else (None, None))
+    if not token:
+        return None
+    return {"contenido": f"{PREFIJO}{token}", "codigo_manual": codigo_manual(token), "nombre": nombre, "tienda": t.nombre if t else ""}
+
+
 def buscar_token(db: Session, token: str) -> Tienda | None:
     """La tienda de un QR escaneado (cuenta el escaneo). Los QR en la papelera no sirven."""
     q = db.scalar(select(TiendaQR).where(TiendaQR.token == token))
@@ -44,7 +79,8 @@ def _vista(db: Session, q: TiendaQR) -> dict:
     t, u = db.get(Tienda, q.tienda_id), db.get(User, q.creado_por) if q.creado_por else None
     return {"id": q.id, "codigo": f"QR-{q.id:04d}", "nombre": q.nombre, "principal": q.principal, "tienda_id": q.tienda_id,
             "tienda": t.nombre if t else "—", "zona": t.zona if t else "", "escaneos": q.escaneos, "en_papelera": q.en_papelera,
-            "creado_por": u.nombre if u else "—", "creado": q.creado.isoformat() + "Z", "contenido": f"{PREFIJO}{q.token}"}
+            "creado_por": u.nombre if u else "—", "creado": q.creado.isoformat() + "Z", "contenido": f"{PREFIJO}{q.token}",
+            "codigo_manual": codigo_manual(q.token)}
 
 
 def _ver(user: User = Depends(require("superadmin"))) -> User:

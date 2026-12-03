@@ -183,9 +183,7 @@ export default function InicioTecnico() {
                   <Boton titulo="Ya puedo trabajar" tipo="secundario" onPress={() => accion("/tecnico/ausencia", { disponible: true })} />
                 </Tarjeta>
               ) : null
-            ) : (
-              <TarjetaRespaldo activo={hoy.respaldo} cargando={cargando} onCambiar={() => accion("/tecnico/respaldo", { disponible: !hoy.respaldo })} />
-            )
+            ) : null  // el respaldo del día de descanso se ofrece desde Mi perfil
           ) : null}
           <Aviso texto={error} />
 
@@ -220,40 +218,6 @@ export default function InicioTecnico() {
         </>
       )}
     </Pantalla>
-  );
-}
-
-/** Día de descanso: tarjeta oscura con interruptor para ofrecerse como respaldo (el centro de control lo activa si faltan técnicos). */
-function TarjetaRespaldo({ activo, cargando, onCambiar }: { activo: boolean; cargando: boolean; onCambiar: () => void }) {
-  const OSCURO = C.oscuro, LIMA = C.lima;  // siguen a los colores del panel
-  return (
-    <Pressable accessibilityRole="switch" accessibilityState={{ checked: activo, disabled: cargando }} disabled={cargando}
-      accessibilityLabel={activo ? "Disponible como respaldo hoy. Toca para dejar de estarlo" : "Ofrecerme como respaldo hoy"} onPress={onCambiar}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: OSCURO, borderRadius: 28, padding: 16,
-        borderWidth: 1.5, borderColor: activo ? "#6B7A1F" : "#2C3350", opacity: cargando ? 0.7 : 1, transform: [{ scale: pressed ? 0.98 : 1 }],
-        shadowColor: "#0E1030", shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 6 })}>
-      <View style={{ width: 58, height: 58, borderRadius: 18, alignItems: "center", justifyContent: "center",
-        backgroundColor: activo ? LIMA : "#2A3150", shadowColor: LIMA, shadowOpacity: activo ? 0.45 : 0, shadowRadius: 12, elevation: activo ? 6 : 0 }}>
-        <Ionicons name="flash-outline" size={26} color={activo ? OSCURO : "#A9AFCB"} />
-      </View>
-      <View style={{ flex: 1, gap: 4 }}>
-        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-          <View style={{ width: 11, height: 11, borderRadius: 6, marginTop: 4, backgroundColor: activo ? LIMA : "#6B7089" }} />
-          <Text style={{ flex: 1, color: C.blanco, fontSize: 15, fontWeight: "900", letterSpacing: 0.6 }}>
-            {activo ? "DISPONIBLE COMO RESPALDO" : "HOY ESTÁS DE DESCANSO"}
-          </Text>
-        </View>
-        <Text style={{ color: "#D5D9EC", fontSize: 13, lineHeight: 18 }}>
-          {activo ? "Ofrecido para hoy. El centro de control te activa si faltan técnicos." : "Activa el interruptor si puedes trabajar hoy como respaldo."}
-        </Text>
-      </View>
-      <View style={{ width: 66, height: 38, borderRadius: 19, padding: 4, justifyContent: "center", alignItems: activo ? "flex-end" : "flex-start",
-        backgroundColor: activo ? LIMA : "#3A4163" }}>
-        <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: activo ? OSCURO : "#8A90AD" }}>
-          <Ionicons name="flash" size={16} color={activo ? LIMA : OSCURO} />
-        </View>
-      </View>
-    </Pressable>
   );
 }
 

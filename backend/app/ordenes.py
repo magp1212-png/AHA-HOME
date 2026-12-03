@@ -409,6 +409,9 @@ def vista(orden: Orden, rol: str) -> dict:
     if rol in ("agente", "tecnico_supervisor", "supervisor", "superadmin"):
         if con_retiro(orden.tipo_servicio):
             d["qr"] = f"AHAHOME:{orden.qr_token}"
+        from .routers.qr_tiendas import qr_de_tienda
+        db = object_session(orden)
+        d["qr_cliente"] = qr_de_tienda(db, orden.tienda_id) if db else None  # el QR de la caja, para mostrárselo al cliente
         d["eventos"] = [{"estado": e.estado, "texto": ESTADO_TEXTO.get(e.estado), "nota": e.nota, "fecha": _iso(e.creado)}
                         for e in orden.eventos]
     return d
