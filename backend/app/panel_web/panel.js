@@ -1277,16 +1277,21 @@
     const abrir = () => {
       if ($("#cc-win")) return;
       const w = document.createElement("div"); w.id = "cc-win"; w.className = "cc-win"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "Chat con GOMO IA");
-      w.innerHTML = `<div class="cc-cab"><b>🤖 GOMO IA</b><span class="total">${ceo ? "supervisa todos los departamentos · solo tú" : "responde con los datos del sistema"}</span><button type="button" class="cc-x" aria-label="Cerrar">✕</button></div>
+      w.innerHTML = `<div class="cc-cab"><b>🤖 GOMO IA</b><span class="total">${ceo ? "supervisa todos los departamentos · solo tú" : "responde con los datos del sistema"}</span><span class="cc-motor" id="cc-motor"></span><button type="button" class="cc-x" aria-label="Cerrar">✕</button></div>
         <div class="cc-msgs" aria-live="polite"></div><div class="cc-sug">${sug.map((x) => `<button type="button">${esc(x)}</button>`).join("")}</div>
         <form class="cc-f"><input id="cc-in" placeholder="Escribe tu pregunta…" autocomplete="off" maxlength="500"><button class="btn pri" type="submit">Enviar</button></form>`;
       document.body.appendChild(w); pintarChat(); $("#cc-in").focus();
+      api("/supervisor/cerebro/motor", { headers: cab() }).then((m) => { const e = $("#cc-motor"); if (!e) return;
+        e.className = "cc-motor " + (m.claude ? "si" : "no"); e.textContent = m.claude ? "● Con Claude" : "Modo básico";
+        const H0 = S[clave][0]; if (m.claude && H0 && H0.de === "cerebro" && S[clave].length === 1 && !H0.claude) { H0.claude = true; H0.t = ceo ? "Hola, soy GOMO IA, ahora con Claude. Pregúntame lo que necesites de cualquier departamento: lo reviso en los datos del sistema. Solo consulto; no cambio nada." : "Hola, soy GOMO IA, ahora con Claude. Pregúntame lo que necesites de órdenes, guardias, profesionales, zonas o tiempos, con tus palabras. Solo consulto; no cambio nada."; pintarChat(); }
+        e.title = m.claude ? `Responde cualquier pregunta con los datos del sistema (solo consulta). Hoy: ${m.usadas_hoy} de ${m.tope_dia} preguntas.` : "Responde por palabras clave. Se conecta a Claude cuando la llave está guardada en AHASERVER."; }).catch(() => {});
       w.querySelector(".cc-x").onclick = () => w.remove();
       const enviar = async (texto) => {
         if (!texto.trim()) return;
         const H = S[clave];
+        const historial = H.filter((m) => m.de === "yo" || m.de === "cerebro").slice(-10).map((m) => ({ de: m.de, t: String(m.t).slice(0, 4000) }));
         H.push({ de: "yo", t: texto }); H.push({ de: "cerebro pensando", t: "Revisando…" }); pintarChat();
-        try { const r = await api(ruta, { body: { texto }, headers: cab() }); H.pop(); H.push({ de: "cerebro", t: r.respuesta }); }
+        try { const r = await api(ruta, { body: { texto, historial }, headers: cab() }); H.pop(); H.push({ de: "cerebro", t: r.respuesta }); }
         catch (x) { H.pop(); H.push({ de: "cerebro", t: "No pude responder: " + x.message }); }
         pintarChat();
       };

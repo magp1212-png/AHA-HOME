@@ -234,7 +234,6 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
     return () => { vivo = false; clearInterval(t); };
   }, [o?.id]);
   const nombre = perfil?.nombre.split(" ")[0] ?? "";
-  const iniciales = (perfil?.nombre ?? "?").split(" ").filter(Boolean).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
   const accion = o ? pendiente(o) : null;
 
   function programar() {
@@ -262,10 +261,6 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: insets.bottom + 120, gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <HamburguesaCliente claro />
-          <Pressable accessibilityRole="button" accessibilityLabel="Mi cuenta" onPress={() => nav.push("miCuenta")}
-            style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", ...vidrio }}>
-            <Text style={{ fontWeight: "900", color: C.marino }}>{iniciales}</Text>
-          </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 20, fontWeight: "800", color: C.texto }}>Hola, {nombre}</Text>
             <Text style={{ fontSize: 13, color: C.gris }} numberOfLines={1}>{ini?.saludo ?? "Bienvenido a AHA HOME"}</Text>
@@ -303,14 +298,14 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
           <View style={{ borderRadius: 24, padding: 18, gap: 6, alignItems: "center", ...vidrio }}>
             <Camion size={96} />
             <Text style={{ fontSize: 16, fontWeight: "800", color: C.texto, textAlign: "center" }}>No tienes servicios en curso</Text>
-            <Text style={{ fontSize: 13.5, color: C.gris, textAlign: "center" }}>Cuando compres en la tienda y pidas AHA HOME en la caja, aquí verás el mapa y el seguimiento de tu servicio.</Text>
+            <Text style={{ fontSize: 13.5, color: C.gris, textAlign: "center" }}>Cuando compres en la tienda y pidas AHA HOME, escanea el QR de la caja con el botón naranja de abajo. Aquí verás el mapa y el seguimiento de tu servicio.</Text>
           </View>
         )}
 
         {ini?.banners !== false ? <CarruselAha banners={banners.aha} /> : null}
         {ini?.aliados !== false ? <CarruselAliados banners={banners.aliados} titulo={ini?.titulo_aliados ?? "Alianzas y beneficios"} /> : null}
       </ScrollView>
-      <MenuFlotanteCliente activo="inicio" onCentro={() => (o ? nav.push("rastreo", { id: o.id }) : nav.push("misPedidos"))} />
+      <MenuFlotanteCliente activo="inicio" />
     </View>
   );
 }

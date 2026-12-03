@@ -88,7 +88,7 @@ def vista(db: Session, u: User, user: User) -> dict:
     return {
         "id": u.id, "codigo": codigos.cliente(u), "nombre": u.nombre, "cedula": u.cedula or "", "telefono": u.telefono or "", "email": u.email or "",
         "foto": u.foto, "registrado": _iso(u.creado), "activo": u.activo,
-        "identidad": {"foto": u.foto, "foto_cedula": u.foto_cedula or None, "resultado": "oficina" if u.identidad_oficina_en else "",
+        "identidad": {"foto": u.foto_registro or u.foto, "foto_cedula": u.foto_cedula or None, "resultado": "oficina" if u.identidad_oficina_en else "",
                       "verificado_en": _iso(u.identidad_oficina_en), "nota": u.identidad_nota or "",
                       "verificado_por": (db.get(User, u.identidad_oficina_por).nombre if u.identidad_oficina_por and db.get(User, u.identidad_oficina_por) else None)},
         "requisitos_app": requisitos_app(db, u),

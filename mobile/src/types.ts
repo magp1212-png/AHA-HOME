@@ -21,6 +21,7 @@ export type Orden = {
     piso?: number | null; ascensor?: boolean | null; acceso_camion?: string; acceso_camion_texto?: string;
     ubicacion_fuente?: string; ubicacion_confirmada?: boolean; puede_mover_pin?: boolean };
   requiere_dos?: boolean; foto_articulo?: string | null;
+  escaneo_cliente?: { habilitada: boolean; vence: string | null; escaneada_en: string | null };
   llegada?: { eta: string | null; eta_texto: string; salida_en?: string | null; nivel?: string; texto?: string; fuente?: string } | null;
   cerebro?: { revision: { nivel: "falta" | "atencion"; clave: string; texto: string }[]; sugerido: Persona | null; oferta_vence: string | null; rechazados: number };
   articulos: Articulo[]; fecha: string; franja: string;
