@@ -10,7 +10,7 @@ module.exports = () => ({
     name: "AHA HOME",
     slug: "aha-home",
     scheme: "ahahome",
-    version: "1.3.1",
+    version: "1.3.2",
     // Actualizaciones de Expo (EAS Update): los cambios de pantallas llegan a los teléfonos sin una APK nueva.
     // runtimeVersion marca la «base nativa» de la APK: solo cambia (nativo-2, nativo-3…) cuando se agrega un módulo
     // nativo, un permiso o un plugin; entonces hace falta APK nueva y las actualizaciones viejas no le llegan.
