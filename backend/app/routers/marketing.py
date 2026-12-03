@@ -132,7 +132,8 @@ def resumen(dias: int = 30, tienda_id: int | None = None, franquicia_id: int | N
         "nuevos": len(nuevos), "nuevos_prev": nuevos_prev, "variacion": _pct(len(nuevos) - nuevos_prev, nuevos_prev),
         "serie": [{"dia": d.isoformat(), "n": por_dia[d]} for d in serie_dias],
         "origen": [{"origen": ORIGEN[k], "clave": k, "n": n} for k, n in Counter(v[1] for v in nuevos.values()).most_common()],
-        "canales": [{"canal": CANALES.get(k, k), "clave": k, "n": n} for k, n in Counter(v[2] for v in nuevos.values()).most_common()],
+        # solo quienes tienen cuenta en la app: la pregunta se hace al registrarse ahí
+        "canales": [{"canal": CANALES.get(k, k), "clave": k, "n": n} for k, n in Counter(canal_de[k] for k in nuevos if k in canal_de).most_common()],
         "embudo": [{"paso": "Registro", "n": len(nuevos)}, {"paso": "Primera orden", "n": len(con_orden)},
                    {"paso": "Servicio completado", "n": len(completo)}, {"paso": "Calificó", "n": len(califico)}],
         "qr": {"enviadas": len(hab), "aprobadas": len(aprob), "rechazadas": len(rech), "sin_respuesta": len(hab) - len(aprob) - len(rech),
@@ -231,7 +232,11 @@ def resumen(dias: int = 30, tienda_id: int | None = None, franquicia_id: int | N
         t = tipo_de(e.estado, e.nota)
         if t in ("cancelado", "reprogramado", "fallido"):
             movs[t] += 1
-            nota = (e.nota or "").split(":", 1)[-1].strip() if t != "reprogramado" else (e.nota or "").split("·")[-1].strip()
+            nota = (e.nota or "").strip()
+            if t == "reprogramado":  # «Reprogramada para AAAA-MM-DD franja · motivo» (el motivo es opcional)
+                nota = nota.split("·", 1)[1].strip() if "·" in nota else "Cambio de fecha"
+            elif nota in ("Cancelada", "Entrega fallida"):
+                nota = ""
             motivos[t][(nota[:80] or "Sin motivo")] += 1
     satisfaccion = {
         "promedio": _prom([o.calificacion for o in calif]), "calificadas": len(calif), "completadas": sum(1 for o in per if o.estado == "completado"),

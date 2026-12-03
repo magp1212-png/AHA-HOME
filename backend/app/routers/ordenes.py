@@ -346,6 +346,7 @@ def cancelar(orden_id: int, body: Motivo, user: User = Depends(require("cliente"
 class Reprogramar(BaseModel):
     fecha: dt.date
     franja: str
+    motivo: str = Field(default="", max_length=120)  # opcional: por qué la cambia (Marketing lo cuenta)
 
     @field_validator("franja")
     @classmethod
@@ -369,7 +370,7 @@ def reprogramar(orden_id: int, body: Reprogramar, user: User = Depends(require("
             raise HTTPException(409, info["motivo"])
     anteriores = ([o.tecnico] if o.tecnico else []) + list(o.ayudantes)
     o.fecha, o.franja = body.fecha.isoformat(), body.franja
-    svc.registrar(db, o, "solicitud_enviada", user, f"Reprogramada para {o.fecha} {o.franja}")
+    svc.registrar(db, o, "solicitud_enviada", user, f"Reprogramada para {o.fecha} {o.franja}" + (f" · {body.motivo.strip()}" if body.motivo.strip() else ""))
     svc.poner_cuadrilla(db, o, None)
     o.rechazados, o.sugerido_id = [], None  # fecha nueva: todos vuelven a estar disponibles para esta orden
     db.flush()
