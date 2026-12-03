@@ -84,10 +84,9 @@ tr:hover td{background:rgba(255,255,255,.05)}
 .acc button,.pie button{border-radius:12px;background:var(--vidrio2);border:1px solid var(--filo)}
 
 /* --- Logotipo en 3D: capas apiladas que le dan volumen --- */
-.logo3d{position:relative;width:var(--s,140px);height:var(--s,140px);transform-style:preserve-3d;animation:girar 9s ease-in-out infinite}
-.logo3d svg{position:absolute;inset:0;width:100%;height:100%;transform:translateZ(calc(var(--z) * 1.3px));filter:brightness(calc(.45 + var(--z) * .04))}
-.logo3d svg:last-child{filter:drop-shadow(0 0 1px rgba(255,255,255,.6))}
-@keyframes girar{0%,100%{transform:rotateY(-28deg) rotateX(12deg)}50%{transform:rotateY(28deg) rotateX(4deg)}}
+.logo3d{position:relative;width:var(--s,140px);height:var(--s,140px);animation:girar 7s ease-in-out infinite}
+.logo3d img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 14px 18px rgba(14,16,48,.35))}
+@keyframes girar{0%,100%{transform:perspective(600px) rotateY(-14deg) rotateX(6deg) translateY(0)}50%{transform:perspective(600px) rotateY(14deg) rotateX(2deg) translateY(-6px)}}
 .pedestal{position:absolute;left:50%;bottom:-6px;width:70%;height:22px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.45),transparent)}
 
 /* --- Portada del panel principal --- */

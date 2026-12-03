@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api";
 import { useInterfaz } from "../interfaz";
 import { useNav } from "../nav";
-import { Boton, C, Logo } from "../ui";
+import { Boton, C, Logo3D } from "../ui";
 
 const PASOS: { icono: React.ComponentProps<typeof Ionicons>["name"]; titulo: string; detalle: string }[] = [
   { icono: "storefront-outline", titulo: "Retiramos tu compra", detalle: "en la tienda" },
@@ -53,7 +53,7 @@ export default function Inicio() {
         {/* tocar y mantener el logotipo abre la configuración del servidor (solo para pruebas) */}
         <Pressable accessibilityRole="image" accessibilityLabel="AHA HOME" onLongPress={() => nav.push("servidor")} delayLongPress={1500}
           style={{ alignItems: "center", gap: 6 }}>
-          <Logo size={96} conFondo={false} />
+          <Logo3D size={124} />
           <Text style={{ color: C.marino, fontSize: 36, fontWeight: "900", letterSpacing: 1 }}>{ui?.marca.nombre || "AHA HOME"}</Text>
         </Pressable>
         <Text style={{ color: C.marino, fontSize: 24, fontWeight: "900", textAlign: "center", marginTop: 8 }}>{ui?.portada.titulo || "Hacemos todo por ti"}</Text>

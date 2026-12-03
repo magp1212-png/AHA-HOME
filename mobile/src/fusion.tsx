@@ -9,7 +9,7 @@ import { api, fileUrl, subirFoto } from "./api";
 import { useNav } from "./nav";
 import { tomarFoto } from "./photo";
 import type { Articulo, Orden } from "./types";
-import { Aviso, Boton, C, Campo, Cargando, Casilla, Etiqueta, Pantalla, Seccion, Tarjeta, Texto } from "./ui";
+import { Aviso, Boton, C, Campo, Cargando, Casilla, Etiqueta, Logo, Pantalla, Seccion, Tarjeta, Texto } from "./ui";
 
 export type Punto = { id: string; texto: string };
 const fechaLarga = (iso: string) => new Date(iso.length === 10 ? iso + "T12:00:00" : iso).toLocaleDateString("es-VE", { weekday: "long", day: "numeric", month: "long" });
@@ -182,9 +182,11 @@ export function SoporteChat({ hilo }: { hilo?: number }) {
         <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={nav.back} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
           <Ionicons name="chevron-back" size={28} color={C.marino} />
         </Pressable>
-        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.lima, alignItems: "center", justifyContent: "center" }}>
-          {control ? <Ionicons name="person" size={22} color={C.marino} /> : <Text style={{ fontWeight: "900", fontStyle: "italic", color: C.marino }}>Go</Text>}
-        </View>
+        {control ? (
+          <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.lima, alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name="person" size={22} color={C.marino} />
+          </View>
+        ) : <Logo size={44} conFondo={false} />}
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: "800", fontSize: 15.5, color: C.texto }} numberOfLines={1}>{control ? `${h?.con.nombre ?? ""} · ${h?.con.rol ?? ""}` : "Soporte AHA HOME"}</Text>
           <Text style={{ fontSize: 12, color: C.ok, fontWeight: "700" }}>{control ? "Comunicación directa" : "● Centro de control · responde en minutos"}</Text>

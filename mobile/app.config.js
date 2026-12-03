@@ -10,7 +10,7 @@ module.exports = () => ({
     name: "AHA HOME",
     slug: "aha-home",
     scheme: "ahahome",
-    version: "1.3.1",
+    version: "1.3.2",
     // Actualizaciones de Expo (EAS Update): los cambios de pantallas llegan a los teléfonos sin una APK nueva.
     // runtimeVersion marca la «base nativa» de la APK: solo cambia (nativo-2, nativo-3…) cuando se agrega un módulo
     // nativo, un permiso o un plugin; entonces hace falta APK nueva y las actualizaciones viejas no le llegan.
@@ -34,7 +34,7 @@ module.exports = () => ({
     android: {
       package: "com.ahahome.app",
       versionCode: 6,
-      adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#21244D" },
+      adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#CFD72A" },
       permissions: ["CAMERA", "USE_BIOMETRIC", "USE_FINGERPRINT", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
       // Firebase (FCM) para el push en Android, igual que anunciate: en EAS viene de la variable de archivo
       // GOOGLE_SERVICES_JSON (se sube en expo.dev); en local, de ./google-services.json si existe.
