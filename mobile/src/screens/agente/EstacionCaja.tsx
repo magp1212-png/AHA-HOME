@@ -149,7 +149,7 @@ function FilaOrden({ f, onPress, activa, extra }: { f: Fila; onPress: () => void
   return (
     <Pressable onPress={onPress} style={({ hovered }: any) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12,
       backgroundColor: activa ? C.limaSuave : hovered ? C.fondo : "transparent" })}>
-      <Text style={{ width: 86, fontWeight: "900", color: C.marino }}>{f.codigo}</Text>
+      <Text numberOfLines={1} style={{ width: 142, fontWeight: "900", color: C.marino }}>{f.codigo}</Text>
       <View style={{ flex: 1 }}>
         <Text style={{ fontWeight: "700", color: C.texto }} numberOfLines={1}>{f.cliente}</Text>
         <Text style={{ color: C.gris, fontSize: 12.5 }} numberOfLines={1}>{f.tipo_servicio_texto} · cita {f.fecha} {f.franja}{extra ? ` · ${extra}` : ""}</Text>
