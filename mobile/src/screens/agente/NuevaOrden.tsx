@@ -1,23 +1,58 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
-import { Pressable, Switch, Text, View } from "react-native";
+import { Pressable, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
 
 import { api, subirFoto } from "../../api";
 import { tomarFoto } from "../../photo";
 import { useNav } from "../../nav";
 import type { Orden } from "../../types";
 import { aBs, fmtBs, type Moneda, monedaDe, MonedaToggle, MontoDual, precioDe, type ServicioArt, useMonedaCaja, usePreciosCaja, useTasa } from "../../components";
-import { Aviso, Boton, C, Campo, Fila, Opcion, Pantalla, Seccion, Tarjeta, Texto } from "../../ui";
+import { Aviso, Boton, C, Campo, Fila, Opcion, Pantalla, Seccion, Tarjeta, Texto, useEmbebido } from "../../ui";
 import { FRANJAS, proximosDias } from "../cliente/Reprogramar";
 
 const OTRO = "Otro (no está en la tabla)";
-type Art = { precio_id: number | null; cat: string; descripcion: string; marca: string; modelo: string; serial: string; instalar: boolean };
+type Art = { precio_id: number | null; cat: string; descripcion: string; marca: string; modelo: string; serial: string; instalar: boolean; producto?: string };
 const nuevoArt = (): Art => ({ precio_id: null, cat: "", descripcion: "", marca: "", modelo: "", serial: "", instalar: false });
+type Producto = { id: number; categoria: string; marca: string; modelo: string; nombre: string; precio_id: number | null; precio_nombre: string | null };
 
-/** La caja Damasco registra al cliente y todo lo que compró, y cobra según la tabulación de precios del superadmin:
+/** Buscador del catálogo: escribe marca o modelo y elige; llena el artículo, la marca, el modelo y el precio. */
+function BuscarProducto({ onElegir }: { onElegir: (p: Producto) => void }) {
+  const [q, setQ] = useState("");
+  const [r, setR] = useState<Producto[]>([]);
+  useEffect(() => {
+    if (q.trim().length < 2) { setR([]); return; }
+    const t = setTimeout(() => api<Producto[]>(`/caja/productos?limite=8&q=${encodeURIComponent(q.trim())}`).then(setR).catch(() => setR([])), 200);
+    return () => clearTimeout(t);
+  }, [q]);
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: C.borde, borderRadius: 12, paddingHorizontal: 12, height: 46, backgroundColor: C.blanco }}>
+        <Ionicons name="search" size={18} color={C.gris} />
+        <TextInput value={q} onChangeText={setQ} placeholder="Buscar en el catálogo: marca, modelo o producto" placeholderTextColor="#94A3B8"
+          accessibilityLabel="Buscar producto en el catálogo" style={{ flex: 1, fontSize: 15, color: C.texto, outlineStyle: "none" } as any} />
+      </View>
+      {r.length ? (
+        <View style={{ borderWidth: 1, borderColor: C.linea, borderRadius: 12, overflow: "hidden" }}>
+          {r.map((p) => (
+            <Pressable key={p.id} accessibilityRole="button" onPress={() => { onElegir(p); setQ(""); setR([]); }}
+              style={({ hovered }: any) => ({ paddingVertical: 9, paddingHorizontal: 12, backgroundColor: hovered ? C.limaSuave : C.blanco, borderBottomWidth: 1, borderBottomColor: C.linea })}>
+              <Text style={{ fontWeight: "800", color: C.texto }}>{p.marca}{p.modelo ? ` · ${p.modelo}` : ""}</Text>
+              <Text style={{ color: C.gris, fontSize: 12.5 }}>{p.nombre || p.categoria}{p.precio_nombre ? ` · precio de «${p.precio_nombre}»` : " · sin precio en la tabla"}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : q.trim().length >= 2 ? <Text style={{ color: C.gris, fontSize: 12.5 }}>No está en el catálogo: elige el tipo abajo y escribe marca y modelo. Queda propuesto para el catálogo.</Text> : null}
+    </View>
+  );
+}
+
+/** La caja de la tienda aliada registra al cliente y todo lo que compró, y cobra según la tabulación de precios del superadmin:
  *  traslado, instalación o los dos, por artículo exacto. Lo que no tiene precio todavía queda «por definir». */
-export default function NuevaOrden() {
+export default function NuevaOrden({ alCrear }: { alCrear?: (o: Orden) => void } = {}) {
   const nav = useNav();
+  const embebido = useEmbebido();
+  const { width } = useWindowDimensions();
+  const dosColumnas = embebido && width >= 1150;
   const dias = proximosDias();
   const [c, setC] = useState({ nombre: "", documento: "", telefono: "", direccion: "", referencia: "", numero_factura: "" });
   const [zona, setZona] = useState("Central");
@@ -87,6 +122,7 @@ export default function NuevaOrden() {
         fecha, franja, acepta_terminos: terminos, tipo_inmueble: inmueble, requiere_inspeccion: conInsp, retirar_residuos: residuos,
         piso: alto && piso !== "" ? Number(piso) : null, ascensor: alto ? ascensor : null, acceso_camion: soloInst ? "" : acceso, foto_articulo: foto,
       } });
+      if (alCrear) { alCrear(o); return; }
       nav.back();
       nav.push("ordenCaja", { id: o.id });
     } catch (e: any) { setError(e.message); }
@@ -96,9 +132,7 @@ export default function NuevaOrden() {
   const datosLugar = (!alto || (piso !== "" && ascensor !== null)) && (soloInst || acceso !== "");
   const listo = c.nombre && c.telefono && c.direccion && inmueble && datosLugar && terminos && arts.every((a) => a.precio_id || (a.cat === OTRO && a.descripcion)) && (total === 0 || metodo);
 
-  return (
-    <Pantalla titulo="Nueva orden" subtitulo={servicio}
-      pie={<Boton titulo={total > 0 ? `Cobrar ${metodo ? cobroTexto : moneda === "Bs" && aBs(total, tasa) !== null ? `Bs ${fmtBs(aBs(total, tasa)!)}` : `USD ${fmtBs(total)}`} y generar QR` : "Generar orden y QR"} onPress={crear} cargando={cargando} deshabilitado={!listo} />}>
+  const bCliente = <>
       <Tarjeta>
         <Seccion>CLIENTE</Seccion>
         <Campo etiqueta="Nombre y apellido" value={c.nombre} onChangeText={(v) => setC({ ...c, nombre: v })} />
@@ -134,9 +168,11 @@ export default function NuevaOrden() {
         <Campo etiqueta="Punto de referencia" value={c.referencia} onChangeText={(v) => setC({ ...c, referencia: v })} />
         <Aviso tono="info" texto="Con la dirección exacta el sistema marca la casa en el mapa. El cliente la confirma en su app." />
         <Fila>{["Oeste", "Central", "Este"].map((z) => <Opcion key={z} texto={z} activo={zona === z} onPress={() => setZona(z)} />)}</Fila>
-        <Campo etiqueta="N.º de factura Damasco" value={c.numero_factura} onChangeText={(v) => setC({ ...c, numero_factura: v })} />
+        <Campo etiqueta="N.º de factura de la tienda" value={c.numero_factura} onChangeText={(v) => setC({ ...c, numero_factura: v })} />
       </Tarjeta>
 
+    </>;
+  const bArticulos = <>
       <Tarjeta>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Seccion>ARTÍCULOS ({arts.length})</Seccion>
@@ -153,6 +189,12 @@ export default function NuevaOrden() {
               {arts.length > 1 ? <Pressable accessibilityLabel="Quitar artículo" onPress={() => setArts(arts.filter((_, j) => j !== i))} style={{ padding: 8 }}>
                 <Ionicons name="trash-outline" size={20} color={C.error} /></Pressable> : null}
             </View>
+            <BuscarProducto onElegir={(p) => {
+              const it = items.find((x) => x.id === p.precio_id);
+              setArts(arts.map((x, j) => (j === i ? { ...x, precio_id: it ? it.id : null, cat: it ? it.categoria : OTRO, descripcion: p.nombre || `${p.marca} ${p.modelo}`.trim(),
+                marca: p.marca, modelo: p.modelo, producto: `${p.marca}${p.modelo ? " " + p.modelo : ""}` } : x)));
+            }} />
+            {a.producto ? <Aviso tono="ok" texto={`Del catálogo: ${a.producto}`} /> : null}
             <Fila wrap>{[...categorias, OTRO].map((k) => <Opcion key={k} texto={k} activo={a.cat === k}
               onPress={() => setArts(arts.map((x, j) => (j === i ? { ...x, cat: k, precio_id: null } : x)))} />)}</Fila>
             {a.cat && a.cat !== OTRO ? <Fila wrap>{items.filter((x) => x.categoria === a.cat).map((x) => (
@@ -179,12 +221,16 @@ export default function NuevaOrden() {
           onPress={fotoArticulo} cargando={subiendo} />
       </Tarjeta>
 
+    </>;
+  const bCita = <>
       <Tarjeta>
         <Seccion>CITA</Seccion>
         <Fila wrap>{dias.map((d) => <Opcion key={d.iso} texto={d.texto} activo={fecha === d.iso} onPress={() => setFecha(d.iso)} />)}</Fila>
         <Fila wrap>{FRANJAS.map((f) => <Opcion key={f} texto={f.replace("-", " – ")} activo={franja === f} onPress={() => setFranja(f)} />)}</Fila>
       </Tarjeta>
 
+    </>;
+  const bOpciones = <>
       {aInstalar.length || soloInst ? (
         <Pressable onPress={() => setResiduos(!residuos)} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}>
           <Ionicons name={residuos ? "checkbox" : "square-outline"} size={26} color={C.marino} />
@@ -199,6 +245,8 @@ export default function NuevaOrden() {
           <Text style={{ flex: 1, fontSize: 15, color: C.texto }}>El cliente pide inspección antes del retiro (el técnico visita y presupuesta materiales) · USD {costoInsp.toFixed(2)}</Text>
         </Pressable>
       ) : null}
+    </>;
+  const bPago = <>
       {(
         <Tarjeta>
           <Seccion>PAGO EN CAJA</Seccion>
@@ -219,11 +267,24 @@ export default function NuevaOrden() {
         </Tarjeta>
       )}
 
+    </>;
+  const bTerminos = <>
       <Pressable onPress={() => setTerminos(!terminos)} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}>
         <Ionicons name={terminos ? "checkbox" : "square-outline"} size={26} color={C.marino} />
         <Text style={{ flex: 1, fontSize: 15, color: C.texto }}>El cliente acepta los términos del servicio</Text>
       </Pressable>
       <Aviso texto={error} />
+    </>;
+
+  return (
+    <Pantalla titulo="Nueva orden" subtitulo={servicio}
+      pie={<Boton titulo={total > 0 ? `Cobrar ${metodo ? cobroTexto : moneda === "Bs" && aBs(total, tasa) !== null ? `Bs ${fmtBs(aBs(total, tasa)!)}` : `USD ${fmtBs(total)}`} y generar QR` : "Generar orden y QR"} onPress={crear} cargando={cargando} deshabilitado={!listo} />}>
+      {dosColumnas ? (
+        <View style={{ flexDirection: "row", gap: 18, alignItems: "flex-start" }}>
+          <View style={{ flex: 1, gap: 14 }}>{bCliente}{bCita}</View>
+          <View style={{ flex: 1, gap: 14 }}>{bArticulos}{bOpciones}{bPago}{bTerminos}</View>
+        </View>
+      ) : <>{bCliente}{bArticulos}{bCita}{bOpciones}{bPago}{bTerminos}</>}
     </Pantalla>
   );
 }

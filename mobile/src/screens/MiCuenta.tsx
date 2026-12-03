@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import Constants from "expo-constants";
+import * as Updates from "expo-updates";
+import { Linking, Platform, Pressable, Text, View } from "react-native";
 
 import { api, getServer } from "../api";
 import { biometriaDisponible, confirmarIdentidad } from "../biometria";
@@ -187,6 +189,14 @@ function TarjetaCliente() {
 const ROL: Record<string, string> = { cliente: "Cliente", agente: "Agente en caja", tecnico: "Profesional", ayudante: "Ayudante",
   tecnico_supervisor: "Técnico supervisor", supervisor: "Supervisor", superadmin: "Superadministrador" };
 
+/** Versión de la app y actualización de Expo en uso (para revisar si un teléfono ya recibió la última). */
+function versionApp(): string {
+  const v = `AHA HOME ${Constants.expoConfig?.version ?? ""}`;
+  if (Platform.OS === "web") return v;
+  if (!Updates.isEnabled) return `${v} · actualizaciones apagadas`;
+  return `${v} · ${Updates.updateId ? `actualización ${Updates.updateId.slice(0, 8)}` : "sin actualización (la de la APK)"} · ${Updates.channel ?? "sin canal"}`;
+}
+
 /** Mi cuenta: datos, términos, privacidad, cerrar sesión y eliminar la cuenta (lo exigen Apple y Google). */
 export default function MiCuenta() {
   const { perfil, salir } = useSession();
@@ -245,6 +255,7 @@ export default function MiCuenta() {
           : <Boton titulo="Eliminar mi cuenta" tipo="peligro" icono="trash-outline" onPress={() => setConfirmar(true)} />}
         <Aviso texto={error} />
       </Tarjeta>
+      <Text style={{ textAlign: "center", color: C.gris, fontSize: 11.5 }}>{versionApp()}</Text>
     </Pantalla>
   );
 }

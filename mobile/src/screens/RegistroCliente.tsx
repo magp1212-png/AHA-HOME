@@ -58,7 +58,7 @@ export default function RegistroCliente() {
         <Boton titulo="Crear mi cuenta" onPress={enviar} cargando={cargando}
           deshabilitado={!foto || !f.nombre || !f.cedula || !f.telefono || !f.email.includes("@") || f.password.length < 6} />
       </Tarjeta>
-      <Texto gris size={13}>Usa el mismo teléfono que diste en la caja de Damasco: al verificar tu correo verás tus pedidos.</Texto>
+      <Texto gris size={13}>Usa el mismo teléfono que diste en la caja de la tienda: al verificar tu correo verás tus pedidos.</Texto>
     </Pantalla>
   );
 }

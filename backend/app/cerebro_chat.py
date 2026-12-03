@@ -95,11 +95,12 @@ def _responder(db: Session, t: str) -> str:
                 "lo que está por aprobar, dónde está cada profesional, quién está libre cerca de un lugar, cuánta gente hace falta por zona, "
                 "cuánto tardan los servicios y si el reparto está equilibrado.")
     # Una orden por su código
-    m = re.search(r"wo-?\s?(\d{3,6})", t)
+    from .ordenes import PATRON_CODIGO, buscar_por_codigo
+    m = re.search(PATRON_CODIGO, t)
     if m:
-        o = db.scalar(select(Orden).where(Orden.codigo == f"WO-{m.group(1)}"))
+        o = buscar_por_codigo(db, t)
         if not o:
-            return f"No encuentro la orden WO-{m.group(1)}."
+            return f"No encuentro la orden {m.group(0).upper()}."
         lv = llegada.vista(o) or {}
         quien = o.tecnico.user.nombre if o.tecnico else (f"sugerida a {db.get(Tecnico, o.sugerido_id).user.nombre}, por aprobar" if o.sugerido_id else "sin profesional")
         extra = f" Llega aprox. a las {lv['eta_texto']}." if lv.get("eta_texto") and o.estado == "en_ruta" else ""

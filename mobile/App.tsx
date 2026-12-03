@@ -16,7 +16,7 @@ import Auditoria from "./src/screens/control/Auditoria";
 import { BandejaMensajes, SoporteBandeja, SoporteChat } from "./src/fusion";
 import { MenuCliente } from "./src/menus";
 import VisitaTienda from "./src/screens/tecnico/VisitaTienda";
-import InicioCaja from "./src/screens/agente/InicioCaja";
+import CajaInicio from "./src/screens/agente/EstacionCaja";
 import NuevaOrden from "./src/screens/agente/NuevaOrden";
 import OrdenCaja from "./src/screens/agente/OrdenCaja";
 import InicioCliente from "./src/screens/cliente/InicioCliente";
@@ -81,7 +81,7 @@ function Router() {
           case "chat": return <ChatOrden id={p.id} />;
           case "rastreo": return <Rastreo id={p.id} />;
           case "reprogramar": return <Reprogramar id={p.id} />;
-          case "caja": return <InicioCaja />;
+          case "caja": return <CajaInicio />;
           case "nuevaOrden": return <NuevaOrden />;
           case "ordenCaja": return <OrdenCaja id={p.id} />;
           case "tecnico": return <InicioTecnico />;

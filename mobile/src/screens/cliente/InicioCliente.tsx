@@ -55,7 +55,7 @@ export default function InicioCliente({ lista }: { lista?: boolean }) {
       <Aviso texto={error} />
       {ordenes === null ? <Cargando /> : null}
       {ordenes && ordenes.length === 0 ? (
-        <Aviso tono="info" texto="Aún no tienes pedidos. Cuando compres en Damasco y pidas AHA HOME en la caja, tu pedido aparecerá aquí con el mismo teléfono." />
+        <Aviso tono="info" texto="Aún no tienes pedidos. Cuando compres en una tienda aliada y pidas AHA HOME en la caja, tu pedido aparecerá aquí con el mismo teléfono." />
       ) : null}
       {lista && ordenes?.length ? (
         <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>

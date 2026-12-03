@@ -14,7 +14,7 @@ type Mapa = {
 const COLOR: Record<string, string> = { en_ruta: "#EB6834", en_servicio: "#2A78D6", asignado: "#6B7789", disponible: "#1BAF7A" };
 const TEXTO: Record<string, string> = { en_ruta: "En ruta", en_servicio: "En servicio", asignado: "Asignado, sin salir", disponible: "Disponible de guardia" };
 
-/** Mapa en vivo del centro de control: tiendas Damasco y cuadrillas con su última posición GPS. */
+/** Mapa en vivo del centro de control: tiendas aliadas y cuadrillas con su última posición GPS. */
 export default function MapaVivo() {
   const [m, setM] = useState<Mapa | null>(null);
   const [foco, setFoco] = useState<string | null>(null);
@@ -53,7 +53,7 @@ export default function MapaVivo() {
         {m.tiendas.map((s) => (
           <Pressable key={`s${s.id}`} accessibilityRole="button" onPress={() => setFoco(`s${s.id}`)}
             style={{ borderRadius: 16, paddingHorizontal: 10, minHeight: 34, justifyContent: "center", backgroundColor: foco === `s${s.id}` ? C.marino : C.limaSuave }}>
-            <Text style={{ color: foco === `s${s.id}` ? C.blanco : C.marino, fontWeight: "700", fontSize: 13 }}>★ {s.nombre.replace("Damasco ", "")}</Text>
+            <Text style={{ color: foco === `s${s.id}` ? C.blanco : C.marino, fontWeight: "700", fontSize: 13 }}>★ {s.nombre}</Text>
           </Pressable>
         ))}
       </View>

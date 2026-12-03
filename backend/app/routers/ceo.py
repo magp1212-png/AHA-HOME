@@ -119,7 +119,10 @@ class NuevoPersonal(BaseModel):
 def _comprobar(db: Session, rol: str, tienda_id: int | None, permisos: list[str] | None) -> None:
     if rol not in ROLES_PERSONAL:
         raise HTTPException(422, "Rol no válido")
-    if rol in ("agente", "tecnico_supervisor") and not (tienda_id and db.get(Tienda, tienda_id)):
+    # La caja puede quedar sin tienda fija: entonces elige franquicia y tienda al entrar. El técnico supervisor siempre tiene una.
+    if tienda_id and not db.get(Tienda, tienda_id):
+        raise HTTPException(422, "Esa tienda no existe")
+    if rol == "tecnico_supervisor" and not tienda_id:
         raise HTTPException(422, "Indica la tienda de este usuario")
     if permisos is not None:
         malos = [p for p in permisos if p not in {k for k, _, _ in PERMISOS}]
@@ -155,6 +158,7 @@ class EditarPersonal(BaseModel):
     telefono: str | None = Field(default=None, max_length=30)
     rol: str | None = None
     tienda_id: int | None = None
+    sin_tienda: bool = False  # caja sin tienda fija: la elige al entrar
     permisos: list[str] | None = None
     usar_permisos_del_rol: bool = False
     activo: bool | None = None
@@ -168,7 +172,7 @@ def editar_personal(uid: int, body: EditarPersonal, user: User = Depends(solo_ce
     if _es_principal(u) and u.id != user.id:
         raise HTTPException(403, "La cuenta CEO principal solo la cambia su dueño")
     rol = body.rol or ("ceo" if u.es_ceo else u.rol)
-    _comprobar(db, rol, body.tienda_id if body.tienda_id is not None else u.tienda_id, body.permisos)
+    _comprobar(db, rol, None if body.sin_tienda else (body.tienda_id if body.tienda_id is not None else u.tienda_id), body.permisos)
     if u.id == user.id and (body.activo is False or rol != "ceo"):
         raise HTTPException(422, "No puedes desactivarte ni quitarte el rol de CEO a ti mismo")
     if body.nombre is not None:
@@ -199,8 +203,10 @@ def editar_personal(uid: int, body: EditarPersonal, user: User = Depends(solo_ce
     u.rol = "superadmin" if rol == "ceo" else rol
     if u.es_ceo:
         u.permisos = None
-    if body.tienda_id is not None:
-        u.tienda_id = body.tienda_id
+    if body.sin_tienda and rol == "agente":
+        u.tienda_id, u.turno_en = None, None
+    elif body.tienda_id is not None:
+        u.tienda_id, u.turno_en = body.tienda_id, None  # asignada desde el panel: la caja entra directo, sin elegir
     if body.usar_permisos_del_rol:
         u.permisos = None
     elif body.permisos is not None and not u.es_ceo:

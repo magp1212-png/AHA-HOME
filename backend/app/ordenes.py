@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, object_session
 
 from . import asignacion, codigos, config
 from .models import (ESTADO_CANCELADO, ESTADO_TEXTO, TIPO_INMUEBLE_TEXTO, ESTADOS, TIPO_EQUIPO_TEXTO, TIPO_SERVICIO_TEXTO, Articulo, Evento, Orden,
-                     Tecnico, User, ahora, checklist_de, con_retiro, fotos_de)
+                     Tecnico, User, ahora, dia_caracas, checklist_de, con_retiro, fotos_de)
 from .notificar import notificar
 from .avisos_push import aviso
 
@@ -16,8 +16,31 @@ ACCESO_TEXTO = {"si": "El camión llega a la puerta", "no": "El camión no llega
 
 
 def nuevo_codigo(db: Session) -> str:
-    n = (db.scalar(select(func.max(Orden.id))) or 0) + 4921  # numeración legible: WO-4921, WO-4922…
-    return f"WO-{n}"
+    """Código provisional y único mientras la orden aún no tiene número; asignar_codigo() pone el definitivo."""
+    import secrets
+    return f"TMP-{secrets.token_hex(8)}"
+
+
+def asignar_codigo(orden: Orden) -> None:
+    """ORD-AAMM-NNNNNN: año y mes (Caracas) en que se creó, y el número interno de la orden con mínimo 6 dígitos.
+    El número nunca se repite ni se reinicia; después de 999999 sigue en 1000000. Las órdenes viejas conservan su WO-xxxx."""
+    aamm = dia_caracas(orden.creado or ahora())[2:7].replace("-", "")
+    orden.codigo = f"ORD-{aamm}-{orden.id:06d}"
+
+
+PATRON_CODIGO = r"\b(?:ord-?\s?(?:(\d{4})-\s?)?(\d{4,9})|wo-?\s?(\d{1,7}))\b"
+
+
+def buscar_por_codigo(db: Session, texto: str) -> Orden | None:
+    """Encuentra una orden por su código, nuevo (ORD-2612-000123) o viejo (WO-4921), aunque lo escriban en minúsculas o sin guiones."""
+    import re
+    m = re.search(PATRON_CODIGO, (texto or "").lower())
+    if not m:
+        return None
+    if m.group(3):
+        return db.scalar(select(Orden).where(Orden.codigo == f"WO-{m.group(3)}"))
+    o = db.get(Orden, int(m.group(2)))
+    return o if o and o.codigo.startswith("ORD-") else None
 
 
 def registrar(db: Session, orden: Orden, estado: str, actor: User | None, nota: str = "") -> None:

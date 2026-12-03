@@ -69,8 +69,8 @@ def _orden_corta(o: Orden) -> dict:
 
 
 def t_buscar_orden(db: Session, codigo: str) -> dict:
-    m = re.search(r"(\d{3,7})", codigo or "")
-    o = db.scalar(select(Orden).where(Orden.codigo == f"WO-{m.group(1)}")) if m else None
+    from .ordenes import buscar_por_codigo
+    o = buscar_por_codigo(db, codigo)
     if not o:
         return {"error": f"No existe la orden {codigo}."}
     lv = llegada.vista(o) or {}
@@ -109,8 +109,8 @@ def t_revisar_departamentos(db: Session, departamento: str = "", periodo: str = 
 
 _S = lambda props=None, req=None: {"type": "object", "properties": props or {}, "required": req or [], "additionalProperties": False}
 HERRAMIENTAS = [
-    ("buscar_orden", "Detalle de una orden por su código (WO-4921): estado, fecha, franja, servicio, tienda, profesional, ayudantes, llegada estimada y alarma.",
-     _S({"codigo": {"type": "string", "description": "Código de la orden, p. ej. WO-4921"}}, ["codigo"]), lambda db, a: t_buscar_orden(db, a["codigo"])),
+    ("buscar_orden", "Detalle de una orden por su código (ORD-2612-000123; las antiguas, WO-4921): estado, fecha, franja, servicio, tienda, profesional, ayudantes, llegada estimada y alarma.",
+     _S({"codigo": {"type": "string", "description": "Código de la orden, p. ej. ORD-2612-000123 o WO-4921"}}, ["codigo"]), lambda db, a: t_buscar_orden(db, a["codigo"])),
     ("ordenes", "Órdenes entre dos fechas (AAAA-MM-DD, hora de Caracas; sin fechas = hoy), con filtros opcionales. Devuelve totales por estado, servicio, zona y tienda, y las primeras 30.",
      _S({"desde": {"type": "string"}, "hasta": {"type": "string"}, "estado": {"type": "string", "description": "Parte del estado, p. ej. «completado», «en_ruta», «cancelado»"},
          "zona": {"type": "string", "description": "Oeste, Central o Este"}, "tienda": {"type": "string", "description": "Parte del nombre de la tienda"}}),

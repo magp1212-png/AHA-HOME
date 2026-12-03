@@ -70,6 +70,7 @@ def crear_cliente(body: NuevoCliente, user: User = Depends(panel), db: Session =
 
 class DatosEmpresa(BaseModel):
     nombre: str = Field(min_length=3, max_length=120)
+    franquicia: str = Field(default="", max_length=80)  # cadena a la que pertenece la tienda; si es nueva, se crea
     zona: str
     direccion: str = Field(default="", max_length=250)
     lat: float = Field(ge=10.0, le=11.0)     # Gran Caracas y alrededores
@@ -86,7 +87,9 @@ def _empresa(body: DatosEmpresa) -> DatosEmpresa:
 def crear_empresa(body: DatosEmpresa, user: User = Depends(panel), db: Session = Depends(get_db)):
     exigir_permiso(user, "editar_empresas")
     _empresa(body)
-    t = Tienda(nombre=" ".join(body.nombre.split()), zona=body.zona, direccion=body.direccion.strip(), lat=body.lat, lng=body.lng)
+    from ..franquicias import obtener_o_crear
+    f = obtener_o_crear(db, body.franquicia)
+    t = Tienda(nombre=" ".join(body.nombre.split()), zona=body.zona, direccion=body.direccion.strip(), lat=body.lat, lng=body.lng, franquicia_id=f.id if f else None)
     db.add(t)
     db.commit()
     return {"id": t.id, "codigo": codigos.empresa(t), "ir": f"empresa-{t.id}"}
@@ -100,8 +103,20 @@ def editar_empresa(tid: int, body: DatosEmpresa, user: User = Depends(panel), db
         raise HTTPException(404, "Empresa no encontrada")
     _empresa(body)
     t.nombre, t.zona, t.direccion, t.lat, t.lng = " ".join(body.nombre.split()), body.zona, body.direccion.strip(), body.lat, body.lng
+    if body.franquicia.strip():
+        from ..franquicias import obtener_o_crear
+        t.franquicia_id = obtener_o_crear(db, body.franquicia).id
     db.commit()
     return {"id": t.id, "codigo": codigos.empresa(t)}
+
+
+@router.get("/franquicias")
+def franquicias(user: User = Depends(panel), db: Session = Depends(get_db)):
+    """Las cadenas aliadas, para elegir o escribir una nueva al crear una tienda."""
+    from ..models import Franquicia
+    tiendas = db.scalars(select(Tienda).where(Tienda.eliminada_en.is_(None))).all()
+    return [{"id": f.id, "nombre": f.nombre, "tiendas": sum(1 for t in tiendas if t.franquicia_id == f.id)}
+            for f in db.scalars(select(Franquicia).order_by(Franquicia.nombre))]
 
 
 class NuevoProfesional(BaseModel):

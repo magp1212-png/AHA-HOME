@@ -1,7 +1,7 @@
 // Piezas de interfaz de AHA HOME: colores de AHA VOY (azul marino y verde lima) y la casita de Anunciate.
 import { Ionicons } from "@expo/vector-icons";
 import QRCode from "qrcode";
-import React, { useMemo } from "react";
+import React, { createContext, useContext, useMemo } from "react";
 import {
   ActivityIndicator, Image, Modal, Pressable, RefreshControl, ScrollView, StyleProp, Text, TextInput, TextInputProps, View, ViewStyle,
 } from "react-native";
@@ -62,12 +62,32 @@ export function Logo({ size = 48, conFondo = true }: { size?: number; conFondo?:
 }
 
 /** Pantalla con encabezado azul marino, botón de volver y contenido desplazable. */
+/** Dentro de la estación de caja (computadora) cada pantalla va en el área de trabajo, al lado del menú lateral:
+ *  sin la barra azul de arriba ni el botón de volver (el menú lateral hace de navegación). */
+export const Embebido = createContext(false);
+export const useEmbebido = () => useContext(Embebido);
+
 export function Pantalla({ titulo, subtitulo, children, volver = true, derecha, izquierda, onRefresh, refrescando, pie, abajo, fondo = C.fondo }: {
   titulo: string; subtitulo?: string; children: React.ReactNode; volver?: boolean; derecha?: React.ReactNode; izquierda?: React.ReactNode;
   onRefresh?: () => void; refrescando?: boolean; pie?: React.ReactNode; abajo?: React.ReactNode; fondo?: string;
 }) {
   const nav = useNav();
   const insets = useSafeAreaInsets();
+  const embebido = useEmbebido();
+  if (embebido) return (
+    <View style={{ flex: 1, backgroundColor: fondo }}>
+      <View style={{ paddingHorizontal: 28, paddingTop: 22, paddingBottom: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
+        {izquierda}
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: C.texto, fontSize: 22, fontWeight: "900" }} numberOfLines={1}>{titulo}</Text>
+          {subtitulo ? <Text style={{ color: C.gris, fontSize: 13.5, marginTop: 2 }} numberOfLines={1}>{subtitulo}</Text> : null}
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{derecha}</View>
+      </View>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 28, paddingBottom: 32, gap: 14 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+      {pie ? <View style={{ paddingHorizontal: 28, paddingVertical: 14, borderTopWidth: 1, borderTopColor: C.linea, backgroundColor: C.blanco }}>{pie}</View> : null}
+    </View>
+  );
   return (
     <View style={{ flex: 1, backgroundColor: fondo }}>
       <FondoVidrio />
