@@ -28,11 +28,18 @@ export function fondoVidrio(alfa: number): string {
   return Platform.OS === "android" ? "#FBFBFD" : `rgba(255,255,255,${alfa})`;
 }
 
+/** Sombra suave de tarjeta. En iPhone y web, la sombra de siempre. En Android NO se usa `elevation`: Android la dibuja
+ *  también por debajo de la tarjeta y se asoma como un cuadro gris. `boxShadow` se dibuja solo por fuera del borde. */
+export function sombraSuave(alfa = 0.1, radio = 18, y = 10): ViewStyle {
+  if (Platform.OS === "android") return { elevation: 0, boxShadow: `0px ${y}px ${radio}px rgba(33,36,77,${alfa})` };
+  return { shadowColor: C.marino, shadowOpacity: alfa, shadowRadius: radio, shadowOffset: { width: 0, height: y }, elevation: 3 };
+}
+
 /** Superficie de tarjeta según el estilo: blanca con borde, o vidrio translúcido con brillo y sombra suave. */
 export function superficie(radio = 16): ViewStyle {
   return ESTILO.glass
     ? { backgroundColor: fondoVidrio(0.64), borderWidth: 1, borderColor: "rgba(255,255,255,0.95)", borderRadius: Math.max(radio, 22),
-        shadowColor: C.marino, shadowOpacity: 0.1, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 3 }
+        ...sombraSuave(0.1, 18, 10) }
     : { backgroundColor: C.blanco, borderWidth: 1, borderColor: C.linea, borderRadius: radio };
 }
 

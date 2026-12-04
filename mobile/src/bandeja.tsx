@@ -6,7 +6,7 @@ import { Animated, Easing, Modal, Pressable, ScrollView, Text, useWindowDimensio
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useSession } from "./session";
-import { Avatar, C, fondoVidrio, type Icono, useAvisos } from "./ui";
+import { Avatar, C, fondoVidrio, sombraSuave, type Icono, useAvisos } from "./ui";
 
 export type ItemBandeja = { icono: Icono; texto: string; onPress: () => void; avisos?: boolean };
 
@@ -40,7 +40,7 @@ export function MenuBandeja({ items, claro }: { items: ItemBandeja[]; claro?: bo
     <>
       <Pressable accessibilityRole="button" accessibilityLabel="Menú" onPress={() => setVisible(true)}
         style={claro ? { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: fondoVidrio(0.82),
-          borderWidth: 1, borderColor: "rgba(255,255,255,0.95)", shadowColor: C.marino, shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 3 }
+          borderWidth: 1, borderColor: "rgba(255,255,255,0.95)", ...sombraSuave(0.09, 14, 8) }
           : { width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
         <Ionicons name="menu" size={claro ? 24 : 28} color={claro ? C.marino : C.blanco} />
       </Pressable>
