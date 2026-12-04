@@ -13,14 +13,14 @@ import { HamburguesaCliente, MenuFlotanteCliente } from "../../menus";
 import { useNav } from "../../nav";
 import { useSession } from "../../session";
 import type { Orden } from "../../types";
-import { Avatar, C, Logo, useAvisos } from "../../ui";
+import { Avatar, C, fondoVidrio, Logo, useAvisos } from "../../ui";
 import { AvisoPanel } from "../../AvisoPanel";
 import { AvisoCorreo } from "./AvisoCorreo";
 import { CarruselAha, CarruselAliados, useBanners } from "../../banners";
 import { useInterfaz } from "../../interfaz";
 import { DecoracionTema, SaludoTema } from "../../temporada";
 
-const vidrio = { backgroundColor: "rgba(255,255,255,0.82)", borderWidth: 1, borderColor: "rgba(255,255,255,0.95)",
+const vidrio = { backgroundColor: fondoVidrio(0.82), borderWidth: 1, borderColor: "rgba(255,255,255,0.95)",
   shadowColor: C.marino, shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 3 } as const;
 
 const CORTO: Record<string, string> = { tecnico_asignado: "Técnico asignado", cita_confirmada: "Cita confirmada", en_ruta: "En camino",
