@@ -254,7 +254,7 @@ function SinOrden({ completadas, deGuardia }: { completadas: number; deGuardia: 
           <Atajo icono="map-outline" texto="Mi ruta" ruta="mapaTecnico" />
           <Atajo icono="document-text-outline" texto="Órdenes" ruta="ordenesTecnico" />
           <Atajo icono="school-outline" texto="Formación" ruta="formacion" />
-          <Atajo icono="wallet-outline" texto="Cuenta de pago" ruta="cuentaPago" />
+          <Atajo icono="cash-outline" texto="Ganancias" ruta="historialTecnico" />
         </View>
       </View>
     </View>

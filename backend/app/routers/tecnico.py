@@ -114,6 +114,7 @@ def registro_campo(body: RegistroCampo, db: Session = Depends(get_db)):
     db.flush()
     db.add(Tecnico(user_id=u.id, tienda_id=body.tienda_id, grupo=None, es_ayudante=False,
                    pin_hash=None, conduce=body.conduce, instala=body.instala,  # la clave se la da la oficina al darle el alta
+                   cuenta_desde_app=True,  # se registró desde la app: carga sus datos financieros desde la app
                    municipio=body.municipio, parroquia=body.parroquia,
                    lat=municipios.punto(body.municipio, body.parroquia)[0], lng=municipios.punto(body.municipio, body.parroquia)[1]))
     db.commit()
@@ -641,3 +642,58 @@ def incidencia(body: NuevaIncidencia, user: User = Depends(campo), db: Session =
         notificar(db, s.id, titulo, f"{user.nombre}: {inc.texto}", o.id if o else None)
     db.commit()
     return {"id": inc.id}
+
+
+# ---------- Historial del profesional: sus órdenes y lo que ganó en cada servicio ----------
+@router.get("/historial")
+def historial(desde: str | None = None, hasta: str | None = None, dias: int = 30, user: User = Depends(require("tecnico")), db: Session = Depends(get_db)):
+    """Órdenes del profesional en el período (por fecha de la cita), con su parte de cada servicio y si ya se la pagaron.
+    Su parte es la misma de la liquidación: el porcentaje del servicio, más inspección y materiales; la propina va aparte."""
+    from ..finanzas_orden import lineas, totales
+    from ..models import ESTADO_TEXTO, TIPO_SERVICIO_TEXTO
+    from ..periodo import rango
+    t = mi_tecnico(user)
+    _, _, d0, d1 = rango(desde, hasta, dias)
+    ords = db.scalars(select(Orden).where(Orden.tecnico_id == t.id, Orden.fecha >= d0.isoformat(), Orden.fecha <= d1.isoformat())
+                      .order_by(Orden.fecha.desc(), Orden.franja.desc(), Orden.id.desc())).all()
+    filas, gan, prop, pagado, por_pagar, califs = [], 0, 0, 0, 0, []
+    por_servicio: dict[str, dict] = {}
+    for o in ords:
+        g = None
+        if o.estado == "completado":
+            ls = lineas(db, o)
+            tt = totales(o, ls)
+            p, pr = tt["profesional"], tt["propina"]
+            pagada = o.liq_estado == "pagada"
+            g = {"servicio": dinero_(p - tt["inspecciones"] - tt["materiales"]),
+                 "inspeccion": dinero_(tt["inspecciones"]), "materiales": dinero_(tt["materiales"]),
+                 "propina": dinero_(pr), "total": dinero_(p), "total_con_propina": dinero_(p + pr),
+                 "estado": "Pagada" if pagada else "Por pagar", "pagada": pagada,
+                 "pagada_el": svc.dia_caracas(o.liq_en) if pagada and o.liq_en else None,
+                 "referencia": o.liq_referencia if pagada else "", "banco": o.liq_banco if pagada else ""}
+            gan += p; prop += pr
+            if pagada:
+                pagado += p
+            else:
+                por_pagar += p
+            if o.calificacion:
+                califs.append(o.calificacion)
+            s = por_servicio.setdefault(o.tipo_servicio, {"servicio": TIPO_SERVICIO_TEXTO.get(o.tipo_servicio, o.tipo_servicio), "ordenes": 0, "centavos": 0})
+            s["ordenes"] += 1; s["centavos"] += p
+        filas.append({"id": o.id, "codigo": o.codigo, "fecha": o.fecha, "franja": o.franja, "estado": o.estado, "estado_texto": ESTADO_TEXTO.get(o.estado, o.estado),
+                      "tipo_servicio": o.tipo_servicio, "tipo_servicio_texto": TIPO_SERVICIO_TEXTO.get(o.tipo_servicio, o.tipo_servicio),
+                      "cliente": o.cliente_nombre, "zona": o.zona, "tienda": o.tienda.nombre,
+                      "articulos": [svc.nombre_articulo(a) for a in o.articulos], "ayudantes": [a.user.nombre for a in o.ayudantes],
+                      "calificacion": o.calificacion, "ganancia": g})
+    hechas = sum(1 for f in filas if f["estado"] == "completado")
+    return {"desde": d0.isoformat(), "hasta": d1.isoformat(),
+            "resumen": {"ordenes": len(filas), "completadas": hechas, "canceladas": sum(1 for f in filas if f["estado"] == "cancelado"),
+                        "ganado": dinero_(gan), "propinas": dinero_(prop), "pagado": dinero_(pagado), "por_pagar": dinero_(por_pagar),
+                        "promedio": dinero_(gan // hechas) if hechas else "0.00",
+                        "calificacion": round(sum(califs) / len(califs), 1) if califs else None},
+            "por_servicio": [{**v, "total": dinero_(v.pop("centavos"))} for v in sorted(por_servicio.values(), key=lambda x: -x["centavos"])],
+            "ordenes": filas}
+
+
+def dinero_(c: int) -> str:
+    return f"{c / 100:.2f}"

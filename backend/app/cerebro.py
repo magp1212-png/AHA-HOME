@@ -23,9 +23,10 @@ CADA_SEGUNDOS = int(os.environ.get("AHAHOME_CEREBRO_SEGUNDOS", "5"))  # GOMO IA 
 MODOS = {"sugerir": "Sugerir (una persona aprueba cada orden)",
          "revision": "Automático con revisión (el centro de control revisa después)",
          "automatico": "Automático"}
-PESOS_INICIALES = {"tiempo": 30, "equidad": 25, "calidad": 20, "ruta": 15, "experiencia": 10}
+PESOS_INICIALES = {"tiempo": 30, "equidad": 25, "calidad": 20, "ruta": 15, "experiencia": 10, "vehiculo": 10}
 PESO_TEXTO = {"tiempo": "Tiempo de llegada", "equidad": "Reparto justo del trabajo", "calidad": "Calificación de los clientes",
-              "ruta": "Cercanía a su zona", "experiencia": "Experiencia (servicios hechos)"}
+              "ruta": "Cercanía a su zona", "experiencia": "Experiencia (servicios hechos)",
+              "vehiculo": "Vehículo adecuado para la carga"}
 META_ACIERTO = 95          # % de aciertos para recomendar el siguiente modo
 MINIMO_DECISIONES = 50     # decisiones mínimas antes de recomendar un cambio de modo
 OFERTA_MINUTOS = 3         # minutos para aceptar una orden del mismo día
@@ -49,8 +50,8 @@ def _guardar(db: Session, clave: str, valor: str) -> None:
 
 
 def modo(db: Session) -> str:
-    v = _leer(db, "cerebro_modo") or os.environ.get("AHAHOME_CEREBRO_MODO", "sugerir")
-    return v if v in MODOS else "sugerir"
+    v = _leer(db, "cerebro_modo") or os.environ.get("AHAHOME_CEREBRO_MODO", "revision")
+    return v if v in MODOS else "revision"
 
 
 def poner_modo(db: Session, nuevo: str) -> None:
@@ -127,12 +128,14 @@ def faltan_datos(orden: Orden) -> bool:
 
 
 # ---------- Puntuación ----------
-def factores(t: Tecnico, lat: float, lng: float, carga: int, carga_min: int, calif: float | None, hechos: int, en_vivo: bool) -> dict:
+def factores(t: Tecnico, lat: float, lng: float, carga: int, carga_min: int, calif: float | None, hechos: int, en_vivo: bool,
+             salida: tuple | None = None, vehiculo: float = 70.0) -> dict:
+    """salida: el punto adonde va primero (la tienda, si retira ahí). «tiempo» mide desde donde está ahora hasta ese punto."""
     from .asignacion import distancia_km
     base_lat = t.lat if t.lat is not None else t.tienda.lat
     base_lng = t.lng if t.lng is not None else t.tienda.lng
     ahora_lat, ahora_lng = (t.lat_actual, t.lng_actual) if en_vivo and t.lat_actual is not None else (base_lat, base_lng)
-    km_ahora = distancia_km(ahora_lat, ahora_lng, lat, lng)
+    km_ahora = distancia_km(ahora_lat, ahora_lng, *(salida or (lat, lng)))
     km_base = distancia_km(base_lat, base_lng, lat, lng)
     return {
         "tiempo": max(0.0, 100 - km_ahora / 18 * 100),
@@ -140,6 +143,7 @@ def factores(t: Tecnico, lat: float, lng: float, carga: int, carga_min: int, cal
         "calidad": 70.0 if calif is None else max(0.0, min(100.0, (calif - 4) * 100)),
         "ruta": max(0.0, 100 - km_base / 18 * 100),
         "experiencia": min(100.0, 40 + hechos * 2),
+        "vehiculo": vehiculo,
     }
 
 
