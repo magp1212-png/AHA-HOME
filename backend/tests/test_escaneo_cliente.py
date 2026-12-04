@@ -134,3 +134,29 @@ def test_menu_dice_notificaciones():
     assert next(x for x in lat if x["id"] == "avisos")["texto"] == "Notificaciones"
     viejo = limpiar({"menus": {"cliente_lateral": [{"id": "avisos", "texto": "Avisos", "visible": True}]}})["menus"]["cliente_lateral"]
     assert next(x for x in viejo if x["id"] == "avisos")["texto"] == "Notificaciones"
+
+
+def test_la_cuenta_de_prueba_recibe_en_su_app_la_orden_de_prueba_de_la_caja(client):
+    """En modo equipo solo entran las cuentas de prueba, y sus órdenes nacen marcadas «de prueba»: la caja la crea y
+    esa misma cuenta la recibe al escanear; otro cliente no ve órdenes de prueba."""
+    ceo, sa, agente = login(client, "ceo@ahahome.test"), login(client, "superadmin@ahahome.test"), login(client, "agente@ahahome.test")
+    maria = login(client, "maria@ahahome.test")
+    client.put("/ceo/cuentas-prueba", json={"lista": ["maria@ahahome.test"]}, headers=ceo)
+    try:
+        o = nueva(client, agente)
+        with SessionLocal() as db:
+            assert db.get(Orden, o["id"]).es_prueba
+        qr = qr_de_tienda(client, sa, o["tienda"]["id"])
+        r = client.post("/cliente/caja/escanear", json={"qr": qr}, headers=maria)
+        assert r.status_code == 200, r.text
+        assert o["codigo"] in [x["codigo"] for x in r.json()["ordenes"]]
+        r = client.post("/cliente/caja/responder", json={"qr": qr, "orden_id": o["id"], "acepta": True}, headers=maria)
+        assert r.status_code == 200, r.text
+    finally:
+        client.put("/ceo/cuentas-prueba", json={"lista": []}, headers=ceo)
+    # fuera de la lista, la misma orden de prueba ya no le llega a nadie por el QR
+    otra = nueva(client, agente)
+    with SessionLocal() as db:
+        db.get(Orden, otra["id"]).es_prueba = True
+        db.commit()
+    assert client.post("/cliente/caja/escanear", json={"qr": qr}, headers=maria).status_code == 404
