@@ -3,7 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import QRCode from "qrcode";
 import React, { createContext, useContext, useMemo } from "react";
 import {
-  ActivityIndicator, Image, Modal, Pressable, RefreshControl, ScrollView, StyleProp, Text, TextInput, TextInputProps, View, ViewStyle,
+  ActivityIndicator, Image, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleProp, Text, TextInput, TextInputProps, View, ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
@@ -22,10 +22,16 @@ export const C = {
 /** Estilo visual de la app, elegido en el panel (Diseño de la app): «clasico» o «glass» (vidrio translúcido). */
 export const ESTILO = { glass: false };
 
+/** Fondo del vidrio translúcido. En Android la sombra (elevation) se ve a través de un fondo transparente y deja un
+ *  cuadro gris dentro de la tarjeta, así que allí el vidrio va casi opaco; en iPhone y en la web sigue translúcido. */
+export function fondoVidrio(alfa: number): string {
+  return Platform.OS === "android" ? "#FBFBFD" : `rgba(255,255,255,${alfa})`;
+}
+
 /** Superficie de tarjeta según el estilo: blanca con borde, o vidrio translúcido con brillo y sombra suave. */
 export function superficie(radio = 16): ViewStyle {
   return ESTILO.glass
-    ? { backgroundColor: "rgba(255,255,255,0.64)", borderWidth: 1, borderColor: "rgba(255,255,255,0.95)", borderRadius: Math.max(radio, 22),
+    ? { backgroundColor: fondoVidrio(0.64), borderWidth: 1, borderColor: "rgba(255,255,255,0.95)", borderRadius: Math.max(radio, 22),
         shadowColor: C.marino, shadowOpacity: 0.1, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 3 }
     : { backgroundColor: C.blanco, borderWidth: 1, borderColor: C.linea, borderRadius: radio };
 }
