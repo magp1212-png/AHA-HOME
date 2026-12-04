@@ -102,6 +102,12 @@ class Registro(BaseModel):
     email: str = Field(min_length=5, max_length=160)
     password: str = Field(min_length=6, max_length=100)
     foto: str = Field(min_length=20, max_length=9_000_000)  # selfie en base64
+    como_nos_conocio: str = ""  # «¿Cómo nos conociste?» (opcional): uno de CANALES
+
+
+# Canales de captación que el cliente elige al registrarse (Marketing los cuenta)
+CANALES = {"instagram": "Instagram", "facebook": "Facebook", "tiktok": "TikTok", "google": "Google",
+           "recomendacion": "Recomendación", "tienda": "En la tienda", "otro": "Otro"}
 
 
 @router.post("/auth/registro")
@@ -132,7 +138,8 @@ def registro(body: Registro, db: Session = Depends(get_db)):
     almacen.guardar(nombre_foto, datos)
     u = User(nombre=body.nombre.strip(), cedula=cedula, telefono=tel, email=email, password_hash=hash_password(body.password),
              rol="cliente", foto=f"/archivos/{nombre_foto}", email_verificado=False, verificacion_token=secrets.token_urlsafe(32),
-             verificacion_vence=ahora() + dt.timedelta(hours=config.VERIFICACION_HORAS))
+             verificacion_vence=ahora() + dt.timedelta(hours=config.VERIFICACION_HORAS),
+             como_nos_conocio=body.como_nos_conocio if body.como_nos_conocio in CANALES else "")
     db.add(u)
     db.commit()
     db.refresh(u)

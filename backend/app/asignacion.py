@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import config
-from .models import Orden, Tecnico, Tienda, User
+from .models import Orden, Tecnico, Tienda, User, con_retiro
 
 VECINAS = {"Oeste": ("Central",), "Central": ("Oeste", "Este"), "Este": ("Central",)}
 # Precaución al crecer: nadie recibe más de estas órdenes en un día (la Guardia Retén queda como reserva)
@@ -54,6 +54,58 @@ def _candidatos(db: Session):
                              User.activo.is_(True))).all()
 
 
+# Orden de hoy: solo recibe la solicitud quien tiene la ubicación encendida en la app (las pruebas lo apagan)
+EXIGIR_UBICACION = _os.environ.get("AHAHOME_EXIGIR_UBICACION", "1") == "1"
+
+def clase_vehiculo(tipo: str) -> str:
+    """Agrupa el vehículo, también si se escribió a mano (p. ej. «Camión 350»): camion, pickup, furgoneta, camioneta, otro o vacío."""
+    v = (tipo or "").lower()
+    if not v.strip():
+        return ""
+    if "pick" in v or "batea" in v:
+        return "pickup"
+    if "camioneta" in v and not any(w in v for w in ("350", "3/4", "cava")):
+        return "camioneta"
+    if any(w in v for w in ("npr", "camión", "camion", "350", "3/4", "cava")):
+        return "camion"
+    if "furgon" in v or "van" in v:
+        return "furgoneta"
+    return "otro"
+
+
+def vehiculo_apto(t: Tecnico, orden: Orden) -> bool:
+    """Un artículo grande (nevera, lavadora, cocina, juego de comedor…) no va en una camioneta. Sin dato del vehículo no se descarta."""
+    from .cerebro import es_grande
+    if orden.tipo_servicio == "instalacion" or not es_grande(orden):
+        return True
+    return clase_vehiculo(t.vehiculo_tipo) != "camioneta"
+
+
+def puntaje_vehiculo(t: Tecnico, orden: Orden) -> float:
+    """Qué tan bien va su vehículo con la carga: varios artículos grandes van mejor en el camión 3/4."""
+    from .cerebro import es_grande
+    if orden.tipo_servicio == "instalacion":
+        return 100.0
+    c = clase_vehiculo(t.vehiculo_tipo)
+    if not c:
+        return 60.0
+    grandes = sum(1 for a in orden.articulos if es_grande_articulo(a))
+    if grandes >= 2:
+        return {"camion": 100.0, "pickup": 80.0, "furgoneta": 70.0, "otro": 50.0}.get(c, 20.0)
+    if es_grande(orden):
+        return {"camion": 90.0, "pickup": 100.0, "furgoneta": 90.0, "otro": 50.0}.get(c, 20.0)
+    return {"camioneta": 100.0, "furgoneta": 100.0, "pickup": 90.0, "camion": 75.0}.get(c, 80.0)
+
+
+def es_grande_articulo(a) -> bool:
+    from .cerebro import GRANDES, PALABRAS_GRANDES
+    return a.tipo in GRANDES or (a.tipo == "otro" and any(w in (a.descripcion or "").lower() for w in PALABRAS_GRANDES))
+
+
+def ubicacion_viva(t: Tecnico) -> bool:
+    return bool(t.comparte_ubicacion and t.ubicacion_en and (ahora_utc() - t.ubicacion_en).total_seconds() <= MINUTOS_UBICACION_AL_DIA * 60)
+
+
 def apto(t: Tecnico, orden: Orden, simulacion: bool = False) -> bool:
     """Filtros duros: perfil que corresponde al servicio y, para las órdenes de hoy, lo que confirmó al empezar el día."""
     traslado = orden.tipo_servicio != "instalacion"
@@ -81,13 +133,18 @@ def elegir_tecnico(db: Session, orden: Orden, pesos_: dict | None = None, carga_
     lat = orden.lat if orden.lat is not None else orden.tienda.lat
     lng = orden.lng if orden.lng is not None else orden.tienda.lng
     clasico = pesos_ is None and not cerebro.activo(db)
+    # Primero va a la tienda a retirar: la cercanía de ahora se mide hasta la tienda; si no hay retiro, hasta el cliente
+    salida = (orden.tienda.lat, orden.tienda.lng) if con_retiro(orden.tipo_servicio) and orden.tienda is not None and orden.tienda.lat is not None else None
     p = pesos_ or cerebro.pesos(db)
     calif = calif if calif is not None else cerebro.calificaciones(db)
     cargar = carga_fn or (lambda tid, f: carga(db, tid, f))
     fuera = set(orden.rechazados or []) if excluir is None else set(excluir)
     if excluir is None and orden.tecnico_id:
         fuera.add(orden.tecnico_id)
-    todos = [t for t in _candidatos(db) if t.id not in fuera and (simulacion or t.ausente_fecha != orden.fecha) and apto(t, orden, simulacion)]
+    de_hoy = orden.fecha == hoy().isoformat()
+    # Para una orden de hoy solo recibe la solicitud quien tiene la ubicación encendida (se sabe a qué distancia está de la tienda)
+    todos = [t for t in _candidatos(db) if t.id not in fuera and (simulacion or t.ausente_fecha != orden.fecha) and apto(t, orden, simulacion)
+             and vehiculo_apto(t, orden) and (simulacion or not en_vivo or not de_hoy or not EXIGIR_UBICACION or ubicacion_viva(t))]
     if orden.requiere_dos and not simulacion:
         con_ayudante = [t for t in todos if ayudantes_disponibles(t)]
         todos = con_ayudante or todos  # si nadie tiene ayudante, igual se asigna y el centro de control lo ve en la revisión
@@ -100,12 +157,12 @@ def elegir_tecnico(db: Session, orden: Orden, pesos_: dict | None = None, carga_
         if clasico:
             # Cerebro apagado: reglas clásicas, gana quien tiene menos órdenes y, a igualdad, quien vive más cerca
             return min(lista, key=lambda t: (cargas[t.id], distancia_km(t.lat if t.lat is not None else t.tienda.lat,
-                                                                         t.lng if t.lng is not None else t.tienda.lng, lat, lng), t.id))
+                                                                         t.lng if t.lng is not None else t.tienda.lng, *(salida or (lat, lng))), t.id))
 
         def puntos(t):
             vivo = en_vivo and bool(t.comparte_ubicacion and t.ubicacion_en and (ahora_utc() - t.ubicacion_en).total_seconds() <= MINUTOS_UBICACION_AL_DIA * 60)
             prom, hechos = calif.get(t.id, (None, 0))
-            f = cerebro.factores(t, lat, lng, cargas[t.id], minimo, prom, hechos, vivo)
+            f = cerebro.factores(t, lat, lng, cargas[t.id], minimo, prom, hechos, vivo, salida=salida, vehiculo=puntaje_vehiculo(t, orden))
             return (round(cerebro.total(f, p), 3), -cargas[t.id], -t.id)
         return max(lista, key=puntos)
 

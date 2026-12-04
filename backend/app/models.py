@@ -143,6 +143,7 @@ class User(Base):
     tienda_id: Mapped[int | None] = mapped_column(ForeignKey("tiendas.id"))  # agentes y supervisores
     turno_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)  # caja: cuándo eligió la tienda donde trabaja
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    como_nos_conocio: Mapped[str] = mapped_column(String(30), default="")  # cliente: canal por el que llegó (lo responde al registrarse)
     # Eliminado desde el panel (con permiso «eliminar_registros»): queda archivado con su historial, no entra y no aparece en las tablas
     eliminado_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     eliminado_por: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -236,7 +237,7 @@ class Tecnico(Base):
     cuenta_titular: Mapped[str] = mapped_column(String(120), default="")
     cuenta_cedula: Mapped[str] = mapped_column(String(20), default="")
     cuenta_modalidad: Mapped[str] = mapped_column(String(12), default="ambos")  # cuenta | pago_movil | ambos: cómo se le paga
-    cuenta_desde_app: Mapped[bool] = mapped_column(Boolean, default=False)       # la oficina le permite cargar o cambiar sus datos desde la app
+    cuenta_desde_app: Mapped[bool] = mapped_column(Boolean, default=False)       # carga sus datos financieros desde la app: sí si se registró en la app; no si lo registró el panel (la oficina lo cambia)
     pago_movil_telefono: Mapped[str] = mapped_column(String(20), default="")
     pago_movil_banco: Mapped[str] = mapped_column(String(60), default="")
     ausente_motivo: Mapped[str] = mapped_column(String(200), default="")
@@ -712,12 +713,14 @@ class Ajuste(Base):
 
 
 class TasaCambio(Base):
-    """Tasa oficial del día (Bs por USD, BCV). La carga el superadmin; la última es la vigente."""
+    """Tasa oficial del día (Bs por USD, BCV). La trae sola el sistema (bcv.py) o la carga el superadmin; la última vigente manda."""
     __tablename__ = "tasas"
     id: Mapped[int] = mapped_column(primary_key=True)
     bs_por_usd: Mapped[float] = mapped_column(Float)
     fuente: Mapped[str] = mapped_column(String(30), default="BCV")
     fecha: Mapped[str] = mapped_column(String(10), default="")
+    # vigente | por_confirmar (la trajo el sistema con un salto grande) | descartada
+    estado: Mapped[str] = mapped_column(String(15), default="vigente")
     creado_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
 

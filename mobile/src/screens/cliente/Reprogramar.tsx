@@ -16,17 +16,21 @@ export function proximosDias(n = 7) {
   });
 }
 
+// Motivos para reprogramar (Marketing y mercadeo los cuenta en Satisfacción)
+const MOTIVOS = ["No estaré en casa", "Trabajo u horario", "Viaje", "Aún no tengo el espacio listo", "Otro"];
+
 export default function Reprogramar({ id }: { id: number }) {
   const nav = useNav();
   const dias = proximosDias();
   const [fecha, setFecha] = useState(dias[0].iso);
   const [franja, setFranja] = useState(FRANJAS[1]);
+  const [motivo, setMotivo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
 
   async function guardar() {
     setCargando(true); setError(null);
-    try { await api(`/ordenes/${id}/reprogramar`, { body: { fecha, franja } }); nav.back(); } catch (e: any) { setError(e.message); }
+    try { await api(`/ordenes/${id}/reprogramar`, { body: { fecha, franja, motivo } }); nav.back(); } catch (e: any) { setError(e.message); }
     setCargando(false);
   }
 
@@ -42,6 +46,8 @@ export default function Reprogramar({ id }: { id: number }) {
         <Fila wrap>{dias.map((d) => <Opcion key={d.iso} texto={d.texto} activo={fecha === d.iso} onPress={() => setFecha(d.iso)} />)}</Fila>
         <Seccion>FRANJA HORARIA</Seccion>
         <Fila wrap>{FRANJAS.map((f) => <Opcion key={f} texto={f.replace("-", " – ")} activo={franja === f} onPress={() => setFranja(f)} />)}</Fila>
+        <Seccion>¿POR QUÉ LA CAMBIAS? (OPCIONAL)</Seccion>
+        <Fila wrap>{MOTIVOS.map((m) => <Opcion key={m} texto={m} activo={motivo === m} onPress={() => setMotivo(motivo === m ? "" : m)} />)}</Fila>
         <Aviso texto={error} />
         <Boton titulo="Confirmar nueva fecha" onPress={guardar} cargando={cargando} />
       </Tarjeta>

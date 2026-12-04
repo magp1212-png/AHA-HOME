@@ -1310,7 +1310,7 @@ def test_diseno_de_la_app_desde_el_panel(client):
 def test_departamento_de_ventas(client):
     ceo = login(client, "ceo@ahahome.test")
     v = client.post("/ceo/usuarios", json={"nombre": "Laura Ventas", "email": "ventas@aha-go.com", "rol": "ventas"}, headers=ceo).json()
-    assert v["permisos"] == ["ver_ventas"]
+    assert v["permisos"] == ["ver_ventas", "ver_marketing"]
     ven = {"Authorization": "Bearer " + client.post("/auth/login", json={"usuario": "ventas@aha-go.com", "password": v["clave"]}).json()["token"]}
     agente = login(client, "agente@ahahome.test")
     o = nueva(client, agente)
@@ -1840,7 +1840,7 @@ def test_pesos_solo_cambian_si_la_simulacion_no_empeora(client):
     assert client.post("/supervisor/cerebro/prueba", headers=login(client, "supervisor@ahahome.test")).status_code == 403
     mv = client.get("/supervisor/mapa-vivo", headers=login(client, "supervisor@ahahome.test")).json()
     assert len(mv["profesionales"]) == 10 and "puntos" not in mv["profesionales"][0] and "lat" in mv["profesionales"][0] and "pesos" not in mv
-    sim = client.post("/supervisor/cerebro/simular", json={"tiempo": 30, "equidad": 25, "calidad": 20, "ruta": 15, "experiencia": 10}, headers=ceo).json()
+    sim = client.post("/supervisor/cerebro/simular", json={"tiempo": 30, "equidad": 25, "calidad": 20, "ruta": 15, "experiencia": 10, "vehiculo": 10}, headers=ceo).json()
     assert sim["ordenes"] >= 3 and sim["cambian"] == 0 and sim["mejora"]
     assert client.put("/supervisor/cerebro/pesos", json={"tiempo": 0, "equidad": 0, "calidad": 0, "ruta": 0, "experiencia": 0}, headers=ceo).status_code == 422
     r = client.put("/supervisor/cerebro/pesos", json={"tiempo": 35, "equidad": 25, "calidad": 20, "ruta": 10, "experiencia": 10}, headers=ceo)

@@ -46,6 +46,7 @@ PERMISOS = [
     ("ver_soporte", "Ver", "Mensajería, reportes y reseñas"),
     ("ver_personal", "Ver", "Personal interno"),
     ("ver_ventas", "Ver", "Ventas: servicios nuevos, cancelados y reprogramados"),
+    ("ver_marketing", "Ver", "Marketing y mercadeo: captación, campañas, satisfacción y franquicias"),
     ("tasa", "Editar", "Cargar la tasa BCV"),
     ("precios", "Editar", "Tabulación de precios e inspección"),
     ("qr_tiendas", "Editar", "Generar el QR de las tiendas"),
@@ -58,6 +59,7 @@ PERMISOS = [
     ("diseno", "Editar", "Diseño de la app: colores, textos, menús y avisos"),
     ("editar_profesionales", "Editar", "Agregar y editar técnicos, conductores y ayudantes"),
     ("editar_clientes", "Editar", "Agregar y editar clientes"),
+    ("editar_ordenes", "Editar", "Editar órdenes y asignar a mano técnicos y conductores"),
     ("editar_empresas", "Editar", "Agregar y editar empresas aliadas"),
     ("alta_sin_requisitos", "Editar", "Dar el alta a un profesional aunque le falten requisitos (pruebas o casos especiales)"),
     ("eliminar_registros", "Editar", "Eliminar clientes, empresas aliadas, conductores y técnicos (quedan archivados con su historial)"),
@@ -67,10 +69,10 @@ TEXTO_PERMISO = {p[0]: p[2] for p in PERMISOS}
 _VER = [p[0] for p in PERMISOS if p[1] == "Ver"]
 PERMISOS_POR_ROL = {
     "superadmin": CLAVES_PERMISO,
-    "supervisor": _VER + ["altas_tecnicos", "editar_profesionales", "editar_clientes"],  # el centro de control también es el soporte
+    "supervisor": _VER + ["altas_tecnicos", "editar_profesionales", "editar_clientes", "editar_ordenes"],  # el centro de control también es el soporte
     "tecnico_supervisor": ["ver_tecnicos", "ver_ordenes", "altas_tecnicos"],
     "agente": [],
-    "ventas": ["ver_ventas"],
+    "ventas": ["ver_ventas", "ver_marketing"],
     "sistemas": [],  # el Departamento de sistemas no ve dinero ni clientes: solo su módulo
 }
 

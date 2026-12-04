@@ -1,4 +1,4 @@
-"""Dos monedas: dólares y bolívares a la tasa oficial del BCV del día (la carga el superadmin)."""
+"""Dos monedas: dólares y bolívares a la tasa oficial del BCV del día (la trae sola el sistema o la carga el superadmin)."""
 import datetime as dt
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,7 +14,7 @@ router = APIRouter(tags=["tasa"])
 
 
 def tasa_vigente(db: Session) -> TasaCambio | None:
-    return db.scalar(select(TasaCambio).order_by(TasaCambio.id.desc()).limit(1))
+    return db.scalar(select(TasaCambio).where(TasaCambio.estado == "vigente").order_by(TasaCambio.id.desc()).limit(1))
 
 
 def vista_tasa(t: TasaCambio | None) -> dict:
@@ -66,4 +66,66 @@ def cargar_tasa(body: TasaIn, user: User = Depends(require("superadmin")), db: S
 
 @router.get("/admin/tasas")
 def historial(user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
-    return [vista_tasa(t) | {"creado": t.creado.isoformat() + "Z"} for t in db.scalars(select(TasaCambio).order_by(TasaCambio.id.desc()).limit(30))]
+    usuarios = {}
+    def quien(t):
+        if not t.creado_por:
+            return "Automática"
+        if t.creado_por not in usuarios:
+            usuarios[t.creado_por] = db.get(User, t.creado_por)
+        u = usuarios[t.creado_por]
+        return u.nombre if u else "—"
+    return [vista_tasa(t) | {"id": t.id, "estado": t.estado, "creado": t.creado.isoformat() + "Z", "por": quien(t)}
+            for t in db.scalars(select(TasaCambio).order_by(TasaCambio.id.desc()).limit(30))]
+
+
+@router.get("/admin/tasa/automatica")
+def ver_automatica(user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
+    from .. import bcv
+    e = bcv.estado(db)
+    pend = db.scalar(select(TasaCambio).where(TasaCambio.estado == "por_confirmar").order_by(TasaCambio.id.desc()).limit(1))
+    return {"activa": e.get("activa", True), "horas": ["4:30 p. m.", "8:00 a. m."], "ultimo_intento": e.get("ultimo_intento"),
+            "ok": e.get("ok"), "error": e.get("error", ""), "ultima_leida": e.get("ultima_leida"), "ultima_fecha": e.get("ultima_fecha"),
+            "por_confirmar": (vista_tasa(pend) | {"id": pend.id}) if pend else None, "vigente": vista_tasa(tasa_vigente(db))}
+
+
+class Automatica(BaseModel):
+    activa: bool
+
+
+@router.put("/admin/tasa/automatica")
+def cambiar_automatica(body: Automatica, user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
+    exigir_permiso(user, "tasa")
+    from .. import bcv
+    bcv._guardar_estado(db, activa=body.activa)
+    db.commit()
+    return ver_automatica(user, db)
+
+
+@router.post("/admin/tasa/traer")
+def traer_ahora(user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
+    """Botón «Traer del BCV ahora»."""
+    exigir_permiso(user, "tasa")
+    from .. import bcv
+    return bcv.traer(db) | {"estado": ver_automatica(user, db)}
+
+
+@router.post("/admin/tasa/{tasa_id}/confirmar")
+def confirmar(tasa_id: int, user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
+    exigir_permiso(user, "tasa")
+    t = db.get(TasaCambio, tasa_id)
+    if not t or t.estado != "por_confirmar":
+        raise HTTPException(404, "No hay una tasa por confirmar con ese número")
+    t.estado, t.creado_por = "vigente", user.id
+    db.commit()
+    return vista_tasa(t)
+
+
+@router.post("/admin/tasa/{tasa_id}/descartar")
+def descartar(tasa_id: int, user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
+    exigir_permiso(user, "tasa")
+    t = db.get(TasaCambio, tasa_id)
+    if not t or t.estado != "por_confirmar":
+        raise HTTPException(404, "No hay una tasa por confirmar con ese número")
+    t.estado = "descartada"
+    db.commit()
+    return {"ok": True}
