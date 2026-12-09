@@ -4,6 +4,8 @@ import { Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, 
 
 import { api } from "../../api";
 import { AvisoPanel } from "../../AvisoPanel";
+import { abrirBandeja } from "../../avisosBus";
+import { BandejaNotificaciones } from "../../BandejaNotificaciones";
 import { fmtBs, PreciosCaja, usePreciosCaja, useTasa, VisitasPendientes } from "../../components";
 import { useNav } from "../../nav";
 import { useSession } from "../../session";
@@ -102,7 +104,7 @@ function EstacionCaja({ cambiarTienda }: { cambiarTienda?: () => void }) {
             <Text style={{ flex: 1, color: "#C9CCE8", fontSize: 14 }}>Cambiar de tienda</Text>
           </Pressable>
         ) : null}
-        {([["notifications-outline", "Notificaciones", () => nav.push("notificaciones"), noLeidas], ["person-circle-outline", "Mi cuenta", () => nav.push("miCuenta"), 0],
+        {([["notifications-outline", "Notificaciones", () => { if (!abrirBandeja()) nav.push("notificaciones"); }, noLeidas], ["person-circle-outline", "Mi cuenta", () => nav.push("miCuenta"), 0],
           ["log-out-outline", "Salir", () => salir(), 0]] as const).map(([ic, t, f, n]) => (
           <Pressable key={t} accessibilityRole="button" onPress={f} style={({ hovered }: any) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, height: 40, borderRadius: 12,
             backgroundColor: hovered ? "rgba(255,255,255,0.08)" : "transparent" })}>
@@ -126,6 +128,7 @@ function EstacionCaja({ cambiarTienda }: { cambiarTienda?: () => void }) {
           {modulo === "cierre" ? <ModCierre onCambio={cargarResumen} /> : null}
         </Embebido.Provider>
       </View>
+      <BandejaNotificaciones onAbrirOrden={abrirOrden} />
     </View>
   );
 }
