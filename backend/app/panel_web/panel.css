@@ -54,3 +54,8 @@ td.nombre{color:var(--acento);font-weight:700}.est{display:inline-block;padding:
 .lista-eq{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
 @media (max-width:1100px){.grid{grid-template-columns:repeat(2,1fr)}.card.ancho2{grid-column:span 2}.lat{width:210px}.barra input{min-width:200px}}
 @media (max-width:760px){.grid{grid-template-columns:1fr}.card.ancho2{grid-column:span 1}.lat{position:fixed;z-index:25;top:60px;bottom:0}.top .marca{min-width:0}.buscar{display:none}.cajon{width:100%}}
+/* Aviso de cierre de sesión por inactividad */
+.inact-velo{position:fixed;inset:0;z-index:3000;background:rgba(8,10,26,.45);display:flex;align-items:center;justify-content:center;animation:cam-velo .25s ease}
+.inact-caja{background:var(--panel,#fff);color:var(--texto,#1d1f33);border-radius:18px;padding:26px 30px;max-width:380px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;box-shadow:0 24px 54px rgba(8,10,26,.35)}
+.inact-caja b#inact-t{font-size:20px}
+.inact-caja .btn{width:100%;height:44px;margin-top:6px}

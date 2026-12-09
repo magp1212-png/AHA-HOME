@@ -11,7 +11,7 @@
   async function api(ruta, opts = {}) {
     const r = await fetch(ruta, { method: opts.method || (opts.body ? "POST" : "GET"), headers: { "Content-Type": "application/json", ...(S.token ? { Authorization: "Bearer " + S.token } : {}), ...(S.sesion ? { "X-Sesion": S.sesion } : {}), ...(opts.headers || {}) },
       body: opts.body ? JSON.stringify(opts.body) : undefined });
-    if (r.status === 401) { salir(); throw new Error("Inicia sesión de nuevo"); }
+    if (r.status === 401) { const d = await r.clone().json().catch(() => ({})); if (S.token && /inactividad|se cerró/.test(d.detail || "")) S.avisoLogin = d.detail; salir(); throw new Error("Inicia sesión de nuevo"); }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(typeof j.detail === "string" ? j.detail : j.detail?.mensaje || "No se pudo completar"); e.api = true; e.detalle = typeof j.detail === "object" ? j.detail : null; throw e; }
     return j;
@@ -21,6 +21,54 @@
       body: JSON.stringify({ tipo: "cierre_sesion", texto: "Cerró sesión" }) }).catch(() => {});
     localStorage.removeItem("ahahome.panel.token"); localStorage.removeItem("ahahome.panel.sesion"); localStorage.removeItem("ahahome.panel.grupos"); S.gAbiertos = new Set(); S.token = null; S.sesion = ""; S.yo = null; pintar();
   }
+  // ---------- Cierre de sesión por inactividad (15 minutos) ----------
+  // Cuenta como actividad solo lo que hace la persona (mouse, teclado, rueda, pantalla táctil); las consultas
+  // automáticas del panel no. Un minuto antes avisa con «Seguir conectado». Vale para todas las pestañas abiertas:
+  // la última actividad se comparte por localStorage. Al servidor le avisa su presencia como mucho una vez por minuto,
+  // así el Departamento de sistemas ve en tiempo real quién está dentro.
+  const INACTIVO_MS = 15 * 60000, AVISO_MS = 14 * 60000, CLAVE_ACT = "ahahome.panel.actividad";
+  let presenciaEn = 0, actGuardada = 0;
+  const ultimaActividad = () => Math.max(actGuardada, Number(localStorage.getItem(CLAVE_ACT)) || 0);
+  function huboActividad() {
+    if (!S.token) return;
+    const t = Date.now();
+    if (t - actGuardada > 2000) { actGuardada = t; localStorage.setItem(CLAVE_ACT, String(t)); }
+    if (document.getElementById("inact")) cerrarAvisoInactividad();
+    if (S.sesion && t - presenciaEn > 60000) { presenciaEn = t; api("/panel-api/presencia", { body: {} }).catch(() => {}); }
+  }
+  ["mousemove", "mousedown", "keydown", "wheel", "touchstart"].forEach((ev) => document.addEventListener(ev, huboActividad, { passive: true, capture: true }));
+  function cerrarAvisoInactividad() { document.getElementById("inact")?.remove(); }
+  function avisoInactividad(quedan) {
+    let v = document.getElementById("inact");
+    if (!v) {
+      v = document.createElement("div"); v.id = "inact"; v.className = "inact-velo";
+      v.innerHTML = `<div class="inact-caja" role="alertdialog" aria-labelledby="inact-t"><div style="font-size:34px">⏳</div><b id="inact-t">¿Sigues ahí?</b>
+        <span>Por seguridad, tu sesión se cerrará en <b id="inact-s"></b> por inactividad.</span>
+        <button class="btn pri" id="inact-seguir">Seguir conectado</button><button class="enlace" id="inact-salir">Cerrar sesión ahora</button></div>`;
+      document.body.append(v);
+      $("#inact-seguir").onclick = () => { presenciaEn = 0; huboActividad(); };
+      $("#inact-salir").onclick = () => { cerrarAvisoInactividad(); salir(true); };
+    }
+    const s = Math.max(0, Math.ceil(quedan / 1000)), el = $("#inact-s");
+    if (el) el.textContent = s >= 60 ? "1 minuto" : `${s} segundo${s === 1 ? "" : "s"}`;
+  }
+  function vigilarInactividad() {
+    if (!S.token || !S.yo) { cerrarAvisoInactividad(); return; }
+    if (!ultimaActividad()) { actGuardada = Date.now(); localStorage.setItem(CLAVE_ACT, String(actGuardada)); }
+    const quieto = Date.now() - ultimaActividad();
+    if (quieto >= INACTIVO_MS) {
+      cerrarAvisoInactividad();
+      if (S.token) fetch("/panel-api/actividad", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", Authorization: "Bearer " + S.token, "X-Sesion": S.sesion },
+        body: JSON.stringify({ tipo: "cierre_sesion", texto: "Sesión cerrada por inactividad (15 min sin actividad)" }) }).catch(() => {});
+      S.avisoLogin = "Tu sesión se cerró porque estuvo 15 minutos sin actividad. Entra de nuevo para continuar.";
+      salir();
+    } else if (quieto >= AVISO_MS) avisoInactividad(INACTIVO_MS - quieto);
+    else cerrarAvisoInactividad();
+  }
+  setInterval(vigilarInactividad, 1000);
+  // Si en otra pestaña se cerró la sesión (o por inactividad), esta también sale
+  window.addEventListener("storage", (e) => { if (e.key === "ahahome.panel.token" && !e.newValue && S.token) { S.avisoLogin = S.avisoLogin || "Tu sesión se cerró."; S.token = null; S.sesion = ""; S.yo = null; pintar(); } });
+
   function anotarConsulta(main) {
     // Historial de actividad: qué pantalla se abrió (una vez por pantalla o pestaña)
     const t = main.querySelector("h1")?.textContent || "", clave = S.ruta + "|" + (S.ruta === "finanzas" ? S.finTab : S.ruta === "historial" ? S.hTab : "");
@@ -1980,7 +2028,7 @@
           ${kpi("⏸", "Cuentas inactivas +30 días", a.inactivas, "Conviene pausarlas")}${kpi("🔑", "Claves temporales sin cambiar", a.claves_temporales, "Desde hace más de 1 día")}</div>
         <div class="fin-sec-t">Alertas de acceso</div>` + tabla(["Tipo", "Cuenta", "Detalle", "Cuándo", ""], a.alertas.map((x) => `<tr><td><span class="est ${TN[x.nivel]}">${esc(x.tipo_texto)}</span></td><td class="nombre">${esc(x.cuenta)}</td>
           <td>${esc(x.detalle)}</td><td>${fmt("", x.en)}</td><td>${x.accion === "pausar" && a.puede_pausar ? `<button class="btn sec chico" data-pau="${x.user_id}">Pausar cuenta</button>` : ""}</td></tr>`), "Sin alertas de acceso.") +
-        `<div class="fin-sec-t">Quién está dentro ahora</div>` + tabla(["Persona", "Rol", "Equipo", "IP", "Última actividad", ""], a.dentro.map((x) => `<tr><td><span class="sis-luz" style="background:#1FB57F"></span> <b class="nombre">${esc(x.nombre)}</b>${x.soy_yo ? ' <span class="est neutro">Tú</span>' : ""}</td>
+        `<div class="fin-sec-t">Quién está dentro ahora</div><p class="total" style="margin-top:-4px">En tiempo real: la sesión del panel se cierra sola a los ${a.inactividad_min || 15} minutos sin actividad (mouse, teclado o pantalla).</p>` + tabla(["Persona", "Rol", "Equipo", "IP", "Última actividad", ""], a.dentro.map((x) => `<tr><td><span class="sis-luz" style="background:#1FB57F"></span> <b class="nombre">${esc(x.nombre)}</b>${x.soy_yo ? ' <span class="est neutro">Tú</span>' : ""}</td>
           <td>${esc(x.rol)}</td><td>${esc(x.dispositivo)}</td><td>${esc(x.ip)}</td><td>${hace(x.ultima)}</td><td>${x.soy_yo || x.principal ? "" : `<button class="btn rojo chico" data-ces="${x.sesion}" data-nom="${esc(x.nombre)}">Cerrar sesión</button>`}</td></tr>`), "Nadie del panel está dentro en este momento.") +
         `<p class="total">Los cambios sensibles (cuentas creadas, roles, permisos, claves restablecidas) se ven en Auditoría del equipo y en el Historial de actividad.</p>`;
       d.querySelectorAll("[data-ces]").forEach((b) => (b.onclick = () => cajonFin("Cerrar sesión a distancia", `<p class="total">Se cierran todas las sesiones abiertas de <b>${b.dataset.nom}</b>. Podrá volver a entrar con su clave.</p>`,
@@ -3730,10 +3778,11 @@
       <label>Correo</label><input id="u" autocomplete="username" required><label>Contraseña</label><input id="p" type="password" autocomplete="current-password" required>
       <p class="error" id="e"></p><button class="btn pri" style="height:48px">Entrar</button>
       <button type="button" class="enlace" id="olv">¿Olvidaste tu clave?</button></form></div>`;
+    if (S.avisoLogin) { $("#e").textContent = S.avisoLogin; S.avisoLogin = ""; }
     $("#olv").onclick = () => recuperar(app, $("#u").value);
     $("#f").onsubmit = async (ev) => {
       ev.preventDefault();
-      try { const r = await api("/auth/login", { body: { usuario: $("#u").value, password: $("#p").value } }); S.token = r.token; S.sesion = r.sesion || ""; localStorage.setItem("ahahome.panel.token", r.token); localStorage.setItem("ahahome.panel.sesion", S.sesion); S.yo = null; S.consultaVista = ""; pintar(); }
+      try { const r = await api("/auth/login", { body: { usuario: $("#u").value, password: $("#p").value } }); S.token = r.token; S.sesion = r.sesion || ""; localStorage.setItem("ahahome.panel.token", r.token); localStorage.setItem("ahahome.panel.sesion", S.sesion); localStorage.setItem(CLAVE_ACT, String(Date.now())); presenciaEn = Date.now(); S.yo = null; S.consultaVista = ""; pintar(); }
       catch (e) { $("#e").textContent = e.message; }
     };
   }

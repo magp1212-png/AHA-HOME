@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..actividad import ROLES, TIPOS, anotar
+from ..actividad import ROLES, TIPOS, anotar, cerrar_vencidas, vencida
 from ..auditoria import ROL_TEXTO
 from ..db import get_db
 from ..deps import current_user
@@ -30,6 +30,18 @@ def anotar_actividad(body: Nota, request: Request, user: User = Depends(current_
         anotar(db, request.headers.get("x-sesion", "")[:12], user, body.tipo, body.texto, ip, request.headers.get("user-agent", ""), body.ms)
         db.commit()
     return {"ok": True}
+
+
+@router.post("/panel-api/presencia")
+def presencia(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """La persona está usando el panel (mouse, teclado o pantalla): su sesión sigue activa. Llega como mucho una vez por minuto."""
+    from ..actividad import INACTIVIDAD_MIN, marcar_presencia
+    sid = request.headers.get("x-sesion", "")[:12]
+    if user.rol in ROLES and sid and not marcar_presencia(db, sid, user):
+        db.commit()
+        raise HTTPException(401, "Tu sesión se cerró. Inicia sesión de nuevo.")
+    db.commit()
+    return {"ok": True, "inactividad_min": INACTIVIDAD_MIN}
 
 
 def _rango(desde: str | None, hasta: str | None) -> tuple[dt.datetime, dt.datetime]:
@@ -56,12 +68,14 @@ def historial(desde: str | None = None, hasta: str | None = None, user: User = D
 
 @router.get("/ceo/sesiones")
 def sesiones(desde: str | None = None, hasta: str | None = None, user: User = Depends(solo_ceo), db: Session = Depends(get_db)):
+    if cerrar_vencidas(db):
+        db.commit()
     a, b = _rango(desde, hasta)
     filas = []
     for s in db.scalars(select(SesionPanel).where(SesionPanel.inicio >= a, SesionPanel.inicio < b).order_by(SesionPanel.inicio.desc()).limit(500)):
         u = db.get(User, s.user_id)
         minutos = int((s.ultima - s.inicio).total_seconds() // 60)
-        activa = not s.cerrada and ahora() - s.ultima < dt.timedelta(minutes=30)
+        activa = not s.cerrada and not vencida(s)
         filas.append({"id": s.id, "usuario": u.nombre if u else "—", "user_id": s.user_id, "rol": "CEO" if u and u.es_ceo else ROL_TEXTO.get(s.rol, s.rol),
                       "inicio": s.inicio.isoformat() + "Z", "ultima": s.ultima.isoformat() + "Z", "minutos": minutos, "actividades": s.actividades,
                       "ip": s.ip, "dispositivo": s.dispositivo, "estado": "activa" if activa else ("cerrada" if s.cerrada else "sin actividad")})
