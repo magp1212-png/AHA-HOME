@@ -155,15 +155,15 @@ def avisar_instalador(db: Session, orden: Orden) -> None:
 
 
 def entregar(db: Session, orden: Orden, actor: User) -> None:
-    """El conductor entregó: queda la instalación del técnico, con su propia salida, llegada y cierre."""
-    falta = faltantes_cierre(orden)
-    if falta:
-        raise HTTPException(422, {"mensaje": "Completa el checklist y la foto de la entrega", "faltan": falta})
+    """El conductor entregó (con el código del cliente): queda la instalación del técnico, con su salida, llegada y cierre."""
     from .llegada import terminar_servicio
     terminar_servicio(db, orden)  # termina la vigilancia del viaje del conductor
     orden.entrega_en = ahora()
     orden.salida_en = orden.eta_llegada = orden.eta_prometida = None  # el viaje del técnico empieza de cero
     orden.distancia_salida, orden.vigilancia = None, {}
+    # el acta de la entrega queda guardada; la instalación tiene la suya, y se cierra con el mismo código
+    orden.acta = {"entrega": {k: v for k, v in (orden.acta or {}).items() if k != "entrega"}}
+    orden.token_intentos = 0
     tec = orden.instalador.user.nombre
     registrar(db, orden, "cita_confirmada", actor, f"Entrega hecha por {orden.tecnico.user.nombre}. Falta la instalación: {tec}")
     notificar(db, orden.instalador.user_id, f"{orden.codigo}: ya puedes salir a instalar",
@@ -284,11 +284,13 @@ def nuevo_token_cierre() -> str:
     return f"{secrets.randbelow(1_000_000):06d}"
 
 
-def emitir_codigo_cierre(db: Session, orden: Orden) -> None:
-    """Código nuevo de 6 dígitos (vale 30 min): llega al cliente en su app, en la campanita y por correo."""
+def emitir_codigo_cierre(db: Session, orden: Orden, mismo: bool = False) -> None:
+    """Código de 6 dígitos (vale 30 min): llega al cliente en su app, en la campanita y por correo. Con «mismo», vuelve
+    a dar el código que ya usó el conductor en la entrega, para que el técnico cierre la instalación con él."""
     from . import correo
-    orden.token_cierre, orden.token_intentos, orden.token_emitido_en = nuevo_token_cierre(), 0, ahora()
-    notificar(db, orden.cliente_id, "Tu código de cierre", f"{orden.codigo}: tu código es {orden.token_cierre}. Díctaselo al técnico para cerrar el servicio. Vale {config.CIERRE_MINUTOS} minutos.", orden.id)
+    orden.token_cierre, orden.token_intentos, orden.token_emitido_en = (orden.token_cierre if mismo and orden.token_cierre else nuevo_token_cierre()), 0, ahora()
+    notificar(db, orden.cliente_id, "Tu código de cierre", f"{orden.codigo}: tu código es {orden.token_cierre}"
+              f"{' (el mismo de la entrega)' if mismo else ''}. Díctaselo al técnico para cerrar el servicio. Vale {config.CIERRE_MINUTOS} minutos.", orden.id)
     cliente = db.get(User, orden.cliente_id) if orden.cliente_id else None
     if cliente and cliente.email:
         try:

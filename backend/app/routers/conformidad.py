@@ -31,7 +31,8 @@ def puntos_aprobacion(o: Orden) -> list[dict]:
 
 
 def puntos_acta(o: Orden) -> list[dict]:
-    if o.tipo_servicio == "traslado":
+    # conductor y técnico por separado: primero el acta de la entrega y, después, la de la instalación
+    if o.tipo_servicio == "traslado" or (o.dividida and not o.en_instalacion):
         return [{"id": "completo", "texto": "Recibí todos mis artículos, en su empaque original."},
                 {"id": "sin_danos", "texto": "No tienen golpes ni daños visibles."}]
     p = [{"id": "funciona", "texto": "El equipo encendió y funciona correctamente."},
@@ -108,10 +109,14 @@ def acta(orden_id: int, body: Acta, user: User = Depends(require("cliente")), db
         raise HTTPException(422, "Cédula de quien recibe: de 6 a 9 números")
     if not body.mayor_edad:
         raise HTTPException(422, "Quien recibe debe ser mayor de edad y estar presente")
+    anterior = o.acta or {}
     o.acta = {"puntos": {p["id"]: True for p in puntos_acta(o)}, "recibe_nombre": body.recibe_nombre.strip(),
               "recibe_cedula": ced, "mayor_edad": True, "en": ahora().isoformat() + "Z"}
-    svc.registrar(db, o, o.estado, user, f"Acta de conformidad confirmada por {o.acta['recibe_nombre']} (C.I. {ced})")
-    svc.emitir_codigo_cierre(db, o)
+    if anterior.get("entrega"):
+        o.acta["entrega"] = anterior["entrega"]
+    fase = " de la entrega" if o.dividida and not o.en_instalacion else " de la instalación" if o.en_instalacion else ""
+    svc.registrar(db, o, o.estado, user, f"Acta de conformidad{fase} confirmada por {o.acta['recibe_nombre']} (C.I. {ced})")
+    svc.emitir_codigo_cierre(db, o, mismo=bool(anterior.get("entrega")))  # la instalación se cierra con el mismo código de la entrega
     db.commit()
     return svc.vista(o, user.rol)
 
@@ -126,8 +131,8 @@ def nuevo_codigo(orden_id: int, user: User = Depends(require("cliente")), db: Se
     if o.token_emitido_en and (ahora() - o.token_emitido_en).total_seconds() < 60:
         raise HTTPException(429, "Espera un minuto para pedir otro código")
     svc.emitir_codigo_cierre(db, o)
-    if o.tecnico:
+    if o.en_turno:
         from ..notificar import notificar
-        notificar(db, o.tecnico.user_id, "El cliente pidió otro código", f"{o.codigo}: el código anterior ya no sirve. Pídele el nuevo.", o.id)
+        notificar(db, o.en_turno.user_id, "El cliente pidió otro código", f"{o.codigo}: el código anterior ya no sirve. Pídele el nuevo.", o.id)
     db.commit()
     return svc.vista(o, user.rol)

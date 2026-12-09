@@ -556,10 +556,18 @@ def completar(orden_id: int, body: Cierre | None = None, user: User = Depends(so
     exigir_turno(o, user)
     svc.exigir_estado(o, "en_progreso")
     if o.dividida and not o.en_instalacion:
-        raise HTTPException(409, "Tu parte es la entrega: toca «Entregué el equipo». El servicio lo cierra el técnico al instalar")
+        raise HTTPException(409, "Tu parte es la entrega: toca «Cerrar mi entrega» con el código del cliente. La instalación la cierra el técnico")
     falta = svc.faltantes_cierre(o)
     if falta:
         raise HTTPException(422, {"mensaje": "Completa el checklist y las fotos antes de cerrar", "faltan": falta})
+    validar_codigo(db, o, user, body)
+    svc.marcar_completada(db, o, user)
+    db.commit()
+    return vista_pro(o, user)
+
+
+def validar_codigo(db: Session, o: Orden, user: User, body: "Cierre | None") -> None:
+    """El código que dicta el cliente: lo pide el cierre del servicio y también la entrega del conductor (el mismo código)."""
     if not (o.acta or {}).get("en"):
         raise HTTPException(409, "Falta que el cliente confirme el acta de conformidad en su app")
     dado = "".join(ch for ch in (body.token if body else "") if ch.isdigit())
@@ -577,19 +585,21 @@ def completar(orden_id: int, body: Cierre | None = None, user: User = Depends(so
         db.commit()
         quedan = INTENTOS_TOKEN - o.token_intentos
         raise HTTPException(422, f"Código de cierre incorrecto. Te quedan {quedan} intento(s)")
-    svc.marcar_completada(db, o, user)
-    db.commit()
-    return vista_pro(o, user)
 
 
 @router.post("/ordenes/{orden_id}/entregar")
-def entregar(orden_id: int, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
-    """El conductor cierra su parte (checklist y foto de la entrega): sigue el técnico con la instalación."""
+def entregar(orden_id: int, body: Cierre | None = None, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
+    """El conductor cierra su parte con el código del cliente (checklist y foto de la entrega): sigue el técnico con la
+    instalación, que cierra con ese mismo código."""
     o = obtener(db, orden_id, user)
     if not o.dividida:
         raise HTTPException(409, "Esta orden la cierra la misma cuadrilla al terminar el servicio")
     exigir_turno(o, user)
     svc.exigir_estado(o, "en_progreso")
+    falta = svc.faltantes_cierre(o)
+    if falta:
+        raise HTTPException(422, {"mensaje": "Completa el checklist y la foto de la entrega", "faltan": falta})
+    validar_codigo(db, o, user, body)
     svc.entregar(db, o, user)
     db.commit()
     return vista_pro(o, user)

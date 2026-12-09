@@ -37,10 +37,10 @@ export default function Checklist({ id }: { id: number }) {
     setSubiendo(null);
   }
 
-  // conductor con técnico aparte: su parte termina al entregar (sin código del cliente; el cierre lo hace el técnico)
+  // conductor con técnico aparte: cierra su parte con el código del cliente; el técnico cierra la instalación con el mismo
   async function entregar() {
     setCerrando(true); setError(null);
-    try { await api(`/tecnico/ordenes/${id}/entregar`, { body: {} }); nav.back(); }
+    try { await api(`/tecnico/ordenes/${id}/entregar`, { body: { token } }); nav.back(); }
     catch (e: any) { setError(e instanceof ApiError && e.faltan ? `${e.message}: faltan ${e.faltan.length} punto(s).` : e.message); }
     setCerrando(false);
   }
@@ -64,7 +64,7 @@ export default function Checklist({ id }: { id: number }) {
 
   return (
     <Pantalla titulo={`Checklist · ${o.codigo}`} subtitulo={`${hechos} de ${total} · ${o.tipo_servicio_texto}`}
-      pie={conductor ? <Boton titulo="Entregué el equipo" tipo="exito" icono="checkmark-done" onPress={entregar} cargando={cerrando} deshabilitado={hechos < total} />
+      pie={conductor ? <Boton titulo="Cerrar mi entrega" tipo="exito" icono="checkmark-done" onPress={entregar} cargando={cerrando} deshabilitado={hechos < total || token.length !== 6} />
         : <Boton titulo="Cerrar servicio" tipo="exito" icono="lock-closed" onPress={cerrar} cargando={cerrando} deshabilitado={hechos < total || token.length !== 6} />}>
       {entrega.length ? (
         <Tarjeta>
@@ -108,10 +108,10 @@ export default function Checklist({ id }: { id: number }) {
       {conductor ? (
         <Tarjeta>
           <Seccion>DESPUÉS DE LA ENTREGA</Seccion>
-          <Texto gris size={13}>Tu parte termina al entregar. El técnico llega después a instalar y es quien cierra el servicio con el código del cliente.</Texto>
+          <Texto gris size={13}>Cierras tu parte con el código del cliente. El técnico llega después a instalar y cierra la instalación con ese mismo código.</Texto>
         </Tarjeta>
       ) : null}
-      {!conductor ? <Tarjeta>
+      <Tarjeta>
         <Seccion color={C.naranja}>CÓDIGO DE CIERRE DEL CLIENTE</Seccion>
         <Texto gris size={13}>Cuando el cliente confirme el acta en su app, le llega un código de 6 dígitos (vale 30 minutos). Pídeselo; si no está, te lo envía por el chat de la orden. Si venció, el cliente toca «Pedir otro código».</Texto>
         <TextInput value={token} onChangeText={(t) => setToken(t.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" maxLength={6}
@@ -119,7 +119,7 @@ export default function Checklist({ id }: { id: number }) {
           style={{ height: 64, borderRadius: 16, borderWidth: 2, borderColor: token.length === 6 ? C.ok : C.borde, backgroundColor: C.blanco,
             textAlign: "center", fontSize: 32, fontWeight: "900", letterSpacing: 10, color: C.marino }} />
         <Boton titulo="Ver el chat de la orden" tipo="secundario" icono="chatbubble-ellipses-outline" onPress={() => nav.push("chat", { id })} />
-      </Tarjeta> : null}
+      </Tarjeta>
       <Aviso texto={error} />
     </Pantalla>
   );

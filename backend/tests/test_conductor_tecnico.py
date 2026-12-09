@@ -5,7 +5,7 @@ from app.models import Orden, ahora
 
 from conftest import login, login_pin
 from test_finanzas_orden import _completar, _orden_con_precio
-from test_flujo import INSTALACION, nueva, tel_de, titulos, token_de
+from test_flujo import INSTALACION, firmar_acta, nueva, tel_de, titulos
 
 
 def para_hoy(oid):
@@ -53,12 +53,21 @@ def test_cada_uno_hace_su_parte(client):
     r = client.post(f"/tecnico/ordenes/{o['id']}/llegada", headers=conductor).json()
     assert r["checklist_requerido"] == ["entrega_en_empaque_original", "ubicado_en_sitio"] and r["fotos_requeridas"] == ["entrega"]
     r = client.post(f"/tecnico/ordenes/{o['id']}/completar", json={"token": "123456"}, headers=conductor)
-    assert r.status_code == 409 and "Entregué el equipo" in r.json()["detail"]
+    assert r.status_code == 409 and "Cerrar mi entrega" in r.json()["detail"]
     r = client.post(f"/tecnico/ordenes/{o['id']}/entregar", headers=conductor)
     assert r.status_code == 422 and "foto_entrega" in r.json()["detail"]["faltan"]
     client.put(f"/tecnico/ordenes/{o['id']}/checklist", json={"items": {"entrega_en_empaque_original": True, "ubicado_en_sitio": True}}, headers=conductor)
     client.put(f"/tecnico/ordenes/{o['id']}/fotos", json={"fotos": {"entrega": "/archivos/e.jpg"}}, headers=conductor)
-    r = client.post(f"/tecnico/ordenes/{o['id']}/entregar", headers=conductor)
+    # el conductor también cierra con el código del cliente: primero el cliente confirma el acta de la entrega
+    r = client.post(f"/tecnico/ordenes/{o['id']}/entregar", json={"token": "000000"}, headers=conductor)
+    assert r.status_code == 409 and "acta" in r.json()["detail"]
+    v = client.get(f"/ordenes/{o['id']}", headers=cliente).json()
+    assert [p["id"] for p in v["acta"]["puntos"]] == ["completo", "sin_danos"]  # acta de la entrega
+    codigo = firmar_acta(client, o["id"], cliente)["cierre"]["token"]
+    assert codigo and len(codigo) == 6
+    r = client.post(f"/tecnico/ordenes/{o['id']}/entregar", json={"token": "999999" if codigo != "999999" else "111111"}, headers=conductor)
+    assert r.status_code == 422 and "incorrecto" in r.json()["detail"]
+    r = client.post(f"/tecnico/ordenes/{o['id']}/entregar", json={"token": codigo}, headers=conductor)
     assert r.status_code == 200, r.text
     assert r.json()["estado"] == "cita_confirmada" and r.json()["parte_hecha"] and r.json()["division"]["fase"] == "instalacion"
     # su parte ya terminó: sale de su día y no puede seguir
@@ -79,7 +88,12 @@ def test_cada_uno_hace_su_parte(client):
     assert r["estado"] == "en_progreso" and "foto_espacio_limpio" in r["faltantes_cierre"] and "foto_entrega" not in r["faltantes_cierre"]
     client.put(f"/tecnico/ordenes/{o['id']}/checklist", json={"items": INSTALACION}, headers=tecnico)
     client.put(f"/tecnico/ordenes/{o['id']}/fotos", json={"fotos": {"instalacion": "/archivos/a.jpg", "espacio_limpio": "/archivos/b.jpg"}}, headers=tecnico)
-    r = client.post(f"/tecnico/ordenes/{o['id']}/completar", json={"token": token_de(o["id"])}, headers=tecnico)
+    # el cliente confirma el acta de la instalación y vuelve a ver el MISMO código de la entrega
+    v = client.get(f"/ordenes/{o['id']}", headers=cliente).json()
+    assert not v["acta"]["confirmada"] and "funciona" in [p["id"] for p in v["acta"]["puntos"]]
+    assert client.post(f"/tecnico/ordenes/{o['id']}/completar", json={"token": codigo}, headers=tecnico).status_code == 409  # falta el acta
+    assert firmar_acta(client, o["id"], cliente)["cierre"]["token"] == codigo
+    r = client.post(f"/tecnico/ordenes/{o['id']}/completar", json={"token": codigo}, headers=tecnico)
     assert r.status_code == 200, r.text
     assert r.json()["estado"] == "completado"
     notas = [e["nota"] for e in client.get(f"/ordenes/{o['id']}", headers=sup).json()["eventos"]]
