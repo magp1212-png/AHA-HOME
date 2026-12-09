@@ -1,0 +1,136 @@
+// Notificaciones: la lista (la usa la pantalla del teléfono) y la bandeja lateral de la estación de caja en la
+// computadora, que se abre como la del panel principal: entra deslizándose desde la derecha, a toda la altura, con
+// velo detrás; se cierra con ✕, con Esc o tocando fuera.
+import { Ionicons } from "@expo/vector-icons";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Animated, Easing, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
+
+import { api } from "./api";
+import { alCambiarAvisos, avisosCambiaron, registrarBandeja } from "./avisosBus";
+import { Aviso, C, Cargando, Texto } from "./ui";
+
+export type Notif = { id: number; titulo: string; texto: string; orden_id: number | null; leida: boolean; fecha: string };
+
+const hace = (f: string) => {
+  const m = Math.round((Date.now() - new Date(f).getTime()) / 60000);
+  return m < 1 ? "ahora" : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : new Date(f).toLocaleDateString("es-VE");
+};
+
+/** Las notificaciones agrupadas en «Recientes» (sin leer) y «Leídas». */
+export function ListaNotificaciones({ lista, onAbrir, onLeerTodas }: { lista: Notif[]; onAbrir: (n: Notif) => void; onLeerTodas: () => void }) {
+  const fila = (n: Notif) => (
+    <Pressable key={n.id} onPress={() => onAbrir(n)} accessibilityRole="button"
+      style={({ hovered }: any) => ({ backgroundColor: n.leida ? (hovered ? C.fondo : C.blanco) : C.limaSuave, borderRadius: 14, borderWidth: 1, borderColor: C.linea, padding: 14, flexDirection: "row", gap: 12 })}>
+      {!n.leida ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: C.naranja, marginTop: 7 }} /> : null}
+      <Ionicons name={n.titulo.toLowerCase().includes("código") ? "key" : n.titulo.toLowerCase().includes("incidencia") ? "warning" : "notifications"} size={22} color={C.marino} />
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={{ fontWeight: "800", color: C.texto }}>{n.titulo}</Text>
+        <Text style={{ color: C.texto }}>{n.texto}</Text>
+        <Text style={{ fontSize: 12, color: C.gris }}>{hace(n.fecha)}</Text>
+      </View>
+    </Pressable>
+  );
+  const nuevas = lista.filter((n) => !n.leida), leidas = lista.filter((n) => n.leida);
+  if (!lista.length) return <Texto gris>No tienes avisos todavía.</Texto>;
+  return (
+    <>
+      {nuevas.length ? (
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <Text style={{ fontWeight: "900", color: C.marino, fontSize: 13, letterSpacing: 0.5 }}>RECIENTES ({nuevas.length})</Text>
+          <Pressable accessibilityRole="button" onPress={onLeerTodas}><Text style={{ color: C.naranja, fontWeight: "800" }}>Marcar todas como leídas</Text></Pressable>
+        </View>
+      ) : null}
+      {nuevas.map(fila)}
+      {leidas.length ? <Text style={{ fontWeight: "900", color: C.gris, fontSize: 13, letterSpacing: 0.5, marginTop: 6 }}>LEÍDAS</Text> : null}
+      {leidas.map(fila)}
+    </>
+  );
+}
+
+/** Carga, marca como leídas y mantiene al día las notificaciones. */
+export function useNotificaciones() {
+  const [lista, setLista] = useState<Notif[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const cargar = useCallback(async () => {
+    try { setLista(await api<Notif[]>("/notificaciones")); setError(null); } catch (e: any) { setError(e.message); }
+  }, []);
+  async function leerTodas() {
+    try { await api("/notificaciones/leer", { body: {} }); await cargar(); avisosCambiaron(); } catch (e: any) { setError(e.message); }
+  }
+  function leer(n: Notif) {
+    if (n.leida) return;
+    api(`/notificaciones/${n.id}/leer`, { body: {} }).then(avisosCambiaron).catch(() => {});
+    setLista((l) => l?.map((x) => (x.id === n.id ? { ...x, leida: true } : x)) ?? null);
+  }
+  return { lista, error, cargar, leerTodas, leer };
+}
+
+/** Bandeja lateral de la estación de caja. Mientras está montada, la campana y «Notificaciones» del menú la abren. */
+export function BandejaNotificaciones({ onAbrirOrden }: { onAbrirOrden?: (id: number) => void }) {
+  const [visible, setVisible] = useState(false);
+  const { lista, error, cargar, leerTodas, leer } = useNotificaciones();
+  const ANCHO = 420;
+  const x = useRef(new Animated.Value(ANCHO)).current;
+
+  useEffect(() => {
+    registrarBandeja(() => setVisible(true));
+    return () => registrarBandeja(null);
+  }, []);
+  useEffect(() => {
+    if (!visible) return;
+    cargar();
+    x.setValue(ANCHO);
+    Animated.timing(x, { toValue: 0, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
+    const quitar = alCambiarAvisos(cargar);
+    const t = setInterval(cargar, 20000);
+    return () => { quitar(); clearInterval(t); };
+  }, [visible]);
+  const cerrar = useCallback((despues?: () => void) => {
+    Animated.timing(x, { toValue: ANCHO, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start(() => {
+      setVisible(false);
+      despues?.();
+    });
+  }, []);
+  useEffect(() => {
+    if (!visible || Platform.OS !== "web" || typeof document === "undefined") return;
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") cerrar(); };
+    document.addEventListener("keydown", tecla);
+    return () => document.removeEventListener("keydown", tecla);
+  }, [visible, cerrar]);
+
+  const fondo = x.interpolate({ inputRange: [0, ANCHO], outputRange: [1, 0] });
+  const sinLeer = (lista ?? []).filter((n) => !n.leida).length;
+  function abrir(n: Notif) {
+    leer(n);
+    if (n.orden_id && onAbrirOrden) cerrar(() => onAbrirOrden(n.orden_id!));
+  }
+
+  return (
+    <Modal visible={visible} transparent animationType="none" onRequestClose={() => cerrar()}>
+      <View style={{ flex: 1, flexDirection: "row" }}>
+        <Animated.View style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: "rgba(8,10,26,0.34)", opacity: fondo }}>
+          <Pressable accessibilityLabel="Cerrar notificaciones" style={{ flex: 1 }} onPress={() => cerrar()} />
+        </Animated.View>
+        <View style={{ flex: 1 }} pointerEvents="none" />
+        <Animated.View accessibilityRole="none" style={{ width: ANCHO, maxWidth: "92%", height: "100%", backgroundColor: C.blanco, transform: [{ translateX: x }],
+          shadowColor: "#08091A", shadowOpacity: 0.22, shadowRadius: 27, shadowOffset: { width: -6, height: 0 }, elevation: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: C.linea }}>
+            <Ionicons name="notifications" size={22} color={C.marino} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 19, fontWeight: "900", color: C.texto }}>Notificaciones</Text>
+              <Text style={{ fontSize: 12.5, color: C.gris }}>{sinLeer ? `${sinLeer} sin leer` : "Estás al día"}</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" onPress={() => cerrar()}
+              style={({ hovered }: any) => ({ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: hovered ? C.fondo : "transparent" })}>
+              <Ionicons name="close" size={24} color={C.texto} />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
+            <Aviso texto={error} />
+            {lista === null ? <Cargando /> : <ListaNotificaciones lista={lista} onAbrir={abrir} onLeerTodas={leerTodas} />}
+          </ScrollView>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
