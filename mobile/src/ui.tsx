@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
 
 import { fileUrl } from "./api";
+import { abrirBandeja, alCambiarAvisos } from "./avisosBus";
 import { useNav } from "./nav";
 import { DecoracionTema } from "./temporada";
 
@@ -316,23 +317,32 @@ export function tonoEstado(estado: string): "neutro" | "ok" | "alerta" | "error"
   return "neutro";
 }
 
-/** Campana del encabezado con el número de avisos sin leer (se actualiza cada 30 s). */
+/** Campana del encabezado con el número de avisos sin leer (se actualiza cada 30 s y al leer una notificación).
+ *  En el encabezado azul del teléfono es blanca; en la estación de caja (encabezado claro) es sólida, azul marino sobre
+ *  un círculo blanco, y abre la bandeja lateral de notificaciones en lugar de otra pantalla. */
 export function Campana() {
   const nav = useNav();
+  const embebido = useEmbebido();
   const [n, setN] = React.useState(0);
   React.useEffect(() => {
     let vivo = true;
     const ver = () => { require("./api").api("/notificaciones").then((l: { leida: boolean }[]) => vivo && setN(l.filter((x) => !x.leida).length)).catch(() => {}); };
     ver();
     const t = setInterval(ver, 30000);
-    return () => { vivo = false; clearInterval(t); };
+    const quitar = alCambiarAvisos(ver);
+    return () => { vivo = false; clearInterval(t); quitar(); };
   }, [nav.route]);
+  const abrir = () => { if (!abrirBandeja()) nav.push("notificaciones"); };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Notificaciones${n ? `, ${n} sin leer` : ""}`} onPress={() => nav.push("notificaciones")}
-      style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-      <Ionicons name="notifications-outline" size={23} color={C.blanco} />
-      {n ? <View style={{ position: "absolute", top: 6, right: 4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.lima, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 }}>
-        <Text style={{ fontSize: 11, fontWeight: "900", color: C.marino }}>{n > 9 ? "9+" : n}</Text></View> : null}
+    <Pressable accessibilityRole="button" accessibilityLabel={`Notificaciones${n ? `, ${n} sin leer` : ""}`} onPress={abrir}
+      style={({ hovered }: any) => embebido
+        ? { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: hovered ? C.limaSuave : C.blanco,
+          borderWidth: 1, borderColor: C.borde }
+        : { width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+      <Ionicons name={embebido ? "notifications" : "notifications-outline"} size={embebido ? 22 : 23} color={embebido ? C.marino : C.blanco} />
+      {n ? <View style={{ position: "absolute", top: embebido ? -3 : 6, right: embebido ? -3 : 4, minWidth: 18, height: 18, borderRadius: 9,
+        backgroundColor: embebido ? C.naranja : C.lima, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 }}>
+        <Text style={{ fontSize: 11, fontWeight: "900", color: embebido ? C.blanco : C.marino }}>{n > 9 ? "9+" : n}</Text></View> : null}
     </Pressable>
   );
 }
@@ -416,7 +426,8 @@ export function useAvisos() {
     const ver = () => { require("./api").api("/notificaciones").then((l: { leida: boolean }[]) => vivo && setN(l.filter((x) => !x.leida).length)).catch(() => {}); };
     ver();
     const t = setInterval(ver, 30000);
-    return () => { vivo = false; clearInterval(t); };
+    const quitar = alCambiarAvisos(ver);
+    return () => { vivo = false; clearInterval(t); quitar(); };
   }, []);
   return n;
 }

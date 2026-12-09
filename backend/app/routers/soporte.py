@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from .. import config
 from ..db import get_db
-from ..deps import require
-from ..models import SoporteLectura, SoporteMensaje, User
+from ..deps import current_user, permisos_de, require
+from ..models import SoporteLectura, SoporteMensaje, Tecnico, Tienda, User
 from ..notificar import notificar
 
 router = APIRouter(tags=["soporte"])
@@ -17,6 +17,31 @@ CONTROL = ("tecnico_supervisor", "supervisor", "superadmin")
 TEMAS = {"pedido": "Mi pedido", "fecha": "Cambio de fecha", "reclamo": "Reclamo", "pagos": "Pagos", "documentos": "Documentos",
          "app": "La app", "guardia": "Mi guardia", "emergencia": "Emergencia", "": ""}
 ROL_TEXTO = {"cliente": "cliente", "tecnico": "técnico", "ayudante": "ayudante", "agente": "caja"}
+
+
+
+def equipo_soporte(user: User = Depends(current_user)) -> User:
+    """Centro de control, o alguien del panel (ventas, sistemas) con el permiso «Mensajería, reportes y reseñas»."""
+    if user.rol in CONTROL or (user.rol in ("ventas", "sistemas") and "ver_soporte" in permisos_de(user)):
+        return user
+    raise HTTPException(403, "No tienes permiso para: Mensajería. Pídeselo al CEO.")
+
+
+def _quien(db: Session, hilo: User) -> dict:
+    """Con quién es la conversación y a qué perfil del panel lleva (cliente, profesional o la tienda de la caja)."""
+    perfil, detalle = "", ""
+    if hilo.rol == "cliente":
+        perfil = f"cliente-{hilo.id}"
+    elif hilo.rol in ("tecnico", "ayudante"):
+        t = db.scalar(select(Tecnico).where(Tecnico.user_id == hilo.id))
+        if t:
+            perfil = f"profesional-{t.id}"
+    elif hilo.rol == "agente" and hilo.tienda_id:
+        t = db.get(Tienda, hilo.tienda_id)
+        detalle = t.nombre if t else ""
+        if t:
+            perfil = f"empresa-{t.id}"  # la tienda es la empresa aliada en el panel
+    return {"id": hilo.id, "rol_clave": hilo.rol, "perfil": perfil, "detalle": detalle}
 
 
 def telefono_control(db: Session) -> str:
@@ -56,9 +81,11 @@ def _hilo(db: Session, hilo: User, yo: User) -> dict:
     if ms:
         _marcar_leido(db, hilo.id, yo.id, ms[-1].id)
         db.commit()
-    return {"hilo_id": hilo.id, "con": {"nombre": hilo.nombre, "rol": ROL_TEXTO.get(hilo.rol, hilo.rol), "telefono": hilo.telefono if yo.rol in CONTROL else None},
+    equipo = yo.rol not in PROPIOS  # quien atiende desde el centro de control o el panel
+    return {"hilo_id": hilo.id, "con": {"nombre": hilo.nombre, "rol": ROL_TEXTO.get(hilo.rol, hilo.rol), "telefono": hilo.telefono if equipo else None,
+                                        **(_quien(db, hilo) if equipo else {})},
             "temas": {k: v for k, v in TEMAS.items() if k and (k not in ("guardia", "documentos") or hilo.rol != "cliente") and (k not in ("pedido", "fecha", "reclamo") or hilo.rol == "cliente")},
-            "llamar": hilo.telefono if yo.rol in CONTROL else telefono_control(db),
+            "llamar": hilo.telefono if equipo else telefono_control(db),
             "mensajes": [_vista_msg(db, m, yo) for m in ms]}
 
 
@@ -101,9 +128,10 @@ def escribir(body: Nuevo, user: User = Depends(require(*PROPIOS)), db: Session =
 
 
 @router.get("/supervisor/soporte")
-def bandeja(user: User = Depends(require(*CONTROL)), db: Session = Depends(get_db)):
+def bandeja(user: User = Depends(equipo_soporte), db: Session = Depends(get_db)):
     """Conversaciones de soporte: las emergencias sin leer primero, luego las más recientes."""
     ultimos = db.execute(select(SoporteMensaje.hilo_id, func.max(SoporteMensaje.id)).group_by(SoporteMensaje.hilo_id)).all()
+    total = dict(db.execute(select(SoporteMensaje.hilo_id, func.count(SoporteMensaje.id)).group_by(SoporteMensaje.hilo_id)).all())
     filas = []
     for hilo_id, ult in ultimos:
         hilo = db.get(User, hilo_id)
@@ -114,7 +142,8 @@ def bandeja(user: User = Depends(require(*CONTROL)), db: Session = Depends(get_d
         nl = _no_leidos(db, hilo_id, user.id)
         filas.append({"hilo_id": hilo_id, "nombre": hilo.nombre, "rol": ROL_TEXTO.get(hilo.rol, hilo.rol), "tema": tema_ult, "tema_texto": TEMAS.get(tema_ult, ""),
                       "ultimo": m.texto or "📷 foto", "creado": m.creado.isoformat() + "Z", "no_leidos": nl,
-                      "emergencia": tema_ult == "emergencia" and nl > 0, "telefono": hilo.telefono})
+                      "emergencia": tema_ult == "emergencia" and nl > 0, "telefono": hilo.telefono, "mensajes": total.get(hilo_id, 0),
+                      "ultimo_mio": m.autor_id == user.id, "ultimo_de_equipo": bool(m.autor_id and m.autor_id != hilo_id), **_quien(db, hilo)})
     filas.sort(key=lambda f: (not f["emergencia"], f["no_leidos"] == 0, f["creado"]), reverse=False)
     filas.sort(key=lambda f: f["creado"], reverse=True)
     filas.sort(key=lambda f: (not f["emergencia"], f["no_leidos"] == 0))
@@ -122,7 +151,7 @@ def bandeja(user: User = Depends(require(*CONTROL)), db: Session = Depends(get_d
 
 
 @router.get("/supervisor/soporte/{hilo_id}")
-def ver_hilo(hilo_id: int, user: User = Depends(require(*CONTROL)), db: Session = Depends(get_db)):
+def ver_hilo(hilo_id: int, user: User = Depends(equipo_soporte), db: Session = Depends(get_db)):
     hilo = db.get(User, hilo_id)
     if not hilo or hilo.rol not in PROPIOS:
         raise HTTPException(404, "Conversación no encontrada")
@@ -130,7 +159,7 @@ def ver_hilo(hilo_id: int, user: User = Depends(require(*CONTROL)), db: Session 
 
 
 @router.post("/supervisor/soporte/{hilo_id}")
-def responder(hilo_id: int, body: Nuevo, user: User = Depends(require(*CONTROL)), db: Session = Depends(get_db)):
+def responder(hilo_id: int, body: Nuevo, user: User = Depends(equipo_soporte), db: Session = Depends(get_db)):
     hilo = db.get(User, hilo_id)
     if not hilo or hilo.rol not in PROPIOS:
         raise HTTPException(404, "Conversación no encontrada")

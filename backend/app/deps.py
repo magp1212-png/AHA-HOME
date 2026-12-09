@@ -9,7 +9,7 @@ from .security import emitido_en, read_token
 SIN_APP_AYUDANTE = "Los ayudantes no usan la app: forman parte del equipo de su profesional. Si quieres trabajar por tu cuenta, regístrate como profesional."
 
 
-def current_user(authorization: str = Header(default=""), db: Session = Depends(get_db)) -> User:
+def current_user(authorization: str = Header(default=""), x_sesion: str = Header(default=""), db: Session = Depends(get_db)) -> User:
     token = authorization.removeprefix("Bearer ").strip()
     uid = read_token(token) if token else None
     user = db.get(User, uid) if uid else None
@@ -21,9 +21,28 @@ def current_user(authorization: str = Header(default=""), db: Session = Depends(
         emitido = emitido_en(token)
         if not emitido or emitido < user.sesiones_desde:
             raise HTTPException(401, "Tu sesión se cerró. Inicia sesión de nuevo.")
+    if x_sesion:
+        _sesion_panel_vigente(db, x_sesion[:12], user)
     if not user.email_verificado and user.verificacion_vence and user.verificacion_vence < ahora():
         raise HTTPException(401, "No verificaste tu correo en 24 horas y tu registro venció. Regístrate de nuevo.")
     return user
+
+
+def _sesion_panel_vigente(db: Session, sid: str, user: User) -> None:
+    """Sesión del panel (cabecera X-Sesion): si se cerró o pasó el tiempo sin actividad, hay que entrar de nuevo."""
+    from .actividad import ROLES, cerrar_por_inactividad, vencida
+    from .models import SesionPanel
+    if user.rol not in ROLES:
+        return
+    s = db.get(SesionPanel, sid)
+    if not s or s.user_id != user.id:
+        return
+    if s.cerrada:
+        raise HTTPException(401, "Tu sesión se cerró. Inicia sesión de nuevo.")
+    if vencida(s):
+        cerrar_por_inactividad(db, s)
+        db.commit()
+        raise HTTPException(401, "Tu sesión se cerró por inactividad. Inicia sesión de nuevo.")
 
 
 def require(*roles: str):
