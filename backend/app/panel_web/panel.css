@@ -54,3 +54,7 @@ td.nombre{color:var(--acento);font-weight:700}.est{display:inline-block;padding:
 .lista-eq{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
 @media (max-width:1100px){.grid{grid-template-columns:repeat(2,1fr)}.card.ancho2{grid-column:span 2}.lat{width:210px}.barra input{min-width:200px}}
 @media (max-width:760px){.grid{grid-template-columns:1fr}.card.ancho2{grid-column:span 1}.lat{position:fixed;z-index:25;top:60px;bottom:0}.top .marca{min-width:0}.buscar{display:none}.cajon{width:100%}}
+/* Mensajes directos con soporte: lo que responde AHA HOME va a la derecha; las emergencias sin leer se marcan en rojo */
+.ch-b.dm-eq{align-self:flex-end;background:#21244D;color:#fff;border-color:#21244D;border-bottom-left-radius:16px;border-bottom-right-radius:5px}
+.ch-b.dm-eq .ch-de{color:#CFD72A;opacity:1}
+.ch-item.dm-urg{border-left:4px solid #C8461B;background:rgba(200,70,27,.07)}
