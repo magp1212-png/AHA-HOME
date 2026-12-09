@@ -3394,7 +3394,7 @@
         : !abierta ? `<div class="go-aviso">La cuadrilla ya salió o está en la casa del cliente: los datos se pueden corregir, pero la cuadrilla y la fecha ya no se cambian desde aquí.</div>` : ""}
       <div class="fo-grid">
         <div class="card quieta fo-b"><div class="fo-bt">Cuadrilla${abierta && asigna ? `<span class="esp"></span>` : ""}</div>
-          ${o.tecnico ? persona(o.tecnico, `<span class="go-rol">${o.tecnico.conduce && o.tecnico.instala ? "Conduce e instala" : o.tecnico.conduce ? "Conductor" : "Instalador"}</span>`)
+          ${o.tecnico ? persona(o.tecnico, `<span class="go-rol">${o.instalador ? "Conductor · entrega" : o.tecnico.conduce && o.tecnico.instala ? "Conduce e instala" : o.tecnico.conduce ? "Conductor" : "Instalador"}</span>`)
             : `<p class="total">Todavía no tiene profesional asignado.</p>`}
           ${o.ayudantes.map((a) => persona(a, `<span class="go-rol">Ayudante</span>`)).join("")}
           ${o.instalador ? persona(o.instalador, `<span class="go-rol">Técnico · instala después</span>`)

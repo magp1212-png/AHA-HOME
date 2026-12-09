@@ -152,3 +152,20 @@ def test_reglas_al_asignar(client):
     dividir(client, sup, o2)
     r = client.post(f"/supervisor/ordenes/{o2['id']}/reasignar", json={"tecnico_id": o2["tecnico"]["id"]}, headers=sup).json()
     assert r["division"] is None and r["instalador"] is None
+
+
+def test_cobro_sin_detalle_tambien_se_reparte(client):
+    """Órdenes sin precio por artículo: el cobro único de «traslado e instalación» también se reparte (sin tabulación, mitad y mitad)."""
+    agente = login(client, "agente@ahahome.test")
+    sup = login(client, "supervisor@ahahome.test")
+    o = nueva(client, agente)
+    dividir(client, sup, o)
+    with SessionLocal() as db:
+        x = db.get(Orden, o["id"])
+        for a in x.articulos:
+            a.precio_instalacion_centavos, a.precio_item_id = 0, None
+        x.monto_instalacion_centavos = 6000
+        db.commit()
+    f = client.get(f"/finanzas/ordenes/{o['id']}/ficha", headers=login(client, "ceo@ahahome.test")).json()
+    assert sorted((x["tipo"], x["total"], x["para"]) for x in f["lineas"]) == [("instalacion", "30.00", "instalador"), ("traslado", "30.00", "conductor")]
+    assert all(float(L["monto"]) > 0 for L in f["liquidaciones"])

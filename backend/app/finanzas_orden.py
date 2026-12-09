@@ -72,7 +72,12 @@ def lineas(db: Session, o: Orden) -> list[dict]:
                           True, "caja", o.pago_tasa, o.pago_metodo, o.pago_referencia, pagado, estado_caja, f"c{o.id}"))
     # Órdenes viejas sin precio por artículo: el monto cobrado en caja va como una sola línea
     sin_detalle = o.monto_instalacion_centavos - sum(x["total"] for x in out)
-    if sin_detalle > 0:
+    if sin_detalle > 0 and o.dividida and o.tipo_servicio == "traslado_instalacion":  # también se reparte entre conductor y técnico
+        tras = _proporcion_traslado(db, o, sin_detalle)
+        for t, c in (("traslado", tras), ("instalacion", sin_detalle - tras)):
+            if c:
+                out.append(_linea(t, SERVICIO_TEXTO[t], c, True, "caja", o.pago_tasa, o.pago_metodo, o.pago_referencia, pagado, estado_caja, f"c{o.id}"))
+    elif sin_detalle > 0:
         out.append(_linea("combo" if o.tipo_servicio == "traslado_instalacion" else o.tipo_servicio, TIPO_SERVICIO_TEXTO.get(o.tipo_servicio, "Servicio"),
                           sin_detalle, True, "caja", o.pago_tasa, o.pago_metodo, o.pago_referencia, pagado, estado_caja, f"c{o.id}"))
     if o.inspeccion_centavos:
@@ -111,6 +116,16 @@ def _parte_traslado(db: Session, a) -> int:
     if tr + ins <= 0:
         return round(a.precio_instalacion_centavos / 2)
     return round(a.precio_instalacion_centavos * tr / (tr + ins))
+
+
+def _proporcion_traslado(db: Session, o: Orden, monto: int) -> int:
+    """Lo del traslado en un cobro sin detalle por artículo: la proporción de la tabulación de sus artículos (o mitad y mitad)."""
+    tr = ins = 0
+    for a in o.articulos:
+        item = db.get(PrecioItem, a.precio_item_id) if a.precio_item_id else None
+        if item:
+            tr, ins = tr + item.traslado_centavos, ins + item.instalacion_centavos
+    return round(monto * tr / (tr + ins)) if tr + ins > 0 else round(monto / 2)
 
 
 def parte(o: Orden, ls: list[dict], para: str) -> int:
