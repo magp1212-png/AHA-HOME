@@ -1052,7 +1052,7 @@
 
     const burbuja = (m, con) => m.sistema ? `<div class="ch-sis">${esc(m.texto)}<small>${cuandoDm(m.creado)} ${hhmm(m.creado)}</small></div>`
       : `<div class="ch-b ${m.control || m.mio ? "dm-eq" : ""}"><div class="ch-de">${m.control || m.mio ? `${esc(m.autor || "AHA HOME")} · Soporte AHA HOME${m.mio ? " (tú)" : ""}` : `${esc(con.nombre)} · ${esc(ROL_DM[con.rol] || con.rol)}`}${m.tema_texto ? ` · <b>${esc(m.tema_texto)}</b>` : ""}</div>
-          ${m.foto ? `<a href="${esc(m.foto)}" target="_blank"><img src="${esc(m.foto)}" alt="Foto enviada"></a>` : ""}${m.texto ? `<div>${esc(m.texto)}</div>` : ""}<small>${cuandoDm(m.creado)} ${hhmm(m.creado)}</small></div>`;
+          ${m.foto ? `<a href="${esc(m.foto)}" target="_blank"><img src="${esc(m.foto)}" alt="Foto enviada"></a>` : ""}${m.texto ? `<div>${esc(m.texto)}</div>` : ""}<small>${cuandoDm(m.creado) === hhmm(m.creado) ? hhmm(m.creado) : `${cuandoDm(m.creado)} · ${hhmm(m.creado)}`}</small></div>`;
 
     let ultimoId = 0;
     async function refrescar(forzar) {
