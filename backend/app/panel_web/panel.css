@@ -54,3 +54,16 @@ td.nombre{color:var(--acento);font-weight:700}.est{display:inline-block;padding:
 .lista-eq{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
 @media (max-width:1100px){.grid{grid-template-columns:repeat(2,1fr)}.card.ancho2{grid-column:span 2}.lat{width:210px}.barra input{min-width:200px}}
 @media (max-width:760px){.grid{grid-template-columns:1fr}.card.ancho2{grid-column:span 1}.lat{position:fixed;z-index:25;top:60px;bottom:0}.top .marca{min-width:0}.buscar{display:none}.cajon{width:100%}}
+/* Marketing › Trazabilidad */
+.tz-embudo{display:flex;flex-direction:column;gap:10px}
+.tz-paso{display:grid;grid-template-columns:56px 1fr;grid-template-areas:"n t" "n b" "n s";column-gap:12px;align-items:center}
+.tz-paso .tz-n{grid-area:n;font-size:22px;font-weight:800;color:var(--texto);text-align:right}
+.tz-paso .tz-t{grid-area:t;font-weight:700}
+.tz-paso .tz-b{grid-area:b;height:10px;border-radius:5px;background:rgba(33,36,77,.08);overflow:hidden}
+.tz-paso .tz-b i{display:block;height:100%;background:#CFD72A;border-radius:5px}
+.tz-paso small{grid-area:s;color:var(--suave,#6b6e85);font-size:12px}
+.tz-linea{display:flex;flex-direction:column;gap:0;border-left:2px solid rgba(33,36,77,.15);margin-left:12px;padding-left:4px}
+.tz-ev{display:flex;gap:10px;align-items:flex-start;padding:8px 0;margin-left:-19px}
+.tz-ev .tz-ic{width:30px;height:30px;border-radius:15px;background:var(--panel,#fff);border:2px solid rgba(33,36,77,.15);display:flex;align-items:center;justify-content:center;font-size:14px;flex:none}
+.tz-ev b{display:block}.tz-ev small{display:block;color:var(--suave,#6b6e85)}.tz-ev em{display:block;font-style:normal;font-size:12px;color:var(--suave,#6b6e85)}
+.tz-ev.tz-completado .tz-ic,.tz-ev.tz-calificacion .tz-ic{border-color:#1FB57F}.tz-ev.tz-cancelado .tz-ic,.tz-ev.tz-rechazo .tz-ic{border-color:#C8461B}

@@ -2963,8 +2963,61 @@
     v.querySelectorAll("[data-vir]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); S.venTab = a.dataset.vir; pintar(true); }));
   }
 
+  // ---------- Marketing › Trazabilidad: el recorrido de cada cliente hasta AHA HOME ----------
+  const ETAPA_TONO = ["neutro", "pend", "ok", "ok", "ok"];
+  const ICONO_EV = { registro: "📱", orden: "🛒", qr: "✅", rechazo: "✕", completado: "🏁", calificacion: "★", cancelado: "⚠" };
+  async function trazabilidadMk(v, f, h) {
+    S.tz = S.tz || { canal: "", etapa: "", q: "" };
+    const z = S.tz, q = new URLSearchParams({ desde: S.finDesde, hasta: S.finHasta });
+    if (f.tienda) q.set("tienda_id", f.tienda); if (f.franquicia) q.set("franquicia_id", f.franquicia); if (f.zona) q.set("zona", f.zona);
+    if (z.canal !== "") q.set("canal", z.canal); if (z.etapa !== "") q.set("etapa", z.etapa); if (z.q) q.set("q", z.q);
+    v.innerHTML = `<div class="fin-vacio">Cargando el recorrido de los clientes…</div>`;
+    let t; try { t = await api("/marketing/trazabilidad?" + q); } catch (e) { v.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+    const tt = t.total, n0 = Math.max(1, tt.clientes);
+    const desde = (i) => t.etapas.slice(i).reduce((s, x) => s + x.n, 0);  // llegaron al menos hasta esa etapa
+    const paso = (i, txt) => { const n = desde(i); return `<div class="tz-paso"><div class="tz-n">${n}</div><div class="tz-t">${esc(txt)}</div><div class="tz-b"><i style="width:${(n * 100) / n0}%"></i></div>
+      <small>${i === 0 ? "Todos los que llegaron" : `${h.pc(Math.round((n * 100) / n0))} de los que llegaron`}</small></div>`; };
+    v.innerHTML = `<div class="fin-kpis">
+        ${h.tile("👤", "Clientes que llegaron", tt.clientes, "Primer contacto en el período")}
+        ${h.tile("🛒", "Hicieron su primera orden", h.pc(tt.pct_primera), `${tt.primera_orden} cliente(s)`)}
+        ${h.tile("🏁", "Completaron un servicio", h.pc(tt.pct_completado), `${tt.completado} cliente(s)`)}
+        ${h.tile("↻", "Volvieron a comprar", h.pc(tt.pct_recompra), `${tt.recompra} cliente(s)`)}
+        ${h.tile("⏱", "Días hasta la primera orden", tt.dias_a_primera === null ? "—" : tt.dias_a_primera, "Promedio desde el primer contacto")}</div>
+      <div class="fin-dos">
+        ${h.card("Recorrido de los clientes del período", `<div class="tz-embudo">${t.etapas.map((e, i) => paso(i, e.texto)).join("")}</div>`, `${tt.clientes} clientes`)}
+        ${h.card("Embudo por canal", h.tabla([["canal_texto", "Canal"], ["clientes", "Clientes"], ["pct_primera", "1.ª orden", (x) => h.pc(x.pct_primera)], ["pct_completado", "Completaron", (x) => h.pc(x.pct_completado)],
+          ["pct_recompra", "Recompra", (x) => h.pc(x.pct_recompra)], ["dias_a_primera", "Días a 1.ª orden", (x) => x.dias_a_primera ?? "—"], ["vendido_usd", "Vendido", (x) => "$" + m2(x.vendido_usd)]], t.canales) || h.vacio(), "¿Cómo nos conociste?")}
+      </div>
+      <div class="card"><div class="tit"><span>Cliente por cliente</span><span class="total">${t.encontrados > t.mostrados ? `${t.mostrados} de ${t.encontrados}` : t.encontrados}</span></div>
+        <div class="ch-fil" style="margin-bottom:10px"><select class="sel" id="tzc"><option value="">Todos los canales</option>${t.opciones_canal.map((o) => `<option value="${esc(o.clave)}">${esc(o.texto)}</option>`).join("")}</select>
+          <select class="sel" id="tze"><option value="">Todas las etapas</option>${t.etapas.map((e) => `<option value="${e.etapa}">${esc(e.texto)} (${e.n})</option>`).join("")}</select>
+          <input id="tzq" placeholder="⌕ Nombre, código, tienda o código promocional" value="${esc(z.q)}"></div>
+        ${h.tabla([["nombre", "Cliente", (x) => `<b class="nombre">${esc(x.nombre)}</b> <span class="total">${esc(x.codigo || x.telefono)}</span>`], ["canal_texto", "Canal"], ["origen_texto", "Cómo llegó"],
+          ["primer_contacto", "Primer contacto", (x) => fmt("", x.primer_contacto)], ["tienda", "Tienda"], ["codigo_promo", "Código", (x) => esc(x.codigo_promo || "—")],
+          ["dias_a_primera", "Días a 1.ª orden", (x) => x.dias_a_primera ?? "—"], ["etapa_texto", "Etapa", (x) => `<span class="est ${ETAPA_TONO[x.etapa]}">${esc(x.etapa_texto)}</span>`],
+          ["ordenes", "Órdenes"], ["vendido_usd", "Vendido", (x) => "$" + m2(x.vendido_usd)], ["clave", "", (x) => `<button class="btn sec chico" data-tz="${esc(x.clave)}">Ver recorrido</button>`]], t.clientes)
+          || h.vacio("Ningún cliente con estos filtros.")}</div>`;
+    $("#tzc").value = z.canal; $("#tze").value = z.etapa;
+    $("#tzc").onchange = (e) => { z.canal = e.target.value; pintar(true); };
+    $("#tze").onchange = (e) => { z.etapa = e.target.value; pintar(true); };
+    let tq; $("#tzq").oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { z.q = e.target.value; pintar(true); }, 500); };
+    v.querySelectorAll("[data-tz]").forEach((b) => (b.onclick = () => recorridoCliente(b.dataset.tz)));
+  }
+  async function recorridoCliente(clave) {
+    let d; try { d = await api(`/marketing/trazabilidad/${encodeURIComponent(clave)}`); } catch (e) { alert(e.message); return; }
+    document.querySelector(".cajon")?.remove();
+    const c = document.createElement("div"); c.className = "cajon";
+    c.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><span class="total">Marketing · Trazabilidad</span><button class="btn sec" id="cer">✕</button></div>
+      <h2 style="margin-top:8px">${esc(d.nombre)}</h2><div class="total">${esc(d.codigo || d.telefono)}</div>
+      <div class="fila"><span>Canal</span><span>${esc(d.canal_texto)}</span></div><div class="fila"><span>Cómo llegó</span><span>${esc(d.origen_texto)}</span></div>
+      <div class="fila"><span>Tienda donde llegó</span><span>${esc(d.tienda || "—")}</span></div><div class="fila"><span>Código promocional</span><span>${esc(d.codigo_promo || "—")}</span></div>
+      <div class="fila"><span>Etapa</span><span class="est ${ETAPA_TONO[d.etapa]}">${esc(d.etapa_texto)}</span></div><div class="fila"><span>Órdenes · vendido</span><span>${d.ordenes} · $${m2(d.vendido_usd)}</span></div>
+      <h3 style="margin:18px 0 8px">Línea de tiempo</h3><div class="tz-linea">${d.eventos.map((e) => `<div class="tz-ev tz-${e.tipo}"><span class="tz-ic">${ICONO_EV[e.tipo] || "•"}</span><div><b>${esc(e.titulo)}</b>${e.detalle ? `<small>${esc(e.detalle)}</small>` : ""}<em>${fmt("", e.en)}</em></div></div>`).join("") || `<div class="total">Sin pasos registrados.</div>`}</div>`;
+    document.body.appendChild(c); $("#cer").onclick = () => c.remove();
+  }
+
   // ---------- Marketing y mercadeo: captación, ventas, campañas, satisfacción y franquicias ----------
-  const MK_TABS = [["captacion", "Captación"], ["ventas", "Ventas"], ["campanas", "Campañas"], ["satisfaccion", "Satisfacción"], ["franquicias", "Franquicias"], ["roi", "CAC y ROI"]];
+  const MK_TABS = [["captacion", "Captación"], ["ventas", "Ventas"], ["campanas", "Campañas"], ["satisfaccion", "Satisfacción"], ["franquicias", "Franquicias"], ["roi", "CAC y ROI"], ["trazabilidad", "Trazabilidad"]];
   async function marketingPag(main) {
     S.mk = S.mk || { tab: "captacion", tienda: "", franquicia: "", zona: "" };
     const f = S.mk; periodoInicial();
@@ -2992,6 +3045,7 @@
     const barrasNota = (lista) => lista.length ? `<div class="barras-h">${lista.map((x) => `<div><span title="${esc(x.nombre)}">${esc(x.nombre)}</span><i style="width:${Math.max(3, ((x.promedio - 1) * 100) / 4)}%"></i><b>${estrellas(x.promedio)} <small class="total">(${x.n})</small></b></div>`).join("")}</div>` : vacio();
     const tabla = (cols, filas) => filas.length ? `<div class="tabla mk-tabla"><table><thead><tr>${cols.map((c) => `<th>${c[1]}</th>`).join("")}</tr></thead><tbody>${filas.map((x) => `<tr>${cols.map((c) => `<td>${c[2] ? c[2](x) : esc(x[c[0]] ?? "—")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : vacio();
     const v = $("#mk"), per = r.dias === 1 ? dmy(r.desde) : `${dmy(r.desde)} al ${dmy(r.hasta)}`;
+    if (f.tab === "trazabilidad") return trazabilidadMk(v, f, { tile, pc, vacio, card, tabla });
     if (f.tab === "captacion") {
       const c = r.captacion, e = c.embudo, e0 = Math.max(1, e[0].n);
       const maxC = Math.max(1, ...c.calor.filas.flatMap((x) => x.valores));
