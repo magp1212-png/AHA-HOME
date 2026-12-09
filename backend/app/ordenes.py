@@ -66,6 +66,10 @@ def hay_sin_instalar(orden: Orden) -> bool:
 
 
 def requeridos(orden: Orden) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    if orden.dividida:  # cada profesional cierra solo su parte
+        if not orden.en_instalacion:
+            return checklist_de("traslado"), fotos_de("traslado")
+        return checklist_de("instalacion", False, orden.retirar_residuos is not False), fotos_de("instalacion")
     sin = hay_sin_instalar(orden)
     return checklist_de(orden.tipo_servicio, sin, orden.retirar_residuos is not False), fotos_de(orden.tipo_servicio, sin)
 
@@ -82,6 +86,8 @@ def estado_articulo(orden: Orden, a: Articulo) -> str:
         return "Instalado" if a.instalar else "Entregado"
     if e == "en_progreso":
         return "Instalando" if a.instalar else "Entregado"
+    if orden.en_instalacion:
+        return "Entregado, por instalar" if a.instalar else "Entregado"
     if e == "en_ruta":
         return "En camino"
     return "En tu casa, por instalar" if orden.tipo_servicio == "instalacion" else "Por retirar en tienda"
@@ -109,6 +115,8 @@ def nombres_cuadrilla(orden: Orden) -> str:
     txt = orden.tecnico.user.nombre
     if orden.ayudantes:
         txt += " + ayudantes " + ", ".join(a.user.nombre for a in orden.ayudantes)
+    if orden.dividida:
+        txt = f"conductor {txt} · técnico {orden.instalador.user.nombre}"
     return txt
 
 
@@ -131,6 +139,38 @@ def avisar_seguimiento(db: Session, orden: Orden, titulo: str, texto: str) -> No
 def poner_cuadrilla(db: Session, orden: Orden, tec: Tecnico | None, ayudantes: list[Tecnico] | None = None) -> None:
     orden.tecnico_id, orden.tecnico = (tec.id, tec) if tec else (None, None)
     orden.ayudantes = list(ayudantes if ayudantes is not None else (ayudantes_disponibles(tec) if tec else []))
+
+
+def poner_instalador(db: Session, orden: Orden, tec: Tecnico | None) -> None:
+    """Técnico aparte para la instalación (solo «traslado e instalación»). None = la misma cuadrilla hace todo."""
+    orden.instalador_id, orden.instalador = (tec.id, tec) if tec else (None, None)
+
+
+def avisar_instalador(db: Session, orden: Orden) -> None:
+    if not orden.dividida:
+        return
+    texto = (f"{descripcion(orden)} · {orden.fecha} {orden.franja} · {orden.direccion}. "
+             f"Te toca la instalación: {orden.tecnico.user.nombre} lleva el equipo y te avisamos cuando lo entregue.")
+    notificar(db, orden.instalador.user_id, f"Nueva instalación {orden.codigo}", texto, orden.id)
+
+
+def entregar(db: Session, orden: Orden, actor: User) -> None:
+    """El conductor entregó: queda la instalación del técnico, con su propia salida, llegada y cierre."""
+    falta = faltantes_cierre(orden)
+    if falta:
+        raise HTTPException(422, {"mensaje": "Completa el checklist y la foto de la entrega", "faltan": falta})
+    from .llegada import terminar_servicio
+    terminar_servicio(db, orden)  # termina la vigilancia del viaje del conductor
+    orden.entrega_en = ahora()
+    orden.salida_en = orden.eta_llegada = orden.eta_prometida = None  # el viaje del técnico empieza de cero
+    orden.distancia_salida, orden.vigilancia = None, {}
+    tec = orden.instalador.user.nombre
+    registrar(db, orden, "cita_confirmada", actor, f"Entrega hecha por {orden.tecnico.user.nombre}. Falta la instalación: {tec}")
+    notificar(db, orden.instalador.user_id, f"{orden.codigo}: ya puedes salir a instalar",
+              f"{orden.tecnico.user.nombre} entregó el equipo en {orden.direccion}. Sal cuando estés listo.", orden.id)
+    notificar(db, orden.cliente_id, "Tu equipo fue entregado",
+              f"{orden.codigo}: el traslado terminó. {tec} viene a instalarlo; te avisamos cuando salga.", orden.id)
+    avisar_seguimiento(db, orden, f"{orden.codigo} entregada · falta la instalación", f"Conductor {orden.tecnico.user.nombre} · técnico {tec}")
 
 
 def marcar_llegada(db: Session, orden: Orden, actor: User | None, nota: str = "Cuadrilla en el domicilio", auto: bool = False) -> None:
@@ -321,6 +361,17 @@ def _escaneo(orden: Orden) -> dict:
     return estado(orden)
 
 
+def division(orden: Orden) -> dict | None:
+    """Conductor y técnico por separado: qué parte va y quién la hace."""
+    if not orden.dividida:
+        return None
+    return {"fase": "instalacion" if orden.en_instalacion else "traslado",
+            "fase_texto": "Instalación (técnico)" if orden.en_instalacion else "Traslado (conductor)",
+            "conductor": {"id": orden.tecnico.id, "nombre": orden.tecnico.user.nombre},
+            "instalador": {"id": orden.instalador.id, "nombre": orden.instalador.user.nombre},
+            "entrega_en": _iso(orden.entrega_en)}
+
+
 def vista(orden: Orden, rol: str) -> dict:
     """Lo que ve cada rol. El cliente recibe la ficha de seguridad de la cuadrilla cuando ya va en camino."""
     from .routers.tasa import info_pago
@@ -379,13 +430,14 @@ def vista(orden: Orden, rol: str) -> dict:
     d["reprogramar"] = info_reprogramar(orden)
     d["penalidad"] = info_penalidad(orden)
     en_camino = orden.estado in ("en_ruta", "en_progreso", "completado")
+    d["division"] = division(orden)
     if rol == "cliente":
-        t = orden.tecnico
+        t = orden.en_turno
         # GPS de la cuadrilla solo mientras va en camino o está en su casa
         d["tecnico_gps"] = ({"lat": t.lat_actual, "lng": t.lng_actual, "en": _iso(t.ubicacion_en)}
                             if t and orden.estado in ("en_ruta", "en_progreso") and t.lat_actual else None)
-        d["tecnico"] = ficha_cliente(orden.tecnico) if en_camino else None
-        d["ayudantes"] = [ficha_cliente(a) for a in orden.ayudantes] if en_camino else []
+        d["tecnico"] = ficha_cliente(orden.en_turno) if en_camino or orden.en_instalacion else None
+        d["ayudantes"] = [ficha_cliente(a) for a in orden.ayudantes] if en_camino and not orden.en_instalacion else []
         d["tecnico_asignado"] = orden.tecnico is not None
         # Código de cierre: el cliente se lo dicta al técnico (o se lo manda por el chat) cuando termina el servicio
         # el código aparece cuando el cliente confirma el acta de conformidad (fusión AHA HOGAR)
@@ -397,6 +449,7 @@ def vista(orden: Orden, rol: str) -> dict:
             d["cierre"] = {"token": None, "falta_acta": True} if orden.estado == "en_progreso" else None
     else:
         d["tecnico"] = ficha(orden.tecnico)
+        d["instalador"] = ficha(orden.instalador) if orden.dividida else None
         d["ayudantes"] = [ficha(a) for a in orden.ayudantes]
         d["faltantes_cierre"] = faltantes_cierre(orden)
     if rol in ("tecnico", "ayudante"):
@@ -423,7 +476,7 @@ def cancelar(db: Session, orden: Orden, actor: User, motivo: str) -> None:
     if orden.pagado_en:
         nota += f" · REEMBOLSO PENDIENTE de la instalación: USD {dinero(orden.monto_instalacion_centavos)}"
     registrar(db, orden, ESTADO_CANCELADO, actor, nota)
-    for t in ([orden.tecnico] if orden.tecnico else []) + list(orden.ayudantes):
+    for t in ([orden.tecnico] if orden.tecnico else []) + list(orden.ayudantes) + ([orden.instalador] if orden.dividida else []):
         notificar(db, t.user_id, f"{orden.codigo} cancelada", motivo or "La orden fue cancelada", orden.id)
     avisar_seguimiento(db, orden, f"{orden.codigo} cancelada", f"{actor.nombre}: {nota}")
 

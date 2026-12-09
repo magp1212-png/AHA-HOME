@@ -293,6 +293,45 @@ def onboarding(body: Onboarding, user: User = Depends(campo), db: Session = Depe
     return {"ok": True, "verificado": False}
 
 
+# ---------- Conductor y técnico por separado ----------
+def mi_parte(o: Orden, t: Tecnico) -> str:
+    if not o.dividida:
+        return "todo"
+    return "traslado" if t.id == o.tecnico_id else "instalacion"
+
+
+def parte_hecha(o: Orden, t: Tecnico) -> bool:
+    """Ya terminó lo suyo: la orden cerró, o es el conductor y ya entregó."""
+    return o.estado == "completado" or (o.dividida and t.id == o.tecnico_id and o.entrega_en is not None)
+
+
+def es_mi_turno(o: Orden, t: Tecnico) -> bool:
+    return t.es_ayudante or not o.dividida or o.en_turno_id == t.id
+
+
+def vista_pro(o: Orden, user: User) -> dict:
+    d = svc.vista(o, user.rol if user.rol in ("tecnico", "ayudante") else "tecnico")
+    t = user.tecnico
+    if t:
+        parte = mi_parte(o, t) if not t.es_ayudante else "traslado" if o.dividida else "todo"
+        d["mi_parte"], d["mi_turno"], d["parte_hecha"] = parte, es_mi_turno(o, t), parte_hecha(o, t)
+        d["mi_parte_texto"] = {"todo": "", "traslado": "Tu parte: el traslado (retirar y entregar)",
+                               "instalacion": "Tu parte: la instalación (después de la entrega)"}[parte]
+        if o.dividida and not d["mi_turno"] and not d["parte_hecha"]:
+            d["espera"] = f"Espera a que {o.tecnico.user.nombre} entregue el equipo: te avisamos para que salgas a instalar."
+    return d
+
+
+def exigir_turno(o: Orden, user: User) -> Tecnico:
+    """Con conductor y técnico por separado, cada paso lo da solo a quien le toca."""
+    t = mi_tecnico(user)
+    if o.dividida and o.en_turno_id != t.id:
+        if t.id == o.tecnico_id:
+            raise HTTPException(409, "Ya entregaste el equipo: la instalación la hace el técnico")
+        raise HTTPException(409, f"Todavía no te toca: {o.tecnico.user.nombre} tiene que entregar el equipo primero")
+    return t
+
+
 @router.get("/hoy")
 def hoy(user: User = Depends(campo), db: Session = Depends(get_db)):
     t = mi_tecnico(user)
@@ -302,10 +341,11 @@ def hoy(user: User = Depends(campo), db: Session = Depends(get_db)):
     if t.es_ayudante:
         q = q.join(orden_ayudantes, orden_ayudantes.c.orden_id == Orden.id).where(orden_ayudantes.c.tecnico_id == t.id)
     else:
-        q = q.where(Orden.tecnico_id == t.id)
+        q = q.where(or_(Orden.tecnico_id == t.id, Orden.instalador_id == t.id))
     ords = db.scalars(q).all()
-    abiertas = [o for o in ords if o.estado != "completado"]
-    activa = next((o for o in abiertas if o.estado in ("en_ruta", "en_progreso")), abiertas[0] if abiertas else None)
+    abiertas = [o for o in ords if not parte_hecha(o, t)]
+    turno = [o for o in abiertas if es_mi_turno(o, t)]  # el técnico que espera la entrega no la tiene activa todavía
+    activa = next((o for o in turno if o.estado in ("en_ruta", "en_progreso")), turno[0] if turno else None)
     jefe_tienda = db.scalar(select(User).where(User.rol == "tecnico_supervisor", User.tienda_id == t.tienda_id,
                                                User.activo.is_(True)).order_by(User.id))
     sup = jefe_tienda or db.scalar(select(User).where(User.rol == "supervisor", User.activo.is_(True)).order_by(User.id))
@@ -320,9 +360,9 @@ def hoy(user: User = Depends(campo), db: Session = Depends(get_db)):
         "jefe": svc.ficha(t.jefe) if t.es_ayudante else None,
         "mis_ayudantes": [svc.ficha(a) for a in t.ayudantes] if not t.es_ayudante else [],
         "supervisor": {"nombre": sup.nombre, "telefono": sup.telefono, "rol": sup.rol} if sup else None,
-        "orden_activa": svc.vista(activa, user.rol) if activa else None,
-        "pendientes": [svc.vista(o, user.rol) for o in abiertas if not activa or o.id != activa.id],
-        "completadas": sum(1 for o in ords if o.estado == "completado"),
+        "orden_activa": vista_pro(activa, user) if activa else None,
+        "pendientes": [vista_pro(o, user) for o in abiertas if not activa or o.id != activa.id],
+        "completadas": sum(1 for o in ords if parte_hecha(o, t)),
         "ubicacion": asignacion.estado_ubicacion(t),
         "jornada": jornada_de(t) if not t.es_ayudante else None,
     }
@@ -332,12 +372,13 @@ def hoy(user: User = Depends(campo), db: Session = Depends(get_db)):
 def confirmar_cita(orden_id: int, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
     verificado(user)
     o = obtener(db, orden_id, user)
+    exigir_turno(o, user)
     svc.exigir_estado(o, "tecnico_asignado")
     o.oferta_vence = None  # aceptó a tiempo
     svc.registrar(db, o, "cita_confirmada", user, f"Cita confirmada para {o.fecha} {o.franja}")
     aviso(db, o.cliente_id, "cita_confirmada", o.id, codigo=o.codigo, fecha=o.fecha, franja=o.franja)
     db.commit()
-    return svc.vista(o, "tecnico")
+    return vista_pro(o, user)
 
 
 class Rechazo(BaseModel):
@@ -349,7 +390,7 @@ def rechazar_orden(orden_id: int, body: Rechazo, user: User = Depends(solo_tecni
     """El profesional no puede tomar la orden: pasa en el acto al siguiente de la lista."""
     o = obtener(db, orden_id, user)
     svc.exigir_estado(o, "tecnico_asignado")
-    t = mi_tecnico(user)
+    t = exigir_turno(o, user)
     svc.soltar_oferta(db, o, t, body.motivo.strip())
     db.commit()
     return {"ok": True}
@@ -390,6 +431,7 @@ def elegir_ayudantes(orden_id: int, body: CambiarAyudantes, user: User = Depends
     """El técnico indica qué ayudantes salen con él (solo de su propia cuadrilla)."""
     t = verificado(user)
     o = obtener(db, orden_id, user)
+    exigir_turno(o, user)
     svc.exigir_estado(o, "tecnico_asignado", "cita_confirmada")
     mios = {a.id: a for a in svc.ayudantes_disponibles(t)}
     if any(i not in mios for i in body.ayudantes):
@@ -397,7 +439,7 @@ def elegir_ayudantes(orden_id: int, body: CambiarAyudantes, user: User = Depends
     o.ayudantes = [mios[i] for i in body.ayudantes]
     svc.registrar(db, o, o.estado, user, f"Cuadrilla: {svc.nombres_cuadrilla(o)}")
     db.commit()
-    return svc.vista(o, "tecnico")
+    return vista_pro(o, user)
 
 
 def _salida(db: Session, o: Orden, user: User, nota: str) -> None:
@@ -424,6 +466,8 @@ def retiro_en_almacen(body: Retiro, user: User = Depends(solo_tecnico), db: Sess
         raise HTTPException(404, "Código QR no válido")
     if o.tecnico_id != t.id:
         raise HTTPException(403, "Esta orden está asignada a otro técnico. Contacta a tu supervisor.")
+    if o.en_instalacion:
+        raise HTTPException(409, "El equipo ya se entregó al cliente")
     svc.exigir_estado(o, "tecnico_asignado", "cita_confirmada")
     from .presupuestos import exigir_listo
     exigir_listo(o)
@@ -434,7 +478,7 @@ def retiro_en_almacen(body: Retiro, user: User = Depends(solo_tecnico), db: Sess
     lista = "; ".join(f"{svc.nombre_articulo(a)} {a.modelo} serial {a.serial or 's/n'}".strip() for a in o.articulos)
     _salida(db, o, user, f"Retiro en almacén: {svc.nombres_cuadrilla(o)} · {len(o.articulos)} artículo(s): {lista} · {o.tienda.nombre}")
     db.commit()
-    return svc.vista(o, "tecnico")
+    return vista_pro(o, user)
 
 
 @router.post("/ordenes/{orden_id}/salir")
@@ -442,23 +486,25 @@ def salir_a_instalar(orden_id: int, user: User = Depends(solo_tecnico), db: Sess
     """Solo instalación: el equipo ya está en casa del cliente, la cuadrilla sale directo sin pasar por el almacén."""
     verificado(user)
     o = obtener(db, orden_id, user)
-    if con_retiro(o.tipo_servicio):
+    exigir_turno(o, user)
+    if con_retiro(o.tipo_servicio) and not o.en_instalacion:  # el técnico que instala después de la entrega sale directo
         raise HTTPException(409, "Esta orden requiere retirar el equipo en el almacén con el código QR")
     svc.exigir_estado(o, "tecnico_asignado", "cita_confirmada")
     from .presupuestos import exigir_listo
     exigir_listo(o)
-    _salida(db, o, user, f"Salida directa al domicilio: {svc.nombres_cuadrilla(o)}")
+    _salida(db, o, user, f"Salida a instalar: {o.instalador.user.nombre}" if o.en_instalacion else f"Salida directa al domicilio: {svc.nombres_cuadrilla(o)}")
     db.commit()
-    return svc.vista(o, "tecnico")
+    return vista_pro(o, user)
 
 
 @router.post("/ordenes/{orden_id}/llegada")
 def llegada(orden_id: int, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
     o = obtener(db, orden_id, user)
+    exigir_turno(o, user)
     svc.exigir_estado(o, "en_ruta")
-    svc.marcar_llegada(db, o, user, "La cuadrilla llegó al domicilio")
+    svc.marcar_llegada(db, o, user, "El técnico llegó a instalar" if o.en_instalacion else "La cuadrilla llegó al domicilio")
     db.commit()
-    return svc.vista(o, "tecnico")
+    return vista_pro(o, user)
 
 
 class Checklist(BaseModel):
@@ -468,6 +514,7 @@ class Checklist(BaseModel):
 @router.put("/ordenes/{orden_id}/checklist")
 def checklist(orden_id: int, body: Checklist, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
     o = obtener(db, orden_id, user)
+    exigir_turno(o, user)
     svc.exigir_estado(o, "en_progreso")
     validos = set(svc.requeridos(o)[0])
     malos = [k for k in body.items if k not in validos]
@@ -475,7 +522,7 @@ def checklist(orden_id: int, body: Checklist, user: User = Depends(solo_tecnico)
         raise HTTPException(422, f"Puntos que no aplican a este servicio: {', '.join(malos)}")
     o.checklist = {**(o.checklist or {}), **body.items}
     db.commit()
-    return svc.vista(o, "tecnico")
+    return vista_pro(o, user)
 
 
 class Fotos(BaseModel):
@@ -485,13 +532,14 @@ class Fotos(BaseModel):
 @router.put("/ordenes/{orden_id}/fotos")
 def fotos(orden_id: int, body: Fotos, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
     o = obtener(db, orden_id, user)
+    exigir_turno(o, user)
     svc.exigir_estado(o, "en_progreso")
     malos = [k for k in body.fotos if k not in svc.requeridos(o)[1]]
     if malos:
         raise HTTPException(422, f"Fotos que no aplican a este servicio: {', '.join(malos)}")
     o.fotos = {**(o.fotos or {}), **body.fotos}
     db.commit()
-    return svc.vista(o, "tecnico")
+    return vista_pro(o, user)
 
 
 class Cierre(BaseModel):
@@ -505,7 +553,10 @@ INTENTOS_TOKEN = 5
 def completar(orden_id: int, body: Cierre | None = None, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
     """Cerrar el servicio: fotos y checklist completos + el código que dicta el cliente (o que envía por el chat)."""
     o = obtener(db, orden_id, user)
+    exigir_turno(o, user)
     svc.exigir_estado(o, "en_progreso")
+    if o.dividida and not o.en_instalacion:
+        raise HTTPException(409, "Tu parte es la entrega: toca «Entregué el equipo». El servicio lo cierra el técnico al instalar")
     falta = svc.faltantes_cierre(o)
     if falta:
         raise HTTPException(422, {"mensaje": "Completa el checklist y las fotos antes de cerrar", "faltan": falta})
@@ -528,7 +579,20 @@ def completar(orden_id: int, body: Cierre | None = None, user: User = Depends(so
         raise HTTPException(422, f"Código de cierre incorrecto. Te quedan {quedan} intento(s)")
     svc.marcar_completada(db, o, user)
     db.commit()
-    return svc.vista(o, "tecnico")
+    return vista_pro(o, user)
+
+
+@router.post("/ordenes/{orden_id}/entregar")
+def entregar(orden_id: int, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
+    """El conductor cierra su parte (checklist y foto de la entrega): sigue el técnico con la instalación."""
+    o = obtener(db, orden_id, user)
+    if not o.dividida:
+        raise HTTPException(409, "Esta orden la cierra la misma cuadrilla al terminar el servicio")
+    exigir_turno(o, user)
+    svc.exigir_estado(o, "en_progreso")
+    svc.entregar(db, o, user)
+    db.commit()
+    return vista_pro(o, user)
 
 
 class Disponible(BaseModel):

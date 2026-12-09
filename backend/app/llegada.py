@@ -21,7 +21,7 @@ import statistics
 import urllib.parse
 import urllib.request
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from . import config
@@ -131,7 +131,7 @@ def _punto_cliente(o: Orden) -> tuple[float, float]:
 
 
 def _punto_tecnico(o: Orden) -> tuple[float, float] | None:
-    t = o.tecnico
+    t = o.en_turno  # con conductor y técnico por separado, el que va en camino ahora
     if not t:
         return None
     if t.lat_actual is not None and t.ubicacion_en and (ahora() - t.ubicacion_en).total_seconds() <= MINUTOS_SIN_SENAL * 60:
@@ -166,8 +166,8 @@ def llegada_automatica(db: Session, t, lat: float, lng: float) -> list[Orden]:
     """Cada vez que llega la ubicación del profesional: si está en la puerta del cliente, la llegada se marca sola."""
     from . import ordenes as svc
     hechas = []
-    for o in db.scalars(select(Orden).where(Orden.tecnico_id == t.id, Orden.estado == "en_ruta")).all():
-        if en_la_puerta(o, lat, lng):
+    for o in db.scalars(select(Orden).where(or_(Orden.tecnico_id == t.id, Orden.instalador_id == t.id), Orden.estado == "en_ruta")).all():
+        if o.en_turno_id == t.id and en_la_puerta(o, lat, lng):
             svc.marcar_llegada(db, o, None, "Llegada confirmada por ubicación (está en la casa del cliente)", auto=True)
             hechas.append(o)
     return hechas
@@ -182,7 +182,7 @@ def cerrar_viaje(db: Session, o: Orden, auto: bool = False) -> None:
         return
     real = (ahora() - o.salida_en).total_seconds() / 60
     est = ((o.eta_prometida or o.salida_en) - o.salida_en).total_seconds() / 60
-    db.add(Viaje(orden_id=o.id, tecnico_id=o.tecnico_id, zona=o.zona, hora=local(o.salida_en).hour, km=o.distancia_salida or 0.0,
+    db.add(Viaje(orden_id=o.id, tecnico_id=o.en_turno_id, zona=o.zona, hora=local(o.salida_en).hour, km=o.distancia_salida or 0.0,
                  minutos_real=round(real, 1), minutos_estimados=round(est, 1), fuente=o.eta_fuente, llegada_auto=auto))
 
 
@@ -193,7 +193,7 @@ def terminar_servicio(db: Session, o: Orden) -> None:
     if v.get("llego_en"):
         minutos = round((ahora() - dt.datetime.fromisoformat(v["llego_en"].rstrip("Z"))).total_seconds() / 60, 1)
         v["minutos_servicio"] = minutos
-        db.add(TiempoServicio(orden_id=o.id, tecnico_id=o.tecnico_id, tipo_servicio=o.tipo_servicio, articulos=len(o.articulos),
+        db.add(TiempoServicio(orden_id=o.id, tecnico_id=o.en_turno_id, tipo_servicio=("instalacion" if o.en_instalacion else "traslado") if o.dividida else o.tipo_servicio, articulos=len(o.articulos),
                               grande=es_grande(o), tipo_inmueble=o.tipo_inmueble, piso=o.piso, ascensor=o.ascensor,
                               minutos=minutos, llegada_auto=bool(v.get("llegada_auto"))))
     v.update({"nivel": "ok", "texto": "Servicio culminado"})
@@ -323,12 +323,18 @@ def vigilar(db: Session) -> int:
                 if dentro >= normal + MARGEN_SERVICIO:
                     _alarma(db, o, "servicio_largo", "atencion", f"El servicio lleva {round(dentro)} min (lo normal son {normal})"); n += 1
             continue
+        if o.en_instalacion and o.estado != "en_ruta":
+            # El conductor ya entregó: el técnico debería salir a instalar a más tardar en 45 minutos
+            if o.entrega_en and ahora_ - o.entrega_en >= dt.timedelta(minutes=45):
+                _alarma(db, o, "no_salio_instalar", "alerta", "El técnico no ha salido a instalar y el equipo ya se entregó"); n += 1
+            continue
         if o.estado != "en_ruta":
             # ¿Ya debería haber salido? Cita menos lo que tarda en llegar, menos 15 minutos de margen
             ini = _inicio_cita(o)
-            if not ini or not o.tecnico:
+            if not ini or not o.en_turno:
                 continue
-            desde = _punto_tecnico(o) or (o.tecnico.lat if o.tecnico.lat is not None else o.tienda.lat, o.tecnico.lng if o.tecnico.lng is not None else o.tienda.lng)
+            t = o.en_turno
+            desde = _punto_tecnico(o) or (t.lat if t.lat is not None else o.tienda.lat, t.lng if t.lng is not None else o.tienda.lng)
             minutos, _ = eta_minutos(db, desde, _punto_cliente(o), o.zona, usar_google=False)
             if ahora_ >= ini - dt.timedelta(minutes=minutos + 15):
                 _alarma(db, o, "no_salio", "alerta", "No ha salido y la cita está cerca"); n += 1
