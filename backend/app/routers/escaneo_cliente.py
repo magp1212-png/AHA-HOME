@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import config
 from .. import ordenes as svc
 from ..db import get_db
 from ..deps import require
@@ -94,10 +95,13 @@ def _sin_contar(db: Session, token: str) -> Tienda | None:
 def candidatas(db: Session, tienda: Tienda, user: User) -> list[Orden]:
     """Las órdenes de esa tienda que el cliente puede recibir: recientes, sin aprobar y con su teléfono o su cédula."""
     desde = ahora() - VENTANA - VIGENCIA
-    ords = db.scalars(select(Orden).where(Orden.tienda_id == tienda.id, Orden.cliente_escaneo_en.is_(None),
-                                          Orden.estado.notin_(CERRADAS), Orden.es_prueba.is_(False),
-                                          (Orden.creado >= desde) | (Orden.habilitada_cliente_en >= desde))
-                      .order_by(Orden.id.desc())).all()
+    filtro = [Orden.tienda_id == tienda.id, Orden.cliente_escaneo_en.is_(None), Orden.estado.notin_(CERRADAS),
+              (Orden.creado >= desde) | (Orden.habilitada_cliente_en >= desde)]
+    # Las órdenes de una cuenta de prueba nacen marcadas «de prueba» (fuera de finanzas y estadísticas). Esa misma
+    # cuenta sí debe poder recibirlas en su app; el resto de los clientes solo ve órdenes reales.
+    if not config.es_cuenta_prueba(db, user.email, user.telefono):
+        filtro.append(Orden.es_prueba.is_(False))
+    ords = db.scalars(select(Orden).where(*filtro).order_by(Orden.id.desc())).all()
     tel, ced = _digitos(user.telefono), _digitos(user.cedula)
     return [o for o in ords if habilitada(o) and o.cliente_id in (None, user.id)
             and ((tel and _digitos(o.cliente_telefono) == tel) or (ced and _digitos(o.cliente_documento) == ced))]

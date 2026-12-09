@@ -43,6 +43,9 @@ export type Orden = {
   residuos: { retirar: boolean; aplica: boolean; puede_cambiar: boolean };
   inspeccion: { requerida: boolean; fecha: string; franja: string; costo: string; pagada_en_tienda: boolean };
   presupuesto: Presupuesto | null; listo_para_instalar: boolean;
+  // conductor y técnico por separado (traslado e instalación): qué le toca a quien mira y si ya es su turno
+  mi_parte?: "todo" | "traslado" | "instalacion"; mi_parte_texto?: string; mi_turno?: boolean; parte_hecha?: boolean; espera?: string;
+  division?: { fase: "traslado" | "instalacion"; fase_texto: string } | null;
   reprogramar: { puede: boolean; motivo: string; horas_antes: number; limite: string | null };
   penalidad: { estado: "pendiente" | "pago_registrado" | "pagada" | "exonerada"; motivo: string; monto: string; por_definir: boolean;
                metodo: string | null; referencia: string } | null;

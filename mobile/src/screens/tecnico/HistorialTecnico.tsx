@@ -7,7 +7,7 @@ import { MenuTecnico } from "../../menus";
 import { Aviso, C, Cargando, Etiqueta, Pantalla, Seccion, superficie, tonoEstado } from "../../ui";
 
 type Ganancia = { servicio: string; inspeccion: string; materiales: string; propina: string; total: string; total_con_propina: string;
-  estado: string; pagada: boolean; pagada_el: string | null; referencia: string; banco: string };
+  estado: string; pagada: boolean; pagada_el: string | null; referencia: string; banco: string; parte?: string };
 type Fila = { id: number; codigo: string; fecha: string; franja: string; estado: string; estado_texto: string; tipo_servicio_texto: string;
   cliente: string; zona: string; tienda: string; articulos: string[]; ayudantes: string[]; calificacion: number | null; ganancia: Ganancia | null };
 type Historial = { desde: string; hasta: string; ordenes: Fila[];
@@ -114,7 +114,7 @@ export default function HistorialTecnico() {
                 <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={{ color: C.texto, fontWeight: "900" }}>{o.codigo}</Text>
-                    <Text style={{ color: C.gris, fontSize: 13 }}>{fecha(o.fecha)} · {o.franja.replace("-", " – ")} · {o.tipo_servicio_texto}</Text>
+                    <Text style={{ color: C.gris, fontSize: 13 }}>{fecha(o.fecha)} · {o.franja.replace("-", " – ")} · {o.tipo_servicio_texto}{g?.parte ? ` · ${g.parte}` : ""}</Text>
                     <Text style={{ color: C.texto, fontSize: 13.5 }} numberOfLines={abierto ? undefined : 1}>{o.cliente} · {o.articulos.join(", ")}</Text>
                   </View>
                   <View style={{ alignItems: "flex-end", gap: 4 }}>

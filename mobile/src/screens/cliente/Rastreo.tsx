@@ -96,7 +96,9 @@ function CodigoCierre({ o, onCambio, children }: { o: Orden; onCambio: (o: Orden
         <Text style={{ color: C.blanco, fontSize: 15, fontWeight: "800" }}>Tu código venció. Pide otro para cerrar el servicio.</Text>
       )}
       <Text style={{ color: "#DCDEF0", fontSize: 13.5 }}>
-        Díctaselo al técnico para cerrar el servicio. También está en tus notificaciones y en tu correo. ¿No estás en casa? Envíaselo por el chat.
+        {o.division?.fase === "traslado" ? "Díctaselo al conductor para cerrar la entrega. Guárdalo: el técnico que instala después cierra con este mismo código."
+          : o.division?.fase === "instalacion" ? "Es el mismo código de la entrega: díctaselo al técnico para cerrar la instalación."
+          : "Díctaselo al técnico para cerrar el servicio."} También está en tus notificaciones y en tu correo. ¿No estás en casa? Envíaselo por el chat.
       </Text>
       {c.token ? <Boton titulo="Enviar el código por el chat" tipo="lima" icono="chatbubble-ellipses" onPress={enviar} /> : null}
       <Boton titulo={puedePedir ? "Pedir otro código" : "Pedir otro código (espera un minuto)"} tipo="secundario" icono="refresh" onPress={otro} deshabilitado={!puedePedir} />

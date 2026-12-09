@@ -414,10 +414,35 @@ class Orden(Base):
     liq_cuenta_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     liq_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     liq_por: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Conductor y técnico por separado (solo «traslado e instalación»): el principal (tecnico_id) es el conductor que retira
+    # y entrega; el instalador llega después con su propia salida, llegada y cierre. Cada uno cobra su parte.
+    instalador_id: Mapped[int | None] = mapped_column(ForeignKey("tecnicos.id"), nullable=True)
+    entrega_en: Mapped[dt.datetime | None] = mapped_column(DateTime)       # el conductor entregó: empieza el turno del técnico
+    liq_instalador: Mapped[dict] = mapped_column(JSON, default=dict)       # liquidación del técnico (los mismos datos que liq_*)
 
     tienda: Mapped[Tienda] = relationship()
-    tecnico: Mapped[Tecnico | None] = relationship()
+    tecnico: Mapped[Tecnico | None] = relationship(foreign_keys=[tecnico_id])
+    instalador: Mapped[Tecnico | None] = relationship(foreign_keys=[instalador_id])
     ayudantes: Mapped[list[Tecnico]] = relationship(secondary=orden_ayudantes)
+
+    @property
+    def dividida(self) -> bool:
+        """El traslado lo hace el conductor y la instalación otro profesional."""
+        return bool(self.instalador_id) and self.instalador_id != self.tecnico_id and self.tipo_servicio == "traslado_instalacion"
+
+    @property
+    def en_instalacion(self) -> bool:
+        """Orden dividida con la entrega hecha: ahora trabaja el técnico."""
+        return self.dividida and self.entrega_en is not None
+
+    @property
+    def en_turno(self) -> "Tecnico | None":
+        """Quién trabaja la orden ahora (el que sale, llega y cierra)."""
+        return self.instalador if self.en_instalacion else self.tecnico
+
+    @property
+    def en_turno_id(self) -> int | None:
+        return self.instalador_id if self.en_instalacion else self.tecnico_id
     articulos: Mapped[list["Articulo"]] = relationship(back_populates="orden", order_by="Articulo.id", cascade="all, delete-orphan")
     presupuestos: Mapped[list["Presupuesto"]] = relationship(back_populates="orden", order_by="Presupuesto.id")
     eventos: Mapped[list["Evento"]] = relationship(back_populates="orden", order_by="Evento.id")
