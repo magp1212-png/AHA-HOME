@@ -986,7 +986,8 @@
     main.innerHTML += `<div class="tabs ch-tabs">${[["vivo", "🟢 Chats en vivo · cliente ↔ profesional"], ["directos", "Mensajes directos con soporte"]].map(([k, t]) => `<button data-mt="${k}" class="${S.msgTab === k ? "on" : ""}">${t}</button>`).join("")}</div>`;
     // por delegación: la pantalla se sigue dibujando debajo (innerHTML +=) y los botones no pierden su acción
     main.onclick = (e) => { const b = e.target.closest("[data-mt]"); if (!b || b.dataset.mt === S.msgTab) return; if (b.dataset.mt !== "vivo") soltarChat(); S.msgTab = b.dataset.mt; pintar(true); };
-    if (S.msgTab === "directos") return tabla(main, "mensajeria");
+    if (S.msgTab === "directos") return directos(main);
+    soltarDirectos();
     main.innerHTML += `<div class="ch-wrap"><div class="card quieta ch-lista"><div class="ch-fil">${[["activos", "En curso"], ["todos", "Todos"]].map(([k, t]) => `<button data-cf="${k}" class="${S.ch.filtro === k ? "on" : ""}">${t}</button>`).join("")}
         <input id="ch-q" placeholder="⌕ Orden, cliente o profesional" value="${esc(S.ch.q)}"></div><div id="ch-items"><div class="total" style="padding:14px">Cargando…</div></div></div>
       <div class="card quieta ch-conv" id="ch-conv"><div class="ch-vacio"><div style="font-size:34px">💬</div><b>Elige una conversación</b><span class="total">Al abrirla, el cliente y el profesional ven en su chat que el equipo de soporte la está monitoreando.</span></div></div></div>`;
@@ -1059,6 +1060,90 @@
     await lista();
     if (S.ch.sel) { const id = S.ch.sel; S.ch.sel = null; await abrir(id); }
     else { clearInterval(S.chTimer); S.chTimer = setInterval(() => { if (location.hash !== "#mensajeria" || S.msgTab !== "vivo") { clearInterval(S.chTimer); return; } lista(); }, 6000); }
+  }
+
+  // ---------- Centro de soporte › Mensajería › Mensajes directos con soporte ----------
+  // Cada cliente, profesional o caja tiene su conversación con AHA HOME (aparte de las órdenes). A la izquierda las
+  // conversaciones (emergencias sin leer primero); a la derecha el chat para responder. Se actualiza solo.
+  S.dm = S.dm || { filtro: "todos", q: "", sel: null, n: 0 };
+  const ROL_DM = { cliente: "Cliente", "técnico": "Profesional", ayudante: "Ayudante", caja: "Caja" };
+  const ICONO_DM = { cliente: "🙋", "técnico": "🔧", ayudante: "🧰", caja: "🏬" };
+  const cuandoDm = (x) => { if (!x) return ""; const d = new Date(x), hoy = new Date(); return d.toDateString() === hoy.toDateString() ? hhmm(x) : d.toLocaleDateString("es-VE", { day: "numeric", month: "short" }); };
+  function soltarDirectos() { clearInterval(S.dmTimer); S.dmTimer = null; }
+  async function directos(main) {
+    soltarDirectos();
+    main.innerHTML += `<div class="ch-wrap"><div class="card quieta ch-lista"><div class="ch-fil">${[["todos", "Todas"], ["sin_leer", "Sin leer"], ["emergencia", "🚨 Emergencias"], ["cliente", "Clientes"], ["técnico", "Profesionales"], ["caja", "Caja"]]
+        .map(([k, t]) => `<button data-df="${k}" class="${S.dm.filtro === k ? "on" : ""}">${t}</button>`).join("")}
+        <input id="dm-q" placeholder="⌕ Nombre, teléfono o mensaje" value="${esc(S.dm.q)}"></div><div id="dm-items"><div class="total" style="padding:14px">Cargando…</div></div></div>
+      <div class="card quieta ch-conv" id="dm-conv"><div class="ch-vacio"><div style="font-size:34px">✉️</div><b>Elige una conversación</b><span class="total">Aquí escriben a AHA HOME los clientes, los profesionales y las cajas desde «Comunicación directa con AHA HOME» de su app. Tu respuesta les llega como notificación.</span></div></div></div>`;
+    main.querySelectorAll("[data-df]").forEach((b) => (b.onclick = () => { S.dm.filtro = b.dataset.df; main.querySelectorAll("[data-df]").forEach((x) => x.classList.toggle("on", x === b)); lista(); }));
+    let tq; $("#dm-q").oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { S.dm.q = e.target.value; lista(); }, 250); };
+    const sinAc = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+    async function lista() {
+      const box = $("#dm-items"); if (!box) return;
+      let ls;
+      try { ls = await api("/supervisor/soporte"); } catch (e) { box.innerHTML = `<p class="error" style="padding:14px">${esc(e.message)}</p>`; return; }
+      if (!$("#dm-items")) return;
+      const q = sinAc(S.dm.q).trim(), f = S.dm.filtro;
+      const vis = ls.filter((c) => (f === "todos" || (f === "sin_leer" && c.no_leidos) || (f === "emergencia" && c.tema === "emergencia") || c.rol === f)
+        && (!q || sinAc(`${c.nombre} ${c.telefono || ""} ${c.ultimo} ${c.detalle || ""}`).includes(q)));
+      S.dm.n = ls.reduce((s, c) => s + (c.no_leidos ? 1 : 0), 0);
+      const tab = document.querySelector('[data-mt="directos"]'); if (tab) tab.innerHTML = `Mensajes directos con soporte${S.dm.n ? ` <span class="cuenta">${S.dm.n}</span>` : ""}`;
+      box.innerHTML = vis.map((c) => `<button class="ch-item ${S.dm.sel === c.hilo_id ? "on" : ""} ${c.emergencia ? "dm-urg" : ""}" data-dm="${c.hilo_id}">
+          <div class="ch-it1"><b>${ICONO_DM[c.rol] || "💬"} ${esc(c.nombre)}</b>${c.emergencia ? '<span class="est mal">🚨 Emergencia</span>' : ""}<span class="total">${cuandoDm(c.creado)}</span></div>
+          <div class="ch-it2"><span class="total">${esc(ROL_DM[c.rol] || c.rol)}${c.detalle ? ` · ${esc(c.detalle)}` : ""}${c.tema_texto ? ` · ${esc(c.tema_texto)}` : ""}</span></div>
+          <div class="ch-it3"><span>${c.ultimo_de_equipo ? `<b>${c.ultimo_mio ? "Tú" : "AHA HOME"}:</b> ` : ""}${esc(c.ultimo)}</span>${c.no_leidos ? `<span class="cuenta">${c.no_leidos}</span>` : ""}</div></button>`).join("")
+        || `<div class="total" style="padding:18px;text-align:center">${ls.length ? "Ninguna conversación con ese filtro." : "Todavía nadie ha escrito a soporte."}</div>`;
+      box.querySelectorAll("[data-dm]").forEach((b) => (b.onclick = () => abrir(Number(b.dataset.dm))));
+    }
+
+    const burbuja = (m, con) => m.sistema ? `<div class="ch-sis">${esc(m.texto)}<small>${cuandoDm(m.creado)} ${hhmm(m.creado)}</small></div>`
+      : `<div class="ch-b ${m.control || m.mio ? "dm-eq" : ""}"><div class="ch-de">${m.control || m.mio ? `${esc(m.autor || "AHA HOME")} · Soporte AHA HOME${m.mio ? " (tú)" : ""}` : `${esc(con.nombre)} · ${esc(ROL_DM[con.rol] || con.rol)}`}${m.tema_texto ? ` · <b>${esc(m.tema_texto)}</b>` : ""}</div>
+          ${m.foto ? `<a href="${esc(m.foto)}" target="_blank"><img src="${esc(m.foto)}" alt="Foto enviada"></a>` : ""}${m.texto ? `<div>${esc(m.texto)}</div>` : ""}<small>${cuandoDm(m.creado) === hhmm(m.creado) ? hhmm(m.creado) : `${cuandoDm(m.creado)} · ${hhmm(m.creado)}`}</small></div>`;
+
+    let ultimoId = 0;
+    async function refrescar(forzar) {
+      if (!S.dm.sel) return;
+      const id = S.dm.sel;
+      const v = await api(`/supervisor/soporte/${id}`).catch((e) => ({ error: e.message }));
+      const conv = $("#dm-conv"); if (!conv || S.dm.sel !== id) return;
+      if (v.error) { conv.innerHTML = `<p class="error" style="padding:18px">${esc(v.error)}</p>`; return; }
+      const ult = v.mensajes.length ? v.mensajes[v.mensajes.length - 1].id : 0;
+      if (!forzar && ult === ultimoId) return;
+      ultimoId = ult;
+      const borrador = $("#dm-txt")?.value || "", c = v.con;
+      conv.innerHTML = `<div class="ch-cab"><div style="flex:1;min-width:0"><div class="ch-t"><b>${ICONO_DM[c.rol] || "💬"} ${esc(c.nombre)}</b> <span class="est neutro">${esc(ROL_DM[c.rol] || c.rol)}</span>${c.detalle ? ` <span class="total">${esc(c.detalle)}</span>` : ""}</div>
+          <div class="ch-part">${c.telefono ? `<span>📞 <a href="tel:${esc(c.telefono)}">${esc(c.telefono)}</a></span>` : ""}${c.perfil ? `<span><a href="#${esc(c.perfil)}">Ver perfil ›</a></span>` : ""}<span class="total">${v.mensajes.length} mensaje${v.mensajes.length === 1 ? "" : "s"}</span></div></div></div>
+        <div class="ch-msgs" id="dm-msgs">${v.mensajes.map((m) => burbuja(m, c)).join("") || `<div class="total" style="text-align:center;margin-top:20px">Sin mensajes todavía.</div>`}</div>
+        <div class="ch-rap">${["Hola, te habla el equipo de AHA HOME. ¿En qué te ayudamos?", "Estamos revisando tu caso", "Te llamamos en un momento", "Ya quedó resuelto. ¿Necesitas algo más?"].map((t) => `<button data-rap="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+        <div class="ch-pie"><textarea id="dm-txt" rows="1" placeholder="Responder como soporte de AHA HOME… (le llega como notificación)"></textarea><button class="btn pri" id="dm-env">Enviar</button></div><p class="error" id="dm-err"></p>`;
+      const box = $("#dm-msgs"); box.scrollTop = box.scrollHeight;
+      const txt = $("#dm-txt"); if (borrador) { txt.value = borrador; txt.focus(); }
+      const env = async (texto) => {
+        texto = (texto || "").trim(); if (!texto) return;
+        const b = $("#dm-env"); b.disabled = true;
+        try { await api(`/supervisor/soporte/${id}`, { body: { texto } }); const t = $("#dm-txt"); if (t) t.value = ""; await refrescar(true); lista(); }
+        catch (e) { const er = $("#dm-err"); if (er) er.textContent = e.message; }
+        finally { const b2 = $("#dm-env"); if (b2) b2.disabled = false; }
+      };
+      $("#dm-env").onclick = () => env(txt.value);
+      txt.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); env(txt.value); } };
+      conv.querySelectorAll("[data-rap]").forEach((b) => (b.onclick = () => env(b.dataset.rap)));
+    }
+
+    async function abrir(id) {
+      S.dm.sel = id; ultimoId = -1;
+      $("#dm-items")?.querySelectorAll("[data-dm]").forEach((b) => b.classList.toggle("on", Number(b.dataset.dm) === id));
+      await refrescar(true); lista();
+    }
+
+    await lista();
+    if (S.dm.sel) await abrir(S.dm.sel);
+    S.dmTimer = setInterval(() => {
+      if (location.hash !== "#mensajeria" || S.msgTab !== "directos" || !$("#dm-items")) return soltarDirectos();
+      refrescar(); lista();
+    }, 5000);
   }
 
   // ---------- Banners y aliados: se manejan completos desde aquí (también para la app del profesional) ----------
