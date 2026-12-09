@@ -5,6 +5,7 @@ temas de temporada. Filtros: período (días), tienda, franquicia y zona. Las ó
 """
 import datetime as dt
 import math
+import unicodedata
 from collections import Counter, defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,6 +19,7 @@ from ..models import (CARACAS, TIPO_SERVICIO_TEXTO, ZONAS, Banner, CampanaPush, 
 from ..municipios import MUNICIPIOS
 from ..periodo import rango
 from ..ventas_avisos import tipo_de
+from ..codigos import cliente as codigos_cli
 
 router = APIRouter(prefix="/marketing", tags=["marketing"])
 
@@ -309,3 +311,149 @@ def resumen(dias: int = 30, desde: str | None = None, hasta: str | None = None, 
             "opciones": {"tiendas": [{"id": t.id, "nombre": t.nombre, "franquicia_id": t.franquicia_id} for t in tiendas.values() if not t.eliminada_en],
                          "franquicias": [{"id": k, "nombre": v} for k, v in franq.items()], "zonas": list(ZONAS)},
             "captacion": captacion, "ventas": ventas, "campanas": campanas, "satisfaccion": satisfaccion, "franquicias": franquicias}
+
+
+# ---------- Trazabilidad: el recorrido de cada cliente hasta AHA HOME ----------
+# Para cada cliente que llegó en el período: por dónde llegó (canal de «¿Cómo nos conociste?», si se registró solo en
+# la app, si lo registró la caja o el panel, en qué tienda y con qué código promocional), y hasta dónde avanzó:
+# primera orden, servicio completado, calificación y recompra. Un cliente es su teléfono (igual que en Captación).
+# Las órdenes de prueba no cuentan. Marketing no ve el teléfono completo ni la cédula.
+ETAPAS = ["Primer contacto", "Primera orden", "Servicio completado", "Calificó", "Volvió a comprar"]
+SIN_CUENTA = "sin_cuenta"
+
+
+def _tel_oculto(t: str | None) -> str:
+    d = "".join(ch for ch in (t or "") if ch.isdigit())
+    return f"…{d[-4:]}" if len(d) >= 4 else ""
+
+
+def _personas(db: Session) -> tuple[dict, dict, dict]:
+    """Agrupa clientes y órdenes por persona. Devuelve (personas, órdenes por persona, tiendas)."""
+    tiendas = {t.id: t for t in db.scalars(select(Tienda))}
+    personas: dict[str, dict] = {}
+    for u in db.scalars(select(User).where(User.rol == "cliente", User.eliminado_en.is_(None))):
+        k = _tel(u.telefono) or f"u{u.id}"
+        personas[k] = {"clave": f"u{u.id}", "user": u, "primero": u.creado, "origen": "panel" if u.creado_por else "app"}
+    ords_de: dict[str, list[Orden]] = defaultdict(list)
+    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False)).order_by(Orden.creado)):
+        k = _tel(o.cliente_telefono) or f"o{o.id}"
+        ords_de[k].append(o)
+        p = personas.get(k)
+        if p is None:
+            personas[k] = {"clave": f"o{o.id}", "user": None, "primero": o.creado, "origen": "caja"}
+        elif o.creado < p["primero"]:
+            p["primero"], p["origen"] = o.creado, "caja"
+    return personas, ords_de, tiendas
+
+
+def _recorrido(p: dict, ords: list[Orden], tiendas: dict) -> dict:
+    u: User | None = p["user"]
+    validas = [o for o in ords if o.estado != "cancelado"]
+    primera = ords[0] if ords else None
+    completas = [o for o in ords if o.estado == "completado"]
+    calificadas = [o for o in completas if o.calificacion]
+    etapa = 0
+    if primera:
+        etapa = 1
+    if completas:
+        etapa = 2
+    if calificadas:
+        etapa = 3
+    if len(validas) >= 2:
+        etapa = 4
+    canal = (u.como_nos_conocio or "") if u else SIN_CUENTA
+    tienda = tiendas.get(primera.tienda_id) if primera else None
+    codigo = next((o.descuento_codigo.upper() for o in ords if o.descuento_codigo), "")
+    return {
+        "clave": p["clave"], "nombre": (u.nombre if u else (primera.cliente_nombre if primera else "")) or "Sin nombre",
+        "codigo": codigos_cli(u) if u else "", "telefono": _tel_oculto(u.telefono if u else (primera.cliente_telefono if primera else "")),
+        "canal": canal, "canal_texto": "Sin cuenta en la app" if canal == SIN_CUENTA else CANALES.get(canal, canal),
+        "origen": p["origen"], "origen_texto": ORIGEN.get(p["origen"], p["origen"]), "cuenta_app": bool(u and not u.creado_por),
+        "primer_contacto": p["primero"].isoformat() + "Z", "tienda": tienda.nombre if tienda else "", "tienda_id": tienda.id if tienda else None,
+        "franquicia_id": tienda.franquicia_id if tienda else None, "zona": primera.zona if primera else "",
+        "codigo_promo": codigo,
+        "primera_orden": primera.creado.isoformat() + "Z" if primera else None,
+        "dias_a_primera": max(0, (primera.creado - p["primero"]).days) if primera else None,
+        "completado": completas[0].completado_en.isoformat() + "Z" if completas and completas[0].completado_en else None,
+        "calificacion": calificadas[0].calificacion if calificadas else None,
+        "ordenes": len(validas), "vendido_usd": _usd(sum(_monto(o) for o in validas)),
+        "etapa": etapa, "etapa_texto": ETAPAS[etapa],
+    }
+
+
+@router.get("/trazabilidad")
+def trazabilidad(dias: int = 30, desde: str | None = None, hasta: str | None = None, tienda_id: int | None = None, franquicia_id: int | None = None,
+                 zona: str = "", canal: str = "", etapa: int | None = None, q: str = "", user: User = Depends(marketing), db: Session = Depends(get_db)):
+    """Los clientes que llegaron en el período, con su recorrido, y el embudo de cada canal."""
+    ini, fin, d0, d1 = rango(desde, hasta, dias)
+    personas, ords_de, tiendas = _personas(db)
+    filas = []
+    for k, p in personas.items():
+        if not ini <= p["primero"] < fin:
+            continue
+        r = _recorrido(p, ords_de.get(k, []), tiendas)
+        # los filtros de tienda, franquicia y zona miran dónde llegó el cliente (su primera orden)
+        if (tienda_id and r["tienda_id"] != tienda_id) or (franquicia_id and r["franquicia_id"] != franquicia_id) or (zona and r["zona"] != zona):
+            continue
+        filas.append(r)
+    # Embudo por canal (antes de filtrar por canal, etapa o búsqueda)
+    por_canal: dict[str, list[dict]] = defaultdict(list)
+    for r in filas:
+        por_canal[r["canal"]].append(r)
+    def embudo(rs: list[dict]) -> dict:
+        n = len(rs)
+        llegaron = [r for r in rs if r["etapa"] >= 1]
+        dias = _prom([r["dias_a_primera"] for r in llegaron if r["dias_a_primera"] is not None])
+        return {"clientes": n, "primera_orden": len(llegaron), "completado": sum(1 for r in rs if r["etapa"] >= 2),
+                "califico": sum(1 for r in rs if r["etapa"] >= 3), "recompra": sum(1 for r in rs if r["etapa"] >= 4),
+                "pct_primera": _pct(len(llegaron), n), "pct_completado": _pct(sum(1 for r in rs if r["etapa"] >= 2), n),
+                "pct_recompra": _pct(sum(1 for r in rs if r["etapa"] >= 4), n),
+                "vendido_usd": _usd(sum(float(r["vendido_usd"]) * 100 for r in rs)),
+                "dias_a_primera": None if dias is None else round(dias, 1)}
+    canales = sorted(({"canal": k, "canal_texto": rs[0]["canal_texto"], **embudo(rs)} for k, rs in por_canal.items()), key=lambda x: -x["clientes"])
+    total = embudo(filas)
+    def sin(t: str) -> str:  # sin acentos ni mayúsculas, para el buscador
+        return "".join(c for c in unicodedata.normalize("NFD", t or "").lower() if not unicodedata.combining(c))
+    qq = sin(q).strip()
+    canal = "" if canal == "sin_responder" else canal or None  # «Sin responder» es el canal vacío
+    lista = [r for r in filas if (canal is None or r["canal"] == canal) and (etapa is None or r["etapa"] == etapa)
+             and (not qq or qq in sin(f"{r['nombre']} {r['codigo']} {r['tienda']} {r['codigo_promo']}"))]
+    lista.sort(key=lambda r: r["primer_contacto"], reverse=True)
+    return {"desde": d0.isoformat(), "hasta": d1.isoformat(), "total": total, "canales": canales,
+            "etapas": [{"etapa": i, "texto": t, "n": sum(1 for r in filas if r["etapa"] == i)} for i, t in enumerate(ETAPAS)],
+            "opciones_canal": [{"clave": k, "texto": v} for k, v in CANALES.items() if k] + [{"clave": "sin_responder", "texto": "Sin responder"}, {"clave": SIN_CUENTA, "texto": "Sin cuenta en la app"}],
+            "clientes": lista[:500], "mostrados": min(len(lista), 500), "encontrados": len(lista)}
+
+
+@router.get("/trazabilidad/{clave}")
+def recorrido_cliente(clave: str, user: User = Depends(marketing), db: Session = Depends(get_db)):
+    """La línea de tiempo de un cliente: cómo llegó y cada paso con AHA HOME."""
+    personas, ords_de, tiendas = _personas(db)
+    k, p = next(((k, p) for k, p in personas.items() if p["clave"] == clave), (None, None))
+    if p is None:
+        raise HTTPException(404, "Cliente no encontrado")
+    ords = ords_de.get(k, [])
+    r = _recorrido(p, ords, tiendas)
+    ev: list[dict] = []
+    def paso(en, tipo, titulo, detalle=""):
+        if en:
+            ev.append({"en": en.isoformat() + "Z", "tipo": tipo, "titulo": titulo, "detalle": detalle})
+    u = p["user"]
+    if u:
+        paso(u.creado, "registro", "Lo registró el panel" if u.creado_por else "Se registró en la app",
+             f"¿Cómo nos conociste?: {r['canal_texto']}" if not u.creado_por else "")
+    for o in ords:
+        t = tiendas.get(o.tienda_id)
+        serv = TIPO_SERVICIO_TEXTO.get(o.tipo_servicio, o.tipo_servicio)
+        paso(o.creado, "orden", f"Orden {o.codigo} en la caja", " · ".join(x for x in (t.nombre if t else "", serv, f"${_usd(_monto(o))}",
+                                                                                        f"código {o.descuento_codigo.upper()}" if o.descuento_codigo else "") if x))
+        paso(o.cliente_escaneo_en, "qr", f"Aprobó {o.codigo} en su app", "Escaneó el QR de la caja")
+        paso(o.cliente_rechazo_en if not o.cliente_escaneo_en else None, "rechazo", f"Rechazó {o.codigo} en su app", o.cliente_rechazo_motivo or "")
+        paso(o.completado_en, "completado", f"Servicio {o.codigo} completado", serv)
+        if o.calificacion:
+            paso(o.completado_en or o.creado, "calificacion", f"Calificó {o.codigo} con {o.calificacion} ★", (o.comentario or "")[:200])
+        if o.estado == "cancelado":
+            fin_o = db.scalar(select(Evento.creado).where(Evento.orden_id == o.id, Evento.estado == "cancelado").order_by(Evento.id.desc()).limit(1))
+            paso(fin_o or o.creado, "cancelado", f"Orden {o.codigo} cancelada")
+    ev.sort(key=lambda e: e["en"])
+    return {**r, "eventos": ev}

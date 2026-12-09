@@ -11,7 +11,7 @@
   async function api(ruta, opts = {}) {
     const r = await fetch(ruta, { method: opts.method || (opts.body ? "POST" : "GET"), headers: { "Content-Type": "application/json", ...(S.token ? { Authorization: "Bearer " + S.token } : {}), ...(S.sesion ? { "X-Sesion": S.sesion } : {}), ...(opts.headers || {}) },
       body: opts.body ? JSON.stringify(opts.body) : undefined });
-    if (r.status === 401) { salir(); throw new Error("Inicia sesión de nuevo"); }
+    if (r.status === 401) { const d = await r.clone().json().catch(() => ({})); if (S.token && /inactividad|se cerró/.test(d.detail || "")) S.avisoLogin = d.detail; salir(); throw new Error("Inicia sesión de nuevo"); }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(typeof j.detail === "string" ? j.detail : j.detail?.mensaje || "No se pudo completar"); e.api = true; e.detalle = typeof j.detail === "object" ? j.detail : null; throw e; }
     return j;
@@ -21,6 +21,54 @@
       body: JSON.stringify({ tipo: "cierre_sesion", texto: "Cerró sesión" }) }).catch(() => {});
     localStorage.removeItem("ahahome.panel.token"); localStorage.removeItem("ahahome.panel.sesion"); localStorage.removeItem("ahahome.panel.grupos"); S.gAbiertos = new Set(); S.token = null; S.sesion = ""; S.yo = null; pintar();
   }
+  // ---------- Cierre de sesión por inactividad (15 minutos) ----------
+  // Cuenta como actividad solo lo que hace la persona (mouse, teclado, rueda, pantalla táctil); las consultas
+  // automáticas del panel no. Un minuto antes avisa con «Seguir conectado». Vale para todas las pestañas abiertas:
+  // la última actividad se comparte por localStorage. Al servidor le avisa su presencia como mucho una vez por minuto,
+  // así el Departamento de sistemas ve en tiempo real quién está dentro.
+  const INACTIVO_MS = 15 * 60000, AVISO_MS = 14 * 60000, CLAVE_ACT = "ahahome.panel.actividad";
+  let presenciaEn = 0, actGuardada = 0;
+  const ultimaActividad = () => Math.max(actGuardada, Number(localStorage.getItem(CLAVE_ACT)) || 0);
+  function huboActividad() {
+    if (!S.token) return;
+    const t = Date.now();
+    if (t - actGuardada > 2000) { actGuardada = t; localStorage.setItem(CLAVE_ACT, String(t)); }
+    if (document.getElementById("inact")) cerrarAvisoInactividad();
+    if (S.sesion && t - presenciaEn > 60000) { presenciaEn = t; api("/panel-api/presencia", { body: {} }).catch(() => {}); }
+  }
+  ["mousemove", "mousedown", "keydown", "wheel", "touchstart"].forEach((ev) => document.addEventListener(ev, huboActividad, { passive: true, capture: true }));
+  function cerrarAvisoInactividad() { document.getElementById("inact")?.remove(); }
+  function avisoInactividad(quedan) {
+    let v = document.getElementById("inact");
+    if (!v) {
+      v = document.createElement("div"); v.id = "inact"; v.className = "inact-velo";
+      v.innerHTML = `<div class="inact-caja" role="alertdialog" aria-labelledby="inact-t"><div style="font-size:34px">⏳</div><b id="inact-t">¿Sigues ahí?</b>
+        <span>Por seguridad, tu sesión se cerrará en <b id="inact-s"></b> por inactividad.</span>
+        <button class="btn pri" id="inact-seguir">Seguir conectado</button><button class="enlace" id="inact-salir">Cerrar sesión ahora</button></div>`;
+      document.body.append(v);
+      $("#inact-seguir").onclick = () => { presenciaEn = 0; huboActividad(); };
+      $("#inact-salir").onclick = () => { cerrarAvisoInactividad(); salir(true); };
+    }
+    const s = Math.max(0, Math.ceil(quedan / 1000)), el = $("#inact-s");
+    if (el) el.textContent = s >= 60 ? "1 minuto" : `${s} segundo${s === 1 ? "" : "s"}`;
+  }
+  function vigilarInactividad() {
+    if (!S.token || !S.yo) { cerrarAvisoInactividad(); return; }
+    if (!ultimaActividad()) { actGuardada = Date.now(); localStorage.setItem(CLAVE_ACT, String(actGuardada)); }
+    const quieto = Date.now() - ultimaActividad();
+    if (quieto >= INACTIVO_MS) {
+      cerrarAvisoInactividad();
+      if (S.token) fetch("/panel-api/actividad", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", Authorization: "Bearer " + S.token, "X-Sesion": S.sesion },
+        body: JSON.stringify({ tipo: "cierre_sesion", texto: "Sesión cerrada por inactividad (15 min sin actividad)" }) }).catch(() => {});
+      S.avisoLogin = "Tu sesión se cerró porque estuvo 15 minutos sin actividad. Entra de nuevo para continuar.";
+      salir();
+    } else if (quieto >= AVISO_MS) avisoInactividad(INACTIVO_MS - quieto);
+    else cerrarAvisoInactividad();
+  }
+  setInterval(vigilarInactividad, 1000);
+  // Si en otra pestaña se cerró la sesión (o por inactividad), esta también sale
+  window.addEventListener("storage", (e) => { if (e.key === "ahahome.panel.token" && !e.newValue && S.token) { S.avisoLogin = S.avisoLogin || "Tu sesión se cerró."; S.token = null; S.sesion = ""; S.yo = null; pintar(); } });
+
   function anotarConsulta(main) {
     // Historial de actividad: qué pantalla se abrió (una vez por pantalla o pestaña)
     const t = main.querySelector("h1")?.textContent || "", clave = S.ruta + "|" + (S.ruta === "finanzas" ? S.finTab : S.ruta === "historial" ? S.hTab : "");
@@ -938,7 +986,8 @@
     main.innerHTML += `<div class="tabs ch-tabs">${[["vivo", "🟢 Chats en vivo · cliente ↔ profesional"], ["directos", "Mensajes directos con soporte"]].map(([k, t]) => `<button data-mt="${k}" class="${S.msgTab === k ? "on" : ""}">${t}</button>`).join("")}</div>`;
     // por delegación: la pantalla se sigue dibujando debajo (innerHTML +=) y los botones no pierden su acción
     main.onclick = (e) => { const b = e.target.closest("[data-mt]"); if (!b || b.dataset.mt === S.msgTab) return; if (b.dataset.mt !== "vivo") soltarChat(); S.msgTab = b.dataset.mt; pintar(true); };
-    if (S.msgTab === "directos") return tabla(main, "mensajeria");
+    if (S.msgTab === "directos") return directos(main);
+    soltarDirectos();
     main.innerHTML += `<div class="ch-wrap"><div class="card quieta ch-lista"><div class="ch-fil">${[["activos", "En curso"], ["todos", "Todos"]].map(([k, t]) => `<button data-cf="${k}" class="${S.ch.filtro === k ? "on" : ""}">${t}</button>`).join("")}
         <input id="ch-q" placeholder="⌕ Orden, cliente o profesional" value="${esc(S.ch.q)}"></div><div id="ch-items"><div class="total" style="padding:14px">Cargando…</div></div></div>
       <div class="card quieta ch-conv" id="ch-conv"><div class="ch-vacio"><div style="font-size:34px">💬</div><b>Elige una conversación</b><span class="total">Al abrirla, el cliente y el profesional ven en su chat que el equipo de soporte la está monitoreando.</span></div></div></div>`;
@@ -1011,6 +1060,90 @@
     await lista();
     if (S.ch.sel) { const id = S.ch.sel; S.ch.sel = null; await abrir(id); }
     else { clearInterval(S.chTimer); S.chTimer = setInterval(() => { if (location.hash !== "#mensajeria" || S.msgTab !== "vivo") { clearInterval(S.chTimer); return; } lista(); }, 6000); }
+  }
+
+  // ---------- Centro de soporte › Mensajería › Mensajes directos con soporte ----------
+  // Cada cliente, profesional o caja tiene su conversación con AHA HOME (aparte de las órdenes). A la izquierda las
+  // conversaciones (emergencias sin leer primero); a la derecha el chat para responder. Se actualiza solo.
+  S.dm = S.dm || { filtro: "todos", q: "", sel: null, n: 0 };
+  const ROL_DM = { cliente: "Cliente", "técnico": "Profesional", ayudante: "Ayudante", caja: "Caja" };
+  const ICONO_DM = { cliente: "🙋", "técnico": "🔧", ayudante: "🧰", caja: "🏬" };
+  const cuandoDm = (x) => { if (!x) return ""; const d = new Date(x), hoy = new Date(); return d.toDateString() === hoy.toDateString() ? hhmm(x) : d.toLocaleDateString("es-VE", { day: "numeric", month: "short" }); };
+  function soltarDirectos() { clearInterval(S.dmTimer); S.dmTimer = null; }
+  async function directos(main) {
+    soltarDirectos();
+    main.innerHTML += `<div class="ch-wrap"><div class="card quieta ch-lista"><div class="ch-fil">${[["todos", "Todas"], ["sin_leer", "Sin leer"], ["emergencia", "🚨 Emergencias"], ["cliente", "Clientes"], ["técnico", "Profesionales"], ["caja", "Caja"]]
+        .map(([k, t]) => `<button data-df="${k}" class="${S.dm.filtro === k ? "on" : ""}">${t}</button>`).join("")}
+        <input id="dm-q" placeholder="⌕ Nombre, teléfono o mensaje" value="${esc(S.dm.q)}"></div><div id="dm-items"><div class="total" style="padding:14px">Cargando…</div></div></div>
+      <div class="card quieta ch-conv" id="dm-conv"><div class="ch-vacio"><div style="font-size:34px">✉️</div><b>Elige una conversación</b><span class="total">Aquí escriben a AHA HOME los clientes, los profesionales y las cajas desde «Comunicación directa con AHA HOME» de su app. Tu respuesta les llega como notificación.</span></div></div></div>`;
+    main.querySelectorAll("[data-df]").forEach((b) => (b.onclick = () => { S.dm.filtro = b.dataset.df; main.querySelectorAll("[data-df]").forEach((x) => x.classList.toggle("on", x === b)); lista(); }));
+    let tq; $("#dm-q").oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { S.dm.q = e.target.value; lista(); }, 250); };
+    const sinAc = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+    async function lista() {
+      const box = $("#dm-items"); if (!box) return;
+      let ls;
+      try { ls = await api("/supervisor/soporte"); } catch (e) { box.innerHTML = `<p class="error" style="padding:14px">${esc(e.message)}</p>`; return; }
+      if (!$("#dm-items")) return;
+      const q = sinAc(S.dm.q).trim(), f = S.dm.filtro;
+      const vis = ls.filter((c) => (f === "todos" || (f === "sin_leer" && c.no_leidos) || (f === "emergencia" && c.tema === "emergencia") || c.rol === f)
+        && (!q || sinAc(`${c.nombre} ${c.telefono || ""} ${c.ultimo} ${c.detalle || ""}`).includes(q)));
+      S.dm.n = ls.reduce((s, c) => s + (c.no_leidos ? 1 : 0), 0);
+      const tab = document.querySelector('[data-mt="directos"]'); if (tab) tab.innerHTML = `Mensajes directos con soporte${S.dm.n ? ` <span class="cuenta">${S.dm.n}</span>` : ""}`;
+      box.innerHTML = vis.map((c) => `<button class="ch-item ${S.dm.sel === c.hilo_id ? "on" : ""} ${c.emergencia ? "dm-urg" : ""}" data-dm="${c.hilo_id}">
+          <div class="ch-it1"><b>${ICONO_DM[c.rol] || "💬"} ${esc(c.nombre)}</b>${c.emergencia ? '<span class="est mal">🚨 Emergencia</span>' : ""}<span class="total">${cuandoDm(c.creado)}</span></div>
+          <div class="ch-it2"><span class="total">${esc(ROL_DM[c.rol] || c.rol)}${c.detalle ? ` · ${esc(c.detalle)}` : ""}${c.tema_texto ? ` · ${esc(c.tema_texto)}` : ""}</span></div>
+          <div class="ch-it3"><span>${c.ultimo_de_equipo ? `<b>${c.ultimo_mio ? "Tú" : "AHA HOME"}:</b> ` : ""}${esc(c.ultimo)}</span>${c.no_leidos ? `<span class="cuenta">${c.no_leidos}</span>` : ""}</div></button>`).join("")
+        || `<div class="total" style="padding:18px;text-align:center">${ls.length ? "Ninguna conversación con ese filtro." : "Todavía nadie ha escrito a soporte."}</div>`;
+      box.querySelectorAll("[data-dm]").forEach((b) => (b.onclick = () => abrir(Number(b.dataset.dm))));
+    }
+
+    const burbuja = (m, con) => m.sistema ? `<div class="ch-sis">${esc(m.texto)}<small>${cuandoDm(m.creado)} ${hhmm(m.creado)}</small></div>`
+      : `<div class="ch-b ${m.control || m.mio ? "dm-eq" : ""}"><div class="ch-de">${m.control || m.mio ? `${esc(m.autor || "AHA HOME")} · Soporte AHA HOME${m.mio ? " (tú)" : ""}` : `${esc(con.nombre)} · ${esc(ROL_DM[con.rol] || con.rol)}`}${m.tema_texto ? ` · <b>${esc(m.tema_texto)}</b>` : ""}</div>
+          ${m.foto ? `<a href="${esc(m.foto)}" target="_blank"><img src="${esc(m.foto)}" alt="Foto enviada"></a>` : ""}${m.texto ? `<div>${esc(m.texto)}</div>` : ""}<small>${cuandoDm(m.creado) === hhmm(m.creado) ? hhmm(m.creado) : `${cuandoDm(m.creado)} · ${hhmm(m.creado)}`}</small></div>`;
+
+    let ultimoId = 0;
+    async function refrescar(forzar) {
+      if (!S.dm.sel) return;
+      const id = S.dm.sel;
+      const v = await api(`/supervisor/soporte/${id}`).catch((e) => ({ error: e.message }));
+      const conv = $("#dm-conv"); if (!conv || S.dm.sel !== id) return;
+      if (v.error) { conv.innerHTML = `<p class="error" style="padding:18px">${esc(v.error)}</p>`; return; }
+      const ult = v.mensajes.length ? v.mensajes[v.mensajes.length - 1].id : 0;
+      if (!forzar && ult === ultimoId) return;
+      ultimoId = ult;
+      const borrador = $("#dm-txt")?.value || "", c = v.con;
+      conv.innerHTML = `<div class="ch-cab"><div style="flex:1;min-width:0"><div class="ch-t"><b>${ICONO_DM[c.rol] || "💬"} ${esc(c.nombre)}</b> <span class="est neutro">${esc(ROL_DM[c.rol] || c.rol)}</span>${c.detalle ? ` <span class="total">${esc(c.detalle)}</span>` : ""}</div>
+          <div class="ch-part">${c.telefono ? `<span>📞 <a href="tel:${esc(c.telefono)}">${esc(c.telefono)}</a></span>` : ""}${c.perfil ? `<span><a href="#${esc(c.perfil)}">Ver perfil ›</a></span>` : ""}<span class="total">${v.mensajes.length} mensaje${v.mensajes.length === 1 ? "" : "s"}</span></div></div></div>
+        <div class="ch-msgs" id="dm-msgs">${v.mensajes.map((m) => burbuja(m, c)).join("") || `<div class="total" style="text-align:center;margin-top:20px">Sin mensajes todavía.</div>`}</div>
+        <div class="ch-rap">${["Hola, te habla el equipo de AHA HOME. ¿En qué te ayudamos?", "Estamos revisando tu caso", "Te llamamos en un momento", "Ya quedó resuelto. ¿Necesitas algo más?"].map((t) => `<button data-rap="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+        <div class="ch-pie"><textarea id="dm-txt" rows="1" placeholder="Responder como soporte de AHA HOME… (le llega como notificación)"></textarea><button class="btn pri" id="dm-env">Enviar</button></div><p class="error" id="dm-err"></p>`;
+      const box = $("#dm-msgs"); box.scrollTop = box.scrollHeight;
+      const txt = $("#dm-txt"); if (borrador) { txt.value = borrador; txt.focus(); }
+      const env = async (texto) => {
+        texto = (texto || "").trim(); if (!texto) return;
+        const b = $("#dm-env"); b.disabled = true;
+        try { await api(`/supervisor/soporte/${id}`, { body: { texto } }); const t = $("#dm-txt"); if (t) t.value = ""; await refrescar(true); lista(); }
+        catch (e) { const er = $("#dm-err"); if (er) er.textContent = e.message; }
+        finally { const b2 = $("#dm-env"); if (b2) b2.disabled = false; }
+      };
+      $("#dm-env").onclick = () => env(txt.value);
+      txt.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); env(txt.value); } };
+      conv.querySelectorAll("[data-rap]").forEach((b) => (b.onclick = () => env(b.dataset.rap)));
+    }
+
+    async function abrir(id) {
+      S.dm.sel = id; ultimoId = -1;
+      $("#dm-items")?.querySelectorAll("[data-dm]").forEach((b) => b.classList.toggle("on", Number(b.dataset.dm) === id));
+      await refrescar(true); lista();
+    }
+
+    await lista();
+    if (S.dm.sel) await abrir(S.dm.sel);
+    S.dmTimer = setInterval(() => {
+      if (location.hash !== "#mensajeria" || S.msgTab !== "directos" || !$("#dm-items")) return soltarDirectos();
+      refrescar(); lista();
+    }, 5000);
   }
 
   // ---------- Banners y aliados: se manejan completos desde aquí (también para la app del profesional) ----------
@@ -1980,8 +2113,8 @@
           ${kpi("⏸", "Cuentas inactivas +30 días", a.inactivas, "Conviene pausarlas")}${kpi("🔑", "Claves temporales sin cambiar", a.claves_temporales, "Desde hace más de 1 día")}</div>
         <div class="fin-sec-t">Alertas de acceso</div>` + tabla(["Tipo", "Cuenta", "Detalle", "Cuándo", ""], a.alertas.map((x) => `<tr><td><span class="est ${TN[x.nivel]}">${esc(x.tipo_texto)}</span></td><td class="nombre">${esc(x.cuenta)}</td>
           <td>${esc(x.detalle)}</td><td>${fmt("", x.en)}</td><td>${x.accion === "pausar" && a.puede_pausar ? `<button class="btn sec chico" data-pau="${x.user_id}">Pausar cuenta</button>` : ""}</td></tr>`), "Sin alertas de acceso.") +
-        `<div class="fin-sec-t">Quién está dentro ahora</div>` + tabla(["Persona", "Rol", "Equipo", "IP", "Última actividad", ""], a.dentro.map((x) => `<tr><td><span class="sis-luz" style="background:#1FB57F"></span> <b class="nombre">${esc(x.nombre)}</b>${x.soy_yo ? ' <span class="est neutro">Tú</span>' : ""}</td>
-          <td>${esc(x.rol)}</td><td>${esc(x.dispositivo)}</td><td>${esc(x.ip)}</td><td>${hace(x.ultima)}</td><td>${x.soy_yo || x.principal ? "" : `<button class="btn rojo chico" data-ces="${x.sesion}" data-nom="${esc(x.nombre)}">Cerrar sesión</button>`}</td></tr>`), "Nadie del panel está dentro en este momento.") +
+        `<div class="fin-sec-t">Quién está dentro ahora</div><p class="total" style="margin-top:-4px">En tiempo real: la sesión del panel se cierra sola a los ${a.inactividad_min || 15} minutos sin actividad (mouse, teclado o pantalla).</p>` + tabla(["Persona", "Rol", "Equipo", "IP", "Última actividad", ""], a.dentro.map((x) => `<tr><td><span class="sis-luz" style="background:#1FB57F"></span> <b class="nombre">${esc(x.nombre)}</b>${x.soy_yo ? ' <span class="est neutro">Tú</span>' : ""}</td>
+          <td>${esc(x.rol)}</td><td>${esc(x.dispositivo)}</td><td>${esc(x.ip || "—")}</td><td>${hace(x.ultima)}</td><td>${x.soy_yo || x.principal || !x.sesion ? "" : `<button class="btn rojo chico" data-ces="${x.sesion}" data-nom="${esc(x.nombre)}">Cerrar sesión</button>`}</td></tr>`), "Nadie del equipo está dentro en este momento.") +
         `<p class="total">Los cambios sensibles (cuentas creadas, roles, permisos, claves restablecidas) se ven en Auditoría del equipo y en el Historial de actividad.</p>`;
       d.querySelectorAll("[data-ces]").forEach((b) => (b.onclick = () => cajonFin("Cerrar sesión a distancia", `<p class="total">Se cierran todas las sesiones abiertas de <b>${b.dataset.nom}</b>. Podrá volver a entrar con su clave.</p>`,
         () => api(`/sistemas/sesiones/${b.dataset.ces}/cerrar`, { body: {} }), "Departamento de sistemas")));
@@ -2963,8 +3096,61 @@
     v.querySelectorAll("[data-vir]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); S.venTab = a.dataset.vir; pintar(true); }));
   }
 
+  // ---------- Marketing › Trazabilidad: el recorrido de cada cliente hasta AHA HOME ----------
+  const ETAPA_TONO = ["neutro", "pend", "ok", "ok", "ok"];
+  const ICONO_EV = { registro: "📱", orden: "🛒", qr: "✅", rechazo: "✕", completado: "🏁", calificacion: "★", cancelado: "⚠" };
+  async function trazabilidadMk(v, f, h) {
+    S.tz = S.tz || { canal: "", etapa: "", q: "" };
+    const z = S.tz, q = new URLSearchParams({ desde: S.finDesde, hasta: S.finHasta });
+    if (f.tienda) q.set("tienda_id", f.tienda); if (f.franquicia) q.set("franquicia_id", f.franquicia); if (f.zona) q.set("zona", f.zona);
+    if (z.canal !== "") q.set("canal", z.canal); if (z.etapa !== "") q.set("etapa", z.etapa); if (z.q) q.set("q", z.q);
+    v.innerHTML = `<div class="fin-vacio">Cargando el recorrido de los clientes…</div>`;
+    let t; try { t = await api("/marketing/trazabilidad?" + q); } catch (e) { v.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+    const tt = t.total, n0 = Math.max(1, tt.clientes);
+    const desde = (i) => t.etapas.slice(i).reduce((s, x) => s + x.n, 0);  // llegaron al menos hasta esa etapa
+    const paso = (i, txt) => { const n = desde(i); return `<div class="tz-paso"><div class="tz-n">${n}</div><div class="tz-t">${esc(txt)}</div><div class="tz-b"><i style="width:${(n * 100) / n0}%"></i></div>
+      <small>${i === 0 ? "Todos los que llegaron" : `${h.pc(Math.round((n * 100) / n0))} de los que llegaron`}</small></div>`; };
+    v.innerHTML = `<div class="fin-kpis">
+        ${h.tile("👤", "Clientes que llegaron", tt.clientes, "Primer contacto en el período")}
+        ${h.tile("🛒", "Hicieron su primera orden", h.pc(tt.pct_primera), `${tt.primera_orden} cliente(s)`)}
+        ${h.tile("🏁", "Completaron un servicio", h.pc(tt.pct_completado), `${tt.completado} cliente(s)`)}
+        ${h.tile("↻", "Volvieron a comprar", h.pc(tt.pct_recompra), `${tt.recompra} cliente(s)`)}
+        ${h.tile("⏱", "Días hasta la primera orden", tt.dias_a_primera === null ? "—" : tt.dias_a_primera, "Promedio desde el primer contacto")}</div>
+      <div class="fin-dos">
+        ${h.card("Recorrido de los clientes del período", `<div class="tz-embudo">${t.etapas.map((e, i) => paso(i, e.texto)).join("")}</div>`, `${tt.clientes} clientes`)}
+        ${h.card("Embudo por canal", h.tabla([["canal_texto", "Canal"], ["clientes", "Clientes"], ["pct_primera", "1.ª orden", (x) => h.pc(x.pct_primera)], ["pct_completado", "Completaron", (x) => h.pc(x.pct_completado)],
+          ["pct_recompra", "Recompra", (x) => h.pc(x.pct_recompra)], ["dias_a_primera", "Días a 1.ª orden", (x) => x.dias_a_primera ?? "—"], ["vendido_usd", "Vendido", (x) => "$" + m2(x.vendido_usd)]], t.canales) || h.vacio(), "¿Cómo nos conociste?")}
+      </div>
+      <div class="card"><div class="tit"><span>Cliente por cliente</span><span class="total">${t.encontrados > t.mostrados ? `${t.mostrados} de ${t.encontrados}` : t.encontrados}</span></div>
+        <div class="ch-fil" style="margin-bottom:10px"><select class="sel" id="tzc"><option value="">Todos los canales</option>${t.opciones_canal.map((o) => `<option value="${esc(o.clave)}">${esc(o.texto)}</option>`).join("")}</select>
+          <select class="sel" id="tze"><option value="">Todas las etapas</option>${t.etapas.map((e) => `<option value="${e.etapa}">${esc(e.texto)} (${e.n})</option>`).join("")}</select>
+          <input id="tzq" placeholder="⌕ Nombre, código, tienda o código promocional" value="${esc(z.q)}"></div>
+        ${h.tabla([["nombre", "Cliente", (x) => `<b class="nombre">${esc(x.nombre)}</b> <span class="total">${esc(x.codigo || x.telefono)}</span>`], ["canal_texto", "Canal"], ["origen_texto", "Cómo llegó"],
+          ["primer_contacto", "Primer contacto", (x) => fmt("", x.primer_contacto)], ["tienda", "Tienda"], ["codigo_promo", "Código", (x) => esc(x.codigo_promo || "—")],
+          ["dias_a_primera", "Días a 1.ª orden", (x) => x.dias_a_primera ?? "—"], ["etapa_texto", "Etapa", (x) => `<span class="est ${ETAPA_TONO[x.etapa]}">${esc(x.etapa_texto)}</span>`],
+          ["ordenes", "Órdenes"], ["vendido_usd", "Vendido", (x) => "$" + m2(x.vendido_usd)], ["clave", "", (x) => `<button class="btn sec chico" data-tz="${esc(x.clave)}">Ver recorrido</button>`]], t.clientes)
+          || h.vacio("Ningún cliente con estos filtros.")}</div>`;
+    $("#tzc").value = z.canal; $("#tze").value = z.etapa;
+    $("#tzc").onchange = (e) => { z.canal = e.target.value; pintar(true); };
+    $("#tze").onchange = (e) => { z.etapa = e.target.value; pintar(true); };
+    let tq; $("#tzq").oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => { z.q = e.target.value; pintar(true); }, 500); };
+    v.querySelectorAll("[data-tz]").forEach((b) => (b.onclick = () => recorridoCliente(b.dataset.tz)));
+  }
+  async function recorridoCliente(clave) {
+    let d; try { d = await api(`/marketing/trazabilidad/${encodeURIComponent(clave)}`); } catch (e) { alert(e.message); return; }
+    document.querySelector(".cajon")?.remove();
+    const c = document.createElement("div"); c.className = "cajon";
+    c.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><span class="total">Marketing · Trazabilidad</span><button class="btn sec" id="cer">✕</button></div>
+      <h2 style="margin-top:8px">${esc(d.nombre)}</h2><div class="total">${esc(d.codigo || d.telefono)}</div>
+      <div class="fila"><span>Canal</span><span>${esc(d.canal_texto)}</span></div><div class="fila"><span>Cómo llegó</span><span>${esc(d.origen_texto)}</span></div>
+      <div class="fila"><span>Tienda donde llegó</span><span>${esc(d.tienda || "—")}</span></div><div class="fila"><span>Código promocional</span><span>${esc(d.codigo_promo || "—")}</span></div>
+      <div class="fila"><span>Etapa</span><span class="est ${ETAPA_TONO[d.etapa]}">${esc(d.etapa_texto)}</span></div><div class="fila"><span>Órdenes · vendido</span><span>${d.ordenes} · $${m2(d.vendido_usd)}</span></div>
+      <h3 style="margin:18px 0 8px">Línea de tiempo</h3><div class="tz-linea">${d.eventos.map((e) => `<div class="tz-ev tz-${e.tipo}"><span class="tz-ic">${ICONO_EV[e.tipo] || "•"}</span><div><b>${esc(e.titulo)}</b>${e.detalle ? `<small>${esc(e.detalle)}</small>` : ""}<em>${fmt("", e.en)}</em></div></div>`).join("") || `<div class="total">Sin pasos registrados.</div>`}</div>`;
+    document.body.appendChild(c); $("#cer").onclick = () => c.remove();
+  }
+
   // ---------- Marketing y mercadeo: captación, ventas, campañas, satisfacción y franquicias ----------
-  const MK_TABS = [["captacion", "Captación"], ["ventas", "Ventas"], ["campanas", "Campañas"], ["satisfaccion", "Satisfacción"], ["franquicias", "Franquicias"], ["roi", "CAC y ROI"]];
+  const MK_TABS = [["captacion", "Captación"], ["ventas", "Ventas"], ["campanas", "Campañas"], ["satisfaccion", "Satisfacción"], ["franquicias", "Franquicias"], ["roi", "CAC y ROI"], ["trazabilidad", "Trazabilidad"]];
   async function marketingPag(main) {
     S.mk = S.mk || { tab: "captacion", tienda: "", franquicia: "", zona: "" };
     const f = S.mk; periodoInicial();
@@ -2992,6 +3178,7 @@
     const barrasNota = (lista) => lista.length ? `<div class="barras-h">${lista.map((x) => `<div><span title="${esc(x.nombre)}">${esc(x.nombre)}</span><i style="width:${Math.max(3, ((x.promedio - 1) * 100) / 4)}%"></i><b>${estrellas(x.promedio)} <small class="total">(${x.n})</small></b></div>`).join("")}</div>` : vacio();
     const tabla = (cols, filas) => filas.length ? `<div class="tabla mk-tabla"><table><thead><tr>${cols.map((c) => `<th>${c[1]}</th>`).join("")}</tr></thead><tbody>${filas.map((x) => `<tr>${cols.map((c) => `<td>${c[2] ? c[2](x) : esc(x[c[0]] ?? "—")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : vacio();
     const v = $("#mk"), per = r.dias === 1 ? dmy(r.desde) : `${dmy(r.desde)} al ${dmy(r.hasta)}`;
+    if (f.tab === "trazabilidad") return trazabilidadMk(v, f, { tile, pc, vacio, card, tabla });
     if (f.tab === "captacion") {
       const c = r.captacion, e = c.embudo, e0 = Math.max(1, e[0].n);
       const maxC = Math.max(1, ...c.calor.filas.flatMap((x) => x.valores));
@@ -3771,10 +3958,11 @@
       <label>Correo</label><input id="u" autocomplete="username" required><label>Contraseña</label><input id="p" type="password" autocomplete="current-password" required>
       <p class="error" id="e"></p><button class="btn pri" style="height:48px">Entrar</button>
       <button type="button" class="enlace" id="olv">¿Olvidaste tu clave?</button></form></div>`;
+    if (S.avisoLogin) { $("#e").textContent = S.avisoLogin; S.avisoLogin = ""; }
     $("#olv").onclick = () => recuperar(app, $("#u").value);
     $("#f").onsubmit = async (ev) => {
       ev.preventDefault();
-      try { const r = await api("/auth/login", { body: { usuario: $("#u").value, password: $("#p").value } }); S.token = r.token; S.sesion = r.sesion || ""; localStorage.setItem("ahahome.panel.token", r.token); localStorage.setItem("ahahome.panel.sesion", S.sesion); S.yo = null; S.consultaVista = ""; pintar(); }
+      try { const r = await api("/auth/login", { body: { usuario: $("#u").value, password: $("#p").value } }); S.token = r.token; S.sesion = r.sesion || ""; localStorage.setItem("ahahome.panel.token", r.token); localStorage.setItem("ahahome.panel.sesion", S.sesion); localStorage.setItem(CLAVE_ACT, String(Date.now())); presenciaEn = Date.now(); S.yo = null; S.consultaVista = ""; pintar(); }
       catch (e) { $("#e").textContent = e.message; }
     };
   }

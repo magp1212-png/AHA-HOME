@@ -112,14 +112,26 @@ def accesos(user: User = Depends(solo_sistemas), db: Session = Depends(get_db)):
     dia = ahora() - dt.timedelta(days=1)
     fallidos = db.scalar(select(func.count()).select_from(ActividadPanel).where(ActividadPanel.tipo == "ingreso_fallido", ActividadPanel.creado >= dia)) or 0
     dentro = []
-    for s in db.scalars(select(SesionPanel).where(SesionPanel.cerrada.is_(False), SesionPanel.ultima >= ahora() - dt.timedelta(minutes=30)).order_by(SesionPanel.ultima.desc())):
+    from ..actividad import ROLES as ROLES_PANEL, cerrar_vencidas
+    if cerrar_vencidas(db):  # sin actividad en 15 minutos: la sesión ya no cuenta como dentro
+        db.commit()
+    abiertas = list(db.scalars(select(SesionPanel).where(SesionPanel.cerrada.is_(False)).order_by(SesionPanel.ultima.desc())))
+    con_sesion = {s.user_id for s in abiertas}
+    for s in abiertas:
         u = db.get(User, s.user_id)
         if not u:
             continue
         dentro.append({"sesion": s.id, "user_id": u.id, "nombre": u.nombre, "rol": "CEO" if u.es_ceo else ROL_TEXTO.get(u.rol, u.rol), "dispositivo": s.dispositivo,
                        "ip": s.ip, "ultima": _iso(s.ultima), "principal": u.email in __import__("app.config", fromlist=["CEO_EMAILS"]).CEO_EMAILS, "soy_yo": u.id == user.id})
+    # quienes trabajan desde la app (la caja, el técnico supervisor) no abren sesión del panel: están dentro si la app los vio en los últimos 5 minutos
+    for u in equipo:
+        if u.rol not in ROLES_PANEL and u.id not in con_sesion and en_linea(u):
+            dentro.append({"sesion": None, "user_id": u.id, "nombre": u.nombre, "rol": ROL_TEXTO.get(u.rol, u.rol), "dispositivo": "App AHA HOME",
+                           "ip": "", "ultima": _iso(u.ultimo_acceso_en), "principal": False, "soy_yo": False})
     cuenta = lambda t: len([a for a in alertas if a["tipo"] == t])  # noqa: E731
-    return {"en_linea": sum(1 for u in equipo if en_linea(u)), "total": len(equipo), "fallidos_24h": fallidos,
+    # quien usa el panel está en línea solo si tiene una sesión abierta con actividad real (las consultas automáticas no cuentan)
+    dentro_ya = lambda u: u.id in con_sesion if u.rol in ROLES_PANEL else en_linea(u)  # noqa: E731
+    return {"en_linea": sum(1 for u in equipo if dentro_ya(u)), "total": len(equipo), "fallidos_24h": fallidos, "inactividad_min": 15,
             "fallidos_seguidos": cuenta("intentos_fallidos"), "equipos_nuevos": cuenta("equipo_nuevo"), "fuera_horario": cuenta("fuera_horario"),
             "inactivas": cuenta("inactiva"), "claves_temporales": cuenta("clave_temporal"), "alertas": alertas[:60], "dentro": dentro, "puede_pausar": bool(user.es_ceo)}
 
