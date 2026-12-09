@@ -216,6 +216,7 @@ def crear_ayudante(db: Session, t: Tecnico, nombre: str, telefono: str, email: s
                 User.rol.in_(("supervisor", "superadmin")),
                 (User.rol == "tecnico_supervisor") & (User.tienda_id == t.tienda_id)))):
             notificar(db, s_.id, "Ayudante por registrar", aviso)
+    svc.sincronizar_ayudantes(db, t)  # sale en sus órdenes en cuanto esté activo (con el alta)
     return a
 
 
@@ -234,6 +235,7 @@ def retirar_ayudante(db: Session, t: Tecnico, aid: int, quien: User) -> Tecnico:
         for s_ in db.scalars(select(User).where(User.rol.in_(("tecnico_supervisor", "supervisor")), User.activo.is_(True))):
             if s_.rol == "supervisor" or s_.tienda_id == t.tienda_id:
                 notificar(db, s_.id, "Ayudante retirado", f"{quien.nombre} retiró a {a.user.nombre} de su equipo.")
+    svc.sincronizar_ayudantes(db, t)  # deja de salir en sus órdenes por salir
     return a
 
 
@@ -422,27 +424,12 @@ def jornada_de(t) -> dict:
             "tiene_ayudantes": bool(svc.ayudantes_disponibles(t))}
 
 
-class CambiarAyudantes(BaseModel):
-    ayudantes: list[int]
-
-
-@router.put("/ordenes/{orden_id}/ayudantes")
-def elegir_ayudantes(orden_id: int, body: CambiarAyudantes, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
-    """El técnico indica qué ayudantes salen con él (solo de su propia cuadrilla)."""
-    t = verificado(user)
-    o = obtener(db, orden_id, user)
-    exigir_turno(o, user)
-    svc.exigir_estado(o, "tecnico_asignado", "cita_confirmada")
-    mios = {a.id: a for a in svc.ayudantes_disponibles(t)}
-    if any(i not in mios for i in body.ayudantes):
-        raise HTTPException(422, "Solo puedes elegir ayudantes verificados de tu cuadrilla")
-    o.ayudantes = [mios[i] for i in body.ayudantes]
-    svc.registrar(db, o, o.estado, user, f"Cuadrilla: {svc.nombres_cuadrilla(o)}")
-    db.commit()
-    return vista_pro(o, user)
+# Los ayudantes de una orden no se eligen: salen solos los activos del equipo del profesional (ordenes.sincronizar_ayudantes).
 
 
 def _salida(db: Session, o: Orden, user: User, nota: str) -> None:
+    if o.tecnico and not o.en_instalacion:  # al salir, la cuadrilla es su equipo activo de ese momento
+        o.ayudantes = svc.ayudantes_disponibles(o.tecnico)
     svc.registrar(db, o, "en_ruta", user, nota)
     from .. import llegada as viaje
     viaje.iniciar_viaje(db, o)  # hora estimada de llegada: se le dice al cliente

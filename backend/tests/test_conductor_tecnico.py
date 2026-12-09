@@ -141,7 +141,7 @@ def test_reglas_al_asignar(client):
     sup = login(client, "supervisor@ahahome.test")
     o = nueva(client, agente)
     c = client.get(f"/supervisor/ordenes/{o['id']}/candidatos", headers=sup).json()
-    ayudante = c["ayudantes"][0]
+    ayudante = next(a for x in c["principales"] for a in x["equipo"])
     r = client.post(f"/supervisor/ordenes/{o['id']}/reasignar", json={"tecnico_id": o["tecnico"]["id"], "instalador_id": ayudante["id"]}, headers=sup)
     assert r.status_code == 422 and "instalador" in r.json()["detail"]
     # una orden de solo traslado no se divide

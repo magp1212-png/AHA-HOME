@@ -3466,7 +3466,7 @@
     const d = await api(`/supervisor/ordenes/${o.id}/candidatos`);
     const od = d.orden;
     // Traslado e instalación: puede ir un conductor que entrega y un técnico que instala después (cada uno con su parte y su pago)
-    const st = { sel: od.tecnico_id, ayu: new Set(od.ayudantes), inst: od.instalador_id, dividir: !!od.instalador_id, q: "", fil: "todos" };
+    const st = { sel: od.tecnico_id, inst: od.instalador_id, dividir: !!od.instalador_id, q: "", fil: "todos" };
     const soloInst = od.entregada;  // el conductor ya entregó: solo se cambia quién instala
     const necesita = () => o.tipo_servicio === "traslado" ? "conductor" : o.tipo_servicio === "instalacion" ? "instalador" : st.dividir ? "conductor y un técnico instalador" : "conductor que instale";
     const cj = cajonFin(`Asignar a mano · ${esc(o.codigo)}`, `<p class="total" id="am-nec"></p>
@@ -3477,8 +3477,8 @@
       <div class="per-pre go-fr" id="am-fil">${[["todos", "Todos"], ["aptos", "Encajan"], ["guardia", "De guardia"], ["conductores", "Conductores"], ["instaladores", "Instaladores"]].map(([k, t]) => `<button type="button" class="${k === "todos" ? "on" : ""}" data-f="${k}">${t}</button>`).join("")}</div>
       <div id="am-bpri"><div class="fo-bt" style="margin-top:6px" id="am-tpri">Profesional principal</div>
       <div class="am-lista" id="am-pri" role="radiogroup" aria-label="Profesional principal"></div>
-      <div class="fo-bt" style="margin-top:14px">Ayudantes <span class="total" id="am-ayn"></span></div>
-      <div class="am-lista am-ayu" id="am-ayu"></div></div>
+      <div class="fo-bt" style="margin-top:14px">Ayudantes de su equipo <span class="total">(salen solos con el profesional: los activos de su equipo)</span></div>
+      <div class="am-equipo" id="am-ayu" aria-live="polite"></div></div>
       <div id="am-binst"><div class="fo-bt" style="margin-top:14px">Técnico que instala</div>
       <div class="am-lista" id="am-inst" role="radiogroup" aria-label="Técnico que instala"></div></div>
       <label class="flab">¿Por qué lo asignas a mano? <span class="total">(opcional, le enseña a GOMO IA)</span></label><input id="am-mot" class="finp" maxlength="300" placeholder="Ej. el cliente lo pidió, conoce el edificio">
@@ -3492,7 +3492,7 @@
         if (!st.sel) throw new Error(st.dividir ? "Elige el conductor" : "Elige el profesional principal");
         if (st.dividir && !st.inst) throw new Error("Elige el técnico que instala");
         if (st.dividir && st.inst === st.sel) throw new Error("El técnico que instala debe ser otra persona: si es el mismo, quita «Conductor y técnico por separado»");
-        return api(`/supervisor/ordenes/${o.id}/reasignar`, { body: { tecnico_id: st.sel, ayudantes: [...st.ayu], instalador_id: st.dividir ? st.inst : null, motivo: mot } });
+        return api(`/supervisor/ordenes/${o.id}/reasignar`, { body: { tecnico_id: st.sel, instalador_id: st.dividir ? st.inst : null, motivo: mot } });
       }, "Cuadrilla");
     const pasa = (x) => {
       const q = sinAcO(st.q);
@@ -3500,17 +3500,17 @@
       return st.fil === "todos" || (st.fil === "aptos" && x.apto) || (st.fil === "guardia" && x.de_guardia) || (st.fil === "conductores" && x.conduce) || (st.fil === "instaladores" && x.instala);
     };
     // con la orden dividida, el conductor tiene que conducir y el técnico instalar (se puede asignar igual, con aviso)
-    const avisoDe = (x, tipo) => !st.dividir || tipo === "ayu" ? x.aviso : tipo === "pri" ? (x.conduce ? "" : "no conduce") : (x.instala ? "" : "no instala");
+    const avisoDe = (x, tipo) => !st.dividir ? x.aviso : tipo === "pri" ? (x.conduce ? "" : "no conduce") : (x.instala ? "" : "no instala");
     const tarjeta = (x, tipo) => {
-      const on = tipo === "pri" ? st.sel === x.id : tipo === "inst" ? st.inst === x.id : st.ayu.has(x.id);
+      const on = tipo === "pri" ? st.sel === x.id : st.inst === x.id;
       const aviso = avisoDe(x, tipo);
       const ahora = tipo === "inst" ? x.actual_instalador : x.actual && !x.actual_instalador;
       const etiquetas = [x.conduce && x.instala ? "Conduce e instala" : x.conduce ? "Conductor" : x.instala ? "Instalador" : x.tipo,
-        x.de_guardia ? "De guardia" : x.grupo ? `Grupo ${x.grupo}` : "", x.carga != null ? `${x.carga} ${x.carga === 1 ? "orden" : "órdenes"} ese día` : "", x.km != null ? `${String(x.km).replace(".", ",")} km` : ""].filter(Boolean);
-      const jefe = tipo === "ayu" && st.sel && x.jefe_id === st.sel;
-      return `<button type="button" class="am-it ${on ? "on" : ""} ${aviso ? "warn" : ""}" data-${tipo}="${x.id}" role="${tipo === "ayu" ? "checkbox" : "radio"}" aria-checked="${on}">
+        x.de_guardia ? "De guardia" : x.grupo ? `Grupo ${x.grupo}` : "", x.carga != null ? `${x.carga} ${x.carga === 1 ? "orden" : "órdenes"} ese día` : "", x.km != null ? `${String(x.km).replace(".", ",")} km` : "",
+        tipo === "pri" && x.equipo.length ? `+ ${x.equipo.length} ${x.equipo.length === 1 ? "ayudante" : "ayudantes"}` : ""].filter(Boolean);
+      return `<button type="button" class="am-it ${on ? "on" : ""} ${aviso ? "warn" : ""}" data-${tipo}="${x.id}" role="radio" aria-checked="${on}">
         <span class="go-av">${iniciales(x.nombre)}</span><span class="am-tx"><b>${esc(x.nombre)}</b> <span class="total">${esc(x.codigo)}${ahora ? " · asignado ahora" : ""}</span>
-        <span class="am-et">${etiquetas.map((e) => `<i>${esc(e)}</i>`).join("")}${jefe ? `<i class="ok">De su equipo</i>` : ""}</span>
+        <span class="am-et">${etiquetas.map((e) => `<i>${esc(e)}</i>`).join("")}</span>
         ${aviso ? `<span class="am-av">⚠ ${esc(aviso[0].toUpperCase() + aviso.slice(1))}: puedes asignarlo igual</span>` : ""}</span>
         <span class="am-mk" aria-hidden="true">${on ? "✓" : ""}</span></button>`;
     };
@@ -3523,21 +3523,22 @@
       const pri = d.principales.filter(pasa);
       cj.querySelector("#am-pri").innerHTML = pri.map((x) => tarjeta(x, "pri")).join("") || `<p class="total">Nadie coincide con la búsqueda.</p>`;
       cj.querySelector("#am-inst").innerHTML = pri.filter((x) => x.id !== st.sel || soloInst).map((x) => tarjeta(x, "inst")).join("") || `<p class="total">Nadie coincide con la búsqueda.</p>`;
-      const ay = d.ayudantes.slice().sort((a, b) => (b.jefe_id === st.sel) - (a.jefe_id === st.sel));
-      cj.querySelector("#am-ayu").innerHTML = ay.map((x) => tarjeta(x, "ayu")).join("") || `<p class="total">No hay ayudantes verificados.</p>`;
-      cj.querySelector("#am-ayn").textContent = st.ayu.size ? `${st.ayu.size} elegido(s)` : o.requiere_dos ? "esta orden necesita uno" : "opcional";
-      const ayu = st.ayu.size ? " con " + [...st.ayu].map((i) => esc(d.ayudantes.find((a) => a.id === i)?.nombre || "")).join(", ") : "";
+      // Solo se muestran: el sistema pone a los ayudantes activos del equipo del profesional elegido
+      const equipo = d.principales.find((x) => x.id === st.sel)?.equipo || [];
+      cj.querySelector("#am-ayu").innerHTML = !st.sel ? `<p class="total">Elige el profesional para ver su equipo.</p>`
+        : equipo.length ? equipo.map((a) => `<span class="am-eq"><span class="go-av">${iniciales(a.nombre)}</span>${esc(a.nombre)}</span>`).join("")
+        : `<p class="total">${nombre(st.sel)} no tiene ayudantes activos en su equipo${o.requiere_dos ? " y esta orden necesita 2 personas" : ""}.</p>`;
+      const ayu = equipo.length ? " con " + equipo.map((a) => esc(a.nombre)).join(", ") : "";
       cj.querySelector("#am-res").innerHTML = soloInst ? (st.inst ? `Instala: <b>${nombre(st.inst)}</b>.` : "")
         : !st.sel ? "" : st.dividir ? `Conductor: <b>${nombre(st.sel)}</b>${ayu} · Técnico: ${st.inst ? `<b>${nombre(st.inst)}</b>` : "<i>elige quién instala</i>"}.`
         : `Va: <b>${nombre(st.sel)}</b>${ayu}.`;
       cj.querySelectorAll("[data-pri]").forEach((el) => (el.onclick = () => {
         const nuevo = Number(el.dataset.pri);
-        if (nuevo !== st.sel) { st.sel = nuevo; st.ayu = new Set(d.ayudantes.filter((a) => a.jefe_id === nuevo).map((a) => a.id).slice(0, o.requiere_dos ? 1 : 0)); }
+        st.sel = nuevo;
         if (st.inst === nuevo) st.inst = null;
         pintarLista();
       }));
       cj.querySelectorAll("[data-inst]").forEach((el) => (el.onclick = () => { st.inst = Number(el.dataset.inst); pintarLista(); }));
-      cj.querySelectorAll("[data-ayu]").forEach((el) => (el.onclick = () => { const i = Number(el.dataset.ayu); st.ayu.has(i) ? st.ayu.delete(i) : st.ayu.add(i); pintarLista(); }));
     };
     const dv = cj.querySelector("#am-dv");
     if (dv) dv.onchange = () => { st.dividir = dv.checked; if (!st.dividir) st.inst = null; pintarLista(); };

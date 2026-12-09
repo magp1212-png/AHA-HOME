@@ -915,7 +915,9 @@ th.ordenable:hover .th-in .th-flecha{opacity:.8}
 .go-nota{font-size:13px;color:var(--suave);margin-top:2px}
 .cajon.cajon-ancho{width:560px;max-width:100vw}
 .am-lista{display:grid;gap:8px;margin-top:10px;max-height:46vh;overflow:auto;padding:2px}
-.am-ayu{max-height:26vh}
+.am-equipo{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.am-eq{display:inline-flex;align-items:center;gap:8px;padding:5px 12px 5px 5px;border-radius:999px;border:1px solid var(--filo);background:var(--vidrio2);font-weight:600}
+.am-eq .go-av{width:28px;height:28px;font-size:11px}
 .am-it{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:16px;border:1px solid var(--filo);background:var(--vidrio2);color:var(--texto);font:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .am-it:hover{border-color:#CFD72A}
 .am-it.on{border-color:#CFD72A;box-shadow:0 0 0 3px rgba(207,215,42,.28);background:rgba(207,215,42,.10)}

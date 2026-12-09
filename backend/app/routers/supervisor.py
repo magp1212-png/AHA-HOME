@@ -116,8 +116,7 @@ def tecnico_controlado(db: Session, user: User, tec_id: int) -> Tecnico:
 
 
 class Reasignar(BaseModel):
-    tecnico_id: int | None = None       # vacío = el sistema elige
-    ayudantes: list[int] | None = None  # vacío = los ayudantes del técnico
+    tecnico_id: int | None = None       # vacío = el sistema elige (los ayudantes salen solos: los activos de su equipo)
     instalador_id: int | None = None    # traslado e instalación: otro profesional instala después de la entrega (vacío = el mismo)
     motivo: str = Field(default="", max_length=300)  # por qué se cambió lo que eligió GOMO IA (le enseña)
 
@@ -133,12 +132,7 @@ def reasignar(orden_id: int, body: Reasignar, user: User = Depends(asigna), db: 
         t = tecnico_controlado(db, user, body.tecnico_id)
         if not t.verificado or t.es_ayudante:
             raise HTTPException(422, "Elige un técnico principal verificado")
-        ayud = None
-        if body.ayudantes is not None:
-            ayud = [tecnico_controlado(db, user, i) for i in body.ayudantes]
-            if any(not a.es_ayudante or not a.verificado for a in ayud):
-                raise HTTPException(422, "Los ayudantes deben estar registrados como ayudantes y verificados")
-        svc.poner_cuadrilla(db, o, t, ayud)
+        svc.poner_cuadrilla(db, o, t)
         svc.poner_instalador(db, o, _instalador(db, user, o, body.instalador_id) if body.instalador_id and body.instalador_id != t.id else None)
         o.sugerido_id, o.oferta_vence = None, cerebro.plazo_oferta(o)
         svc.registrar(db, o, "tecnico_asignado", user, f"Asignada por {user.nombre} a {svc.nombres_cuadrilla(o)}"
@@ -361,6 +355,8 @@ def dar_de_alta(tec_id: int, body: Alta, user: User = Depends(control), db: Sess
         for a in t.ayudantes:
             a.grupo = t.grupo
     t.verificado, t.alta_en, t.alta_por = True, ahora(), user.id
+    if t.es_ayudante:  # con el alta ya sale con su profesional en las órdenes por salir
+        svc.sincronizar_ayudantes(db, t.jefe)
     grupo_txt = f"Grupo {t.grupo}" if t.grupo != "RETEN" else "Guardia Retén"
     clave = None
     if not t.es_ayudante:  # la oficina le asigna su clave de acceso a la app
@@ -445,7 +441,10 @@ def cambiar_jefe(tec_id: int, body: CambiarJefe, user: User = Depends(control), 
     jefe = tecnico_controlado(db, user, body.jefe_id)
     if not a.es_ayudante or jefe.es_ayudante:
         raise HTTPException(422, "Asigna un ayudante a un técnico principal")
+    antes = a.jefe
     a.jefe_id, a.grupo = jefe.id, jefe.grupo
+    for j in (antes, jefe):  # sus órdenes por salir toman el equipo nuevo
+        svc.sincronizar_ayudantes(db, j)
     db.commit()
     return tecnico_dict(db, a, asignacion.hoy().isoformat())
 
@@ -1129,7 +1128,8 @@ def _apto_texto(t: Tecnico, o: Orden) -> str:
 
 @router.get("/ordenes/{orden_id}/candidatos")
 def candidatos(orden_id: int, user: User = Depends(asigna), db: Session = Depends(get_db)):
-    """Profesionales (conductores e instaladores) y ayudantes que se pueden poner a mano en la orden, con su carga de ese día."""
+    """Profesionales (conductores e instaladores) que se pueden poner a mano en la orden, con su carga de ese día.
+    Los ayudantes no se eligen: cada profesional trae los activos de su equipo («equipo», solo para mostrarlos)."""
     o = orden_controlada(db, user, orden_id)
     fecha = dt.date.fromisoformat(o.fecha)
     guardia = asignacion.grupo_de_guardia(fecha)
@@ -1143,15 +1143,15 @@ def candidatos(orden_id: int, user: User = Depends(asigna), db: Session = Depend
                 "conduce": t.conduce, "instala": t.instala, "tienda": t.tienda.nombre if t.tienda else "", "grupo": t.grupo or "",
                 "de_guardia": t.grupo in (guardia, "RETEN"), "carga": asignacion.carga(db, t.id, o.fecha) if not t.es_ayudante else None,
                 "km": round(dist, 1) if dist < 9000 else None, "apto": not falta, "aviso": falta, "actual": t.id == o.tecnico_id or t in o.ayudantes, "actual_instalador": o.dividida and t.id == o.instalador_id,
-                "jefe_id": t.jefe_id, "foto": t.foto_perfil or t.foto_rostro}
+                "jefe_id": t.jefe_id, "foto": t.foto_perfil or t.foto_rostro,
+                "equipo": [{"id": a.id, "nombre": a.user.nombre} for a in svc.ayudantes_disponibles(t)] if not t.es_ayudante else []}
     principales = sorted((fila(t) for t in tecs if not t.es_ayudante), key=lambda x: (not x["actual"], not x["apto"], not x["de_guardia"], x["carga"] or 0, x["km"] or 9999))
-    ayudantes = sorted((fila(t) for t in tecs if t.es_ayudante), key=lambda x: (not x["actual"], x["nombre"]))
     return {"orden": {"id": o.id, "codigo": o.codigo, "estado": o.estado, "fecha": o.fecha, "franja": o.franja, "tipo_servicio": o.tipo_servicio,
                       "requiere_dos": o.requiere_dos, "tecnico_id": o.tecnico_id, "ayudantes": [a.id for a in o.ayudantes],
                       "instalador_id": o.instalador_id if o.dividida else None, "puede_dividir": o.tipo_servicio == "traslado_instalacion",
                       "entregada": o.en_instalacion,
                       "se_puede": o.estado in ("solicitud_enviada", "tecnico_asignado", "cita_confirmada")},
-            "grupo_de_guardia": guardia, "principales": principales, "ayudantes": ayudantes}
+            "grupo_de_guardia": guardia, "principales": principales}
 
 
 class EditarOrden(BaseModel):

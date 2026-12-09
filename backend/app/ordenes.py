@@ -136,9 +136,26 @@ def avisar_seguimiento(db: Session, orden: Orden, titulo: str, texto: str) -> No
         notificar(db, u.id, titulo, texto, orden.id)
 
 
-def poner_cuadrilla(db: Session, orden: Orden, tec: Tecnico | None, ayudantes: list[Tecnico] | None = None) -> None:
+def poner_cuadrilla(db: Session, orden: Orden, tec: Tecnico | None) -> None:
+    """Los ayudantes no se eligen: salen solos con el profesional, los de su equipo que estén activos."""
     orden.tecnico_id, orden.tecnico = (tec.id, tec) if tec else (None, None)
-    orden.ayudantes = list(ayudantes if ayudantes is not None else (ayudantes_disponibles(tec) if tec else []))
+    orden.ayudantes = ayudantes_disponibles(tec) if tec else []
+
+
+POR_SALIR = ("solicitud_enviada", "tecnico_asignado", "cita_confirmada")
+
+
+def sincronizar_ayudantes(db: Session, tec: Tecnico | None) -> None:
+    """El equipo del profesional cambió (entró, salió, se activó o se pausó un ayudante): sus órdenes por salir
+    llevan a los ayudantes activos de su equipo, sin que nadie los toque en la orden."""
+    if not tec or tec.es_ayudante:
+        return
+    db.flush()
+    db.refresh(tec, ["ayudantes"])
+    equipo = ayudantes_disponibles(tec)
+    for o in db.scalars(select(Orden).where(Orden.tecnico_id == tec.id, Orden.estado.in_(POR_SALIR))):
+        if not o.en_instalacion:
+            o.ayudantes = list(equipo)
 
 
 def poner_instalador(db: Session, orden: Orden, tec: Tecnico | None) -> None:
