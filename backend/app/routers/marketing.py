@@ -403,12 +403,13 @@ def trazabilidad(dias: int = 30, desde: str | None = None, hasta: str | None = N
     def embudo(rs: list[dict]) -> dict:
         n = len(rs)
         llegaron = [r for r in rs if r["etapa"] >= 1]
+        dias = _prom([r["dias_a_primera"] for r in llegaron if r["dias_a_primera"] is not None])
         return {"clientes": n, "primera_orden": len(llegaron), "completado": sum(1 for r in rs if r["etapa"] >= 2),
                 "califico": sum(1 for r in rs if r["etapa"] >= 3), "recompra": sum(1 for r in rs if r["etapa"] >= 4),
                 "pct_primera": _pct(len(llegaron), n), "pct_completado": _pct(sum(1 for r in rs if r["etapa"] >= 2), n),
                 "pct_recompra": _pct(sum(1 for r in rs if r["etapa"] >= 4), n),
                 "vendido_usd": _usd(sum(float(r["vendido_usd"]) * 100 for r in rs)),
-                "dias_a_primera": _prom([r["dias_a_primera"] for r in llegaron if r["dias_a_primera"] is not None])}
+                "dias_a_primera": None if dias is None else round(dias, 1)}
     canales = sorted(({"canal": k, "canal_texto": rs[0]["canal_texto"], **embudo(rs)} for k, rs in por_canal.items()), key=lambda x: -x["clientes"])
     total = embudo(filas)
     def sin(t: str) -> str:  # sin acentos ni mayúsculas, para el buscador
