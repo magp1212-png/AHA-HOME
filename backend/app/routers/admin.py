@@ -127,6 +127,10 @@ def activar_usuario(user_id: int, body: Activo, user: User = Depends(solo_supera
     if u.id == user.id:
         raise HTTPException(422, "No puedes desactivarte a ti mismo")
     u.activo = body.activo
+    from ..models import Tecnico
+    a = db.scalar(select(Tecnico).where(Tecnico.user_id == u.id))
+    if a and a.es_ayudante:  # ayudante activado o pausado: entra o sale de las órdenes por salir de su profesional
+        svc.sincronizar_ayudantes(db, a.jefe)
     db.commit()
     return perfil(u) | {"activo": u.activo}
 

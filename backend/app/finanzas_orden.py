@@ -11,17 +11,21 @@ Reglas del negocio (definidas por el CEO el 30/11/2026):
 - La propina es del profesional: no se factura ni paga comisión.
 - Los ayudantes los paga el profesional de su parte.
 - El número de factura fiscal todavía no está definido (Odoo o máquina fiscal): se guarda cuando exista.
+- Conductor y técnico por separado (traslado e instalación): cada uno cobra lo suyo. El traslado y la penalidad son del
+  conductor; la instalación, la inspección, el presupuesto y la propina, del técnico. Un artículo cobrado como «traslado +
+  instalación» se reparte en la proporción de su tabulación (traslado : instalación); sin tabulación, mitad y mitad.
 
 Todo se guarda en centavos de USD; los bolívares salen de la tasa guardada en cada cobro.
 """
+import datetime as dt
 import os
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import codigos
-from .models import (ESTADO_TEXTO, METODO_PAGO_TEXTO, TIPO_EQUIPO_TEXTO, TIPO_SERVICIO_TEXTO, Conciliacion, CuentaFinanciera, MedioPago, Orden, Presupuesto, User,
-                     dia_caracas, moneda_de)
+from .models import (ESTADO_TEXTO, METODO_PAGO_TEXTO, TIPO_EQUIPO_TEXTO, TIPO_SERVICIO_TEXTO, Conciliacion, CuentaFinanciera, MedioPago, Orden, PrecioItem,
+                     Presupuesto, User, dia_caracas, moneda_de)
 
 IVA = float(os.environ.get("AHAHOME_IVA", "16")) / 100
 COMISION = float(os.environ.get("AHAHOME_COMISION", "20")) / 100
@@ -57,11 +61,23 @@ def lineas(db: Session, o: Orden) -> list[dict]:
         nombre = a.descripcion or TIPO_EQUIPO_TEXTO.get(a.tipo, a.tipo)
         detalle = " ".join(x for x in (a.marca, a.modelo) if x)
         tipo = a.servicio or ("combo" if a.instalar else "traslado")
-        out.append(_linea(tipo, f"{SERVICIO_TEXTO.get(tipo, 'Servicio')} · {nombre}{' · ' + detalle if detalle else ''}", a.precio_instalacion_centavos,
+        texto = f"{nombre}{' · ' + detalle if detalle else ''}"
+        if o.dividida and tipo == "combo":  # cada parte del combo para quien la hace
+            tras = _parte_traslado(db, a)
+            for t, c in (("traslado", tras), ("instalacion", a.precio_instalacion_centavos - tras)):
+                if c:
+                    out.append(_linea(t, f"{SERVICIO_TEXTO[t]} · {texto}", c, True, "caja", o.pago_tasa, o.pago_metodo, o.pago_referencia, pagado, estado_caja, f"c{o.id}"))
+            continue
+        out.append(_linea(tipo, f"{SERVICIO_TEXTO.get(tipo, 'Servicio')} · {texto}", a.precio_instalacion_centavos,
                           True, "caja", o.pago_tasa, o.pago_metodo, o.pago_referencia, pagado, estado_caja, f"c{o.id}"))
     # Órdenes viejas sin precio por artículo: el monto cobrado en caja va como una sola línea
     sin_detalle = o.monto_instalacion_centavos - sum(x["total"] for x in out)
-    if sin_detalle > 0:
+    if sin_detalle > 0 and o.dividida and o.tipo_servicio == "traslado_instalacion":  # también se reparte entre conductor y técnico
+        tras = _proporcion_traslado(db, o, sin_detalle)
+        for t, c in (("traslado", tras), ("instalacion", sin_detalle - tras)):
+            if c:
+                out.append(_linea(t, SERVICIO_TEXTO[t], c, True, "caja", o.pago_tasa, o.pago_metodo, o.pago_referencia, pagado, estado_caja, f"c{o.id}"))
+    elif sin_detalle > 0:
         out.append(_linea("combo" if o.tipo_servicio == "traslado_instalacion" else o.tipo_servicio, TIPO_SERVICIO_TEXTO.get(o.tipo_servicio, "Servicio"),
                           sin_detalle, True, "caja", o.pago_tasa, o.pago_metodo, o.pago_referencia, pagado, estado_caja, f"c{o.id}"))
     if o.inspeccion_centavos:
@@ -82,7 +98,39 @@ def lineas(db: Session, o: Orden) -> list[dict]:
     if o.penalidad_centavos and o.penalidad_pagada_en:
         out.append(_linea("penalidad", "Penalidad por entrega fallida", o.penalidad_centavos, True, "penalidad", o.pago_tasa, o.penalidad_metodo,
                           o.penalidad_referencia, dia_caracas(o.penalidad_pagada_en), "cobrado", f"n{o.id}"))
+    for x in out:
+        x["para"] = (PARA.get(x["tipo"], "instalador") if o.dividida else "")
     return out
+
+
+# Con conductor y técnico por separado: de quién es cada concepto
+PARA = {"traslado": "conductor", "penalidad": "conductor", "instalacion": "instalador", "combo": "instalador", "inspeccion": "instalador",
+        "mano_obra": "instalador", "materiales": "instalador"}
+PARA_TEXTO = {"conductor": "Conductor (traslado)", "instalador": "Técnico (instalación)"}
+
+
+def _parte_traslado(db: Session, a) -> int:
+    """Cuánto del precio «traslado + instalación» de un artículo es del traslado, según su tabulación."""
+    item = db.get(PrecioItem, a.precio_item_id) if a.precio_item_id else None
+    tr, ins = (item.traslado_centavos, item.instalacion_centavos) if item else (0, 0)
+    if tr + ins <= 0:
+        return round(a.precio_instalacion_centavos / 2)
+    return round(a.precio_instalacion_centavos * tr / (tr + ins))
+
+
+def _proporcion_traslado(db: Session, o: Orden, monto: int) -> int:
+    """Lo del traslado en un cobro sin detalle por artículo: la proporción de la tabulación de sus artículos (o mitad y mitad)."""
+    tr = ins = 0
+    for a in o.articulos:
+        item = db.get(PrecioItem, a.precio_item_id) if a.precio_item_id else None
+        if item:
+            tr, ins = tr + item.traslado_centavos, ins + item.instalacion_centavos
+    return round(monto * tr / (tr + ins)) if tr + ins > 0 else round(monto / 2)
+
+
+def parte(o: Orden, ls: list[dict], para: str) -> int:
+    """Lo que le toca al conductor o al técnico, en centavos (la propina va a quien cierra: el técnico)."""
+    return sum(x["profesional"] for x in ls if x.get("para") == para) + ((o.propina_centavos or 0) if para == "instalador" else 0)
 
 
 def totales(o: Orden, ls: list[dict]) -> dict:
@@ -120,11 +168,7 @@ def ficha(db: Session, o: Orden, puede_editar: bool = False) -> dict:
     u = db.get(User, o.cliente_id) if o.cliente_id else None
     tec = o.tecnico
     conc = {c.clave: c.conciliado for c in db.scalars(select(Conciliacion))}
-    medio = db.get(MedioPago, o.liq_medio_id) if o.liq_medio_id else None
-    cuenta = db.get(CuentaFinanciera, o.liq_cuenta_id) if o.liq_cuenta_id else None
-    tasa_liq = o.liq_tasa or tasa_hoy
     cobrado = bool(ls) and all(x["estado"] == "cobrado" for x in ls)
-    pendiente_liq = o.estado == "completado" and cobrado and o.liq_estado != "pagada" and tec is not None
     return {
         "id": o.id, "codigo": o.codigo, "estado": o.estado, "estado_texto": ESTADO_TEXTO.get(o.estado, o.estado), "es_prueba": bool(o.es_prueba), "tipo_servicio": TIPO_SERVICIO_TEXTO.get(o.tipo_servicio, o.tipo_servicio),
         "fecha_cita": f"{o.fecha} {o.franja}", "creado": dia_caracas(o.creado), "completado": dia_caracas(o.completado_en) if o.completado_en else "",
@@ -132,11 +176,7 @@ def ficha(db: Session, o: Orden, puede_editar: bool = False) -> dict:
         "factura_tienda": o.numero_factura,
         "cliente": {"nombre": o.cliente_nombre, "documento": o.cliente_documento or (u.cedula if u and u.cedula else ""), "telefono": o.cliente_telefono,
                     "correo": u.email if u else "", "direccion": o.direccion, "codigo": codigos.cliente(u) if u else "", "id": u.id if u else None},
-        "profesional": None if not tec else {
-            "id": tec.id, "nombre": tec.user.nombre if tec.user else "", "codigo": codigos.profesional(tec), "tipo": codigos.actividad_texto(tec),
-            "cedula": tec.user.cedula if tec.user else "",
-            "pago": {"banco": tec.cuenta_banco, "tipo": tec.cuenta_tipo, "numero": tec.cuenta_numero, "titular": tec.cuenta_titular,
-                     "cedula": tec.cuenta_cedula, "pago_movil_telefono": tec.pago_movil_telefono, "pago_movil_banco": tec.pago_movil_banco}},
+        "profesional": _perfil(tec),
         "ayudantes": [a.user.nombre if a.user else "" for a in o.ayudantes],
         "lineas": [x | {k: _d(x[k]) for k in ("total", "base", "iva", "comision", "profesional")}
                    | {"total_bs": _bs(x["total"], x["tasa"]), "conciliado": conc.get(x["clave"], False)} for x in ls],
@@ -146,15 +186,10 @@ def ficha(db: Session, o: Orden, puede_editar: bool = False) -> dict:
         "descuento": {"codigo": o.descuento_codigo, "porcentaje": o.descuento_porcentaje, "monto": _d(o.descuento_centavos)},
         "factura": {"numero": o.factura_numero, "control": o.factura_control, "interno": f"AHA-{o.id:06d}",
                     "nota": "Documento interno, no fiscal: el número de factura fiscal todavía no está definido (Odoo o máquina fiscal)."},
-        "liquidacion": {"estado": "pagada" if o.liq_estado == "pagada" else ("por pagar" if pendiente_liq else "no disponible"),
-                        "motivo": "" if pendiente_liq or o.liq_estado == "pagada" else
-                        ("La orden todavía no está completada" if o.estado != "completado" else
-                         "Falta confirmar algún cobro" if not cobrado else "La orden no tiene profesional"),
-                        "monto": _d(o.liq_centavos if o.liq_estado == "pagada" else t["profesional"]),
-                        "monto_bs": _bs(o.liq_centavos if o.liq_estado == "pagada" else t["profesional"], tasa_liq), "tasa": tasa_liq,
-                        "moneda": o.liq_moneda, "referencia": o.liq_referencia, "banco": o.liq_banco,
-                        "medio": medio.nombre if medio else "", "cuenta": cuenta.nombre if cuenta else "",
-                        "fecha": dia_caracas(o.liq_en) if o.liq_en else "", "propina": _d(t["propina"])},
+        "liquidacion": _liq(db, o, "conductor" if o.dividida else "", ls, t, cobrado, tasa_hoy),
+        "liquidaciones": ([_liq(db, o, "conductor", ls, t, cobrado, tasa_hoy), _liq(db, o, "instalador", ls, t, cobrado, tasa_hoy)] if o.dividida
+                          else [_liq(db, o, "", ls, t, cobrado, tasa_hoy)]),
+        "instalador": _perfil(o.instalador) if o.dividida else None,
         "odoo": {"cliente_ref": codigos.cliente(u) if u else f"CLI-ORDEN-{o.id}", "cliente_vat": o.cliente_documento or (u.cedula if u and u.cedula else ""),
                  "factura_ref": o.codigo, "profesional_ref": codigos.profesional(tec) if tec else "", "moneda": "USD", "impuesto": f"IVA {round(IVA * 100)}% (incluido)"},
         "reglas": {"iva": round(IVA * 100), "comision": round(COMISION * 100),
@@ -169,31 +204,82 @@ def ficha(db: Session, o: Orden, puede_editar: bool = False) -> dict:
     }
 
 
-def fila_liquidacion(db: Session, o: Orden) -> dict:
-    """Una fila del informe de liquidaciones (columnas del Excel «Informe_Campos_Liquidacion»)."""
-    ls = lineas(db, o)
+def _perfil(tec) -> dict | None:
+    if not tec:
+        return None
+    return {"id": tec.id, "nombre": tec.user.nombre if tec.user else "", "codigo": codigos.profesional(tec), "tipo": codigos.actividad_texto(tec),
+            "cedula": tec.user.cedula if tec.user else "",
+            "pago": {"banco": tec.cuenta_banco, "tipo": tec.cuenta_tipo, "numero": tec.cuenta_numero, "titular": tec.cuenta_titular,
+                     "cedula": tec.cuenta_cedula, "pago_movil_telefono": tec.pago_movil_telefono, "pago_movil_banco": tec.pago_movil_banco}}
+
+
+def datos_liq(o: Orden, para: str) -> dict:
+    """Lo guardado del pago: el del conductor (o el único) en liq_*, el del técnico en liq_instalador."""
+    if para == "instalador":
+        L = o.liq_instalador or {}
+        en = L.get("en")
+        return {"estado": L.get("estado", ""), "centavos": L.get("centavos", 0), "moneda": L.get("moneda", ""), "tasa": L.get("tasa", 0.0),
+                "referencia": L.get("referencia", ""), "banco": L.get("banco", ""), "medio_id": L.get("medio_id"), "cuenta_id": L.get("cuenta_id"),
+                "en": dt.datetime.fromisoformat(en) if en else None, "tec": o.instalador}
+    return {"estado": o.liq_estado, "centavos": o.liq_centavos, "moneda": o.liq_moneda, "tasa": o.liq_tasa, "referencia": o.liq_referencia,
+            "banco": o.liq_banco, "medio_id": o.liq_medio_id, "cuenta_id": o.liq_cuenta_id, "en": o.liq_en, "tec": o.tecnico}
+
+
+def monto_liq(o: Orden, ls: list[dict], t: dict, para: str) -> int:
+    return parte(o, ls, para) if para else t["profesional"]
+
+
+def _liq(db: Session, o: Orden, para: str, ls: list[dict], t: dict, cobrado: bool, tasa_hoy: float) -> dict:
+    """Bloque de la liquidación de un profesional (para = "" cuando una sola cuadrilla hace todo)."""
+    L = datos_liq(o, para)
+    pagada = L["estado"] == "pagada"
+    pendiente = o.estado == "completado" and cobrado and not pagada and L["tec"] is not None
+    monto = L["centavos"] if pagada else monto_liq(o, ls, t, para)
+    tasa = L["tasa"] or tasa_hoy
+    medio = db.get(MedioPago, L["medio_id"]) if L["medio_id"] else None
+    cuenta = db.get(CuentaFinanciera, L["cuenta_id"]) if L["cuenta_id"] else None
+    return {"para": para, "para_texto": PARA_TEXTO.get(para, ""), "profesional": _perfil(L["tec"]),
+            "estado": "pagada" if pagada else ("por pagar" if pendiente else "no disponible"),
+            "motivo": "" if pendiente or pagada else ("La orden todavía no está completada" if o.estado != "completado" else
+                                                     "Falta confirmar algún cobro" if not cobrado else "La orden no tiene profesional"),
+            "monto": _d(monto), "monto_bs": _bs(monto, tasa), "tasa": tasa, "moneda": L["moneda"], "referencia": L["referencia"], "banco": L["banco"],
+            "medio": medio.nombre if medio else "", "cuenta": cuenta.nombre if cuenta else "", "fecha": dia_caracas(L["en"]) if L["en"] else "",
+            "propina": _d((o.propina_centavos or 0) if para in ("", "instalador") else 0)}
+
+
+def fila_liquidacion(db: Session, o: Orden, para: str = "") -> dict:
+    """Una fila del informe de liquidaciones (columnas del Excel «Informe_Campos_Liquidacion»). Con conductor y técnico
+    por separado hay una fila por cada uno, con solo sus conceptos; el descuento va en la fila del conductor."""
+    ls_todo = lineas(db, o)
+    ls = [x for x in ls_todo if x.get("para") == para] if para else ls_todo
     t = totales(o, ls)
-    tasa = o.liq_tasa or o.pago_tasa or 0.0
-    tec = o.tecnico
+    if para == "instalador":  # el descuento ya va en la fila del conductor
+        t = totales(o, ls) | {"descuento": 0, "descuento_base": 0}
+        t["total_cliente"], t["base"], t["comision_neta"] = t["total_bruto"], sum(x["base"] for x in ls), t["comision_bruta"]
+    L = datos_liq(o, "instalador" if para == "instalador" else "")
+    neto = monto_liq(o, ls_todo, totales(o, ls_todo), para) - ((o.propina_centavos or 0) if para == "instalador" else 0)  # sin la propina
+    tasa = L["tasa"] or o.pago_tasa or 0.0
+    tec = L["tec"]
     u = db.get(User, o.cliente_id) if o.cliente_id else None
     servicios = sorted({SERVICIO_TEXTO.get(x["tipo"], x["concepto"].split(" · ")[0]) for x in ls})
     bs = lambda c: round(c * tasa / 100, 2) if tasa else None  # noqa: E731
-    return {"id": o.id, "fecha_liquidacion": dia_caracas(o.liq_en) if o.liq_en else "", "orden": o.codigo,
+    return {"id": o.id, "para": para, "para_texto": PARA_TEXTO.get(para, ""), "fecha_liquidacion": dia_caracas(L["en"]) if L["en"] else "", "orden": o.codigo,
             "documento": o.cliente_documento or (u.cedula if u and u.cedula else ""), "cliente": o.cliente_nombre, "correo": u.email if u else "",
             "profesional": tec.user.nombre if tec and tec.user else "", "profesional_codigo": codigos.profesional(tec) if tec else "",
             "servicio": ", ".join(servicios), "localidad": f"{getattr(o, 'municipio', '') or o.zona}", "metodo": METODO_PAGO_TEXTO.get(o.pago_metodo or "", "—"),
             "referencia": o.pago_referencia, "tasa": tasa, "porcentaje_comision": round(COMISION * 100),
             "total_servicio": t["total_cliente"] / 100, "base_imponible": t["base"] / 100,
-            "base_profesional": t["profesional"] / 100, "deducciones": 0.0, "iva_profesional": 0.0, "neto_profesional": t["profesional"] / 100,
-            "base_profesional_bs": bs(t["profesional"]), "neto_profesional_bs": bs(t["profesional"]),
+            "base_profesional": neto / 100, "deducciones": 0.0, "iva_profesional": 0.0, "neto_profesional": neto / 100,
+            "base_profesional_bs": bs(neto), "neto_profesional_bs": bs(neto),
             "factura": o.factura_numero, "control": o.factura_control, "interno": f"AHA-{o.id:06d}",
             "comision_base": t["comision_neta"] / 100, "comision_iva": round(t["comision_neta"] * IVA) / 100,
             "comision_total": (t["comision_neta"] + round(t["comision_neta"] * IVA)) / 100,
             "comision_base_bs": bs(t["comision_neta"]), "comision_iva_bs": bs(round(t["comision_neta"] * IVA)),
             "comision_total_bs": bs(t["comision_neta"] + round(t["comision_neta"] * IVA)),
-            "descuento": t["descuento"] / 100, "descuento_codigo": o.descuento_codigo, "propina": t["propina"] / 100,
-            "pago_referencia": o.liq_referencia, "pago_banco": o.liq_banco,
-            "estado": "Pagada" if o.liq_estado == "pagada" else "Por pagar"}
+            "descuento": t["descuento"] / 100, "descuento_codigo": o.descuento_codigo if para != "instalador" else "",
+            "propina": ((o.propina_centavos or 0) if para in ("", "instalador") else 0) / 100,
+            "pago_referencia": L["referencia"], "pago_banco": L["banco"],
+            "estado": "Pagada" if L["estado"] == "pagada" else "Por pagar"}
 
 
 def moneda_pago(metodo: str | None) -> str:

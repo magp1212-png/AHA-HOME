@@ -13,6 +13,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import asignacion, codigos, formacion, municipios
+from .. import ordenes as svc
 from ..db import get_db
 from ..deps import exigir_permiso, permisos_de, require
 from ..models import (OBLIGATORIOS_CONDUCTOR, documentos_pendientes, obligatorios_de, DOCS_CONDUCIR, ESPECIALIDADES, GRUPOS, TIPOS_DOCUMENTO, TIPOS_VEHICULO, Orden, PerfilCambio, Tecnico, Tienda, User, ahora,
@@ -259,7 +260,11 @@ def editar(tid: int, body: Edicion, user: User = Depends(_EQUIPO), db: Session =
         if not jefe or jefe.es_ayudante:
             raise HTTPException(422, "Elige un profesional")
         anota("jefe_id", t.jefe.user.nombre if t.jefe else "", jefe.user.nombre)
+        antes = t.jefe
         t.jefe_id, t.grupo = jefe.id, jefe.grupo
+        svc.sincronizar_ayudantes(db, antes)  # ya no sale con su profesional anterior
+    if t.es_ayudante and (body.disponible is not None or body.jefe_id is not None):
+        svc.sincronizar_ayudantes(db, db.get(Tecnico, t.jefe_id) if t.jefe_id else None)  # sale (o no) con su profesional
     if body.vehiculo is not None:
         mapa = {"tipo": "vehiculo_tipo", "placa": "vehiculo_placa", "marca": "vehiculo_marca", "modelo": "vehiculo_modelo", "anio": "vehiculo_anio",
                 "color": "vehiculo_color", "capacidad": "vehiculo_capacidad", "licencia_grado": "licencia_grado"}

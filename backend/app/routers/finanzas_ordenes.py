@@ -60,7 +60,7 @@ class Descuento(BaseModel):
 def guardar_descuento(oid: int, body: Descuento, user: User = Depends(editar), db: Session = Depends(get_db)):
     """El descuento lo asume AHA HOME: baja lo que paga el cliente y sale de la comisión, no de la parte del profesional."""
     o = _orden(db, oid)
-    if o.liq_estado == "pagada":
+    if o.liq_estado == "pagada" or (o.liq_instalador or {}).get("estado") == "pagada":
         raise HTTPException(409, "La liquidación de esta orden ya se pagó: el descuento no se puede cambiar")
     t = fo.totales(o, fo.lineas(db, o))
     monto = round(body.monto * 100) if body.monto is not None else round(t["total_bruto"] * body.porcentaje / 100)
@@ -79,6 +79,7 @@ class PagoLiquidacion(BaseModel):
     moneda: str = "USD"
     tasa: float | None = Field(default=None, gt=0)
     fecha: dt.date | None = None
+    para: str = ""   # conductor | instalador, cuando la orden lleva conductor y técnico por separado
 
 
 @router.post("/ordenes/{oid}/liquidar")
@@ -86,15 +87,20 @@ def liquidar(oid: int, body: PagoLiquidacion, user: User = Depends(editar), db: 
     """Registra el pago al profesional de su parte del servicio. Exige referencia y banco de origen."""
     o = _orden(db, oid)
     f = fo.ficha(db, o)
-    if o.liq_estado == "pagada":
+    para = body.para if o.dividida else ""
+    if o.dividida and para not in ("conductor", "instalador"):
+        raise HTTPException(422, "Esta orden lleva conductor y técnico por separado: indica a quién le pagas")
+    bloque = next(x for x in f["liquidaciones"] if x["para"] == para)
+    if bloque["estado"] == "pagada":
         raise HTTPException(409, "Esta liquidación ya se pagó")
-    if f["liquidacion"]["estado"] != "por pagar":
-        raise HTTPException(409, f["liquidacion"]["motivo"] or "Esta orden todavía no se puede liquidar")
+    if bloque["estado"] != "por pagar":
+        raise HTTPException(409, bloque["motivo"] or "Esta orden todavía no se puede liquidar")
     if body.moneda not in ("USD", "Bs"):
         raise HTTPException(422, "Moneda no válida (USD o Bs)")
     medio = db.get(MedioPago, body.medio_id)
     _validar_pago(db, medio, body.cuenta_id, body.moneda, body.referencia)
-    usd = fo.totales(o, fo.lineas(db, o))["profesional"]
+    ls = fo.lineas(db, o)
+    usd = fo.monto_liq(o, ls, fo.totales(o, ls), para)
     tasa = None
     monto = usd
     if body.moneda == "Bs":
@@ -102,15 +108,21 @@ def liquidar(oid: int, body: PagoLiquidacion, user: User = Depends(editar), db: 
         if not tasa:
             raise HTTPException(422, "Carga la tasa BCV del día para pagar en bolívares")
         monto = round(usd * tasa)
-    o.liq_estado, o.liq_centavos, o.liq_moneda, o.liq_tasa = "pagada", usd, body.moneda, tasa or 0.0
-    o.liq_referencia, o.liq_banco, o.liq_medio_id, o.liq_cuenta_id = body.referencia.strip(), body.banco.strip(), body.medio_id, body.cuenta_id
-    o.liq_en, o.liq_por = ahora(), user.id
-    nombre = o.tecnico.user.nombre if o.tecnico and o.tecnico.user else "profesional"
+    if para == "instalador":  # el pago del técnico va aparte del del conductor
+        o.liq_instalador = {"estado": "pagada", "centavos": usd, "moneda": body.moneda, "tasa": tasa or 0.0, "referencia": body.referencia.strip(),
+                            "banco": body.banco.strip(), "medio_id": body.medio_id, "cuenta_id": body.cuenta_id, "en": ahora().isoformat(), "por": user.id}
+        quien = o.instalador
+    else:
+        o.liq_estado, o.liq_centavos, o.liq_moneda, o.liq_tasa = "pagada", usd, body.moneda, tasa or 0.0
+        o.liq_referencia, o.liq_banco, o.liq_medio_id, o.liq_cuenta_id = body.referencia.strip(), body.banco.strip(), body.medio_id, body.cuenta_id
+        o.liq_en, o.liq_por = ahora(), user.id
+        quien = o.tecnico
+    nombre = quien.user.nombre if quien and quien.user else "profesional"
     if o.es_prueba:  # orden de prueba: la ficha queda pagada, pero no entra a la contabilidad
         db.commit()
         return fo.ficha(db, o, True)
     db.add(MovimientoFinanciero(fecha=(body.fecha.isoformat() if body.fecha else dia_caracas()), tipo="gasto", categoria="pago_tecnicos",
-                                descripcion=f"Liquidación de {o.codigo} · desde {body.banco.strip()}", monto_centavos=monto, moneda=body.moneda, tasa=tasa,
+                                descripcion=f"Liquidación de {o.codigo}{' · ' + fo.PARA_TEXTO[para].lower() if para else ''} · desde {body.banco.strip()}", monto_centavos=monto, moneda=body.moneda, tasa=tasa,
                                 monto_usd_centavos=usd, medio_id=body.medio_id, cuenta_id=body.cuenta_id, referencia=body.referencia.strip(),
                                 orden_codigo=o.codigo, beneficiario=nombre, creado_por=user.id))
     db.commit()
@@ -145,10 +157,11 @@ def informe_liquidaciones(desde: str | None = None, hasta: str | None = None, es
         dia = dia_caracas(o.completado_en or o.creado)
         if not desde <= dia <= hasta:
             continue
-        f = fo.fila_liquidacion(db, o) | {"completado": dia}
-        if estado and f["estado"].lower().replace(" ", "_") != estado:
-            continue
-        filas.append(f)
+        for para in (("conductor", "instalador") if o.dividida else ("",)):
+            f = fo.fila_liquidacion(db, o, para) | {"completado": dia}
+            if estado and f["estado"].lower().replace(" ", "_") != estado:
+                continue
+            filas.append(f)
     return {"desde": desde, "hasta": hasta, "filas": filas, "comision": round(fo.COMISION * 100), "iva": round(fo.IVA * 100)}
 
 

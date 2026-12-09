@@ -37,6 +37,14 @@ export default function Checklist({ id }: { id: number }) {
     setSubiendo(null);
   }
 
+  // conductor con técnico aparte: cierra su parte con el código del cliente; el técnico cierra la instalación con el mismo
+  async function entregar() {
+    setCerrando(true); setError(null);
+    try { await api(`/tecnico/ordenes/${id}/entregar`, { body: { token } }); nav.back(); }
+    catch (e: any) { setError(e instanceof ApiError && e.faltan ? `${e.message}: faltan ${e.faltan.length} punto(s).` : e.message); }
+    setCerrando(false);
+  }
+
   async function cerrar() {
     setCerrando(true); setError(null);
     try { await api(`/tecnico/ordenes/${id}/completar`, { body: { token } }); nav.back(); }
@@ -52,10 +60,12 @@ export default function Checklist({ id }: { id: number }) {
   const res = req.filter((k) => RESIDUOS.includes(k));
   const hechos = req.filter((k) => o.checklist[k]).length + o.fotos_requeridas.filter((k) => o.fotos[k]).length;
   const total = req.length + o.fotos_requeridas.length;
+  const conductor = o.mi_parte === "traslado";
 
   return (
     <Pantalla titulo={`Checklist · ${o.codigo}`} subtitulo={`${hechos} de ${total} · ${o.tipo_servicio_texto}`}
-      pie={<Boton titulo="Cerrar servicio" tipo="exito" icono="lock-closed" onPress={cerrar} cargando={cerrando} deshabilitado={hechos < total || token.length !== 6} />}>
+      pie={conductor ? <Boton titulo="Cerrar mi entrega" tipo="exito" icono="checkmark-done" onPress={entregar} cargando={cerrando} deshabilitado={hechos < total || token.length !== 6} />
+        : <Boton titulo="Cerrar servicio" tipo="exito" icono="lock-closed" onPress={cerrar} cargando={cerrando} deshabilitado={hechos < total || token.length !== 6} />}>
       {entrega.length ? (
         <Tarjeta>
           <Seccion>ENTREGA EN SU CAJA</Seccion>
@@ -95,6 +105,12 @@ export default function Checklist({ id }: { id: number }) {
           ))}
         </View>
       </Tarjeta>
+      {conductor ? (
+        <Tarjeta>
+          <Seccion>DESPUÉS DE LA ENTREGA</Seccion>
+          <Texto gris size={13}>Cierras tu parte con el código del cliente. El técnico llega después a instalar y cierra la instalación con ese mismo código.</Texto>
+        </Tarjeta>
+      ) : null}
       <Tarjeta>
         <Seccion color={C.naranja}>CÓDIGO DE CIERRE DEL CLIENTE</Seccion>
         <Texto gris size={13}>Cuando el cliente confirme el acta en su app, le llega un código de 6 dígitos (vale 30 minutos). Pídeselo; si no está, te lo envía por el chat de la orden. Si venció, el cliente toca «Pedir otro código».</Texto>

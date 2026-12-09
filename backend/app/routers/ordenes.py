@@ -167,7 +167,7 @@ def obtener(db: Session, orden_id: int, user: User) -> Orden:
         raise HTTPException(404, "Orden no encontrada")
     if user.rol == "cliente" and o.cliente_id != user.id:
         raise HTTPException(404, "Orden no encontrada")
-    if user.rol == "tecnico" and (not user.tecnico or o.tecnico_id != user.tecnico.id):
+    if user.rol == "tecnico" and (not user.tecnico or user.tecnico.id not in (o.tecnico_id, o.instalador_id)):
         raise HTTPException(404, "Orden no encontrada")
     if user.rol == "ayudante" and (not user.tecnico or user.tecnico not in o.ayudantes):
         raise HTTPException(404, "Orden no encontrada")
