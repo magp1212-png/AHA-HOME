@@ -65,3 +65,14 @@ def test_cerrar_sesion_a_mano_y_otros_roles(client):
     maria = login(client, "maria@ahahome.test")
     assert client.post("/panel-api/presencia", json={}, headers=maria).status_code == 200
     assert client.get("/yo", headers={**maria, "X-Sesion": sid}).status_code == 200
+
+
+def test_quien_esta_dentro_incluye_la_caja_y_cuadra_con_en_linea(client):
+    ceo = login(client, "ceo@ahahome.test")
+    agente = login(client, "agente@ahahome.test")
+    client.get("/yo", headers=agente)  # la caja está usando la app
+    acc = client.get("/sistemas/accesos", headers=ceo).json()
+    caja = [d for d in acc["dentro"] if d["sesion"] is None]
+    assert caja and caja[0]["dispositivo"] == "App AHA HOME"
+    # el número «En línea ahora» es la cantidad de personas de la tabla
+    assert acc["en_linea"] == len({d["user_id"] for d in acc["dentro"]})

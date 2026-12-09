@@ -123,6 +123,11 @@ def accesos(user: User = Depends(solo_sistemas), db: Session = Depends(get_db)):
             continue
         dentro.append({"sesion": s.id, "user_id": u.id, "nombre": u.nombre, "rol": "CEO" if u.es_ceo else ROL_TEXTO.get(u.rol, u.rol), "dispositivo": s.dispositivo,
                        "ip": s.ip, "ultima": _iso(s.ultima), "principal": u.email in __import__("app.config", fromlist=["CEO_EMAILS"]).CEO_EMAILS, "soy_yo": u.id == user.id})
+    # quienes trabajan desde la app (la caja, el técnico supervisor) no abren sesión del panel: están dentro si la app los vio en los últimos 5 minutos
+    for u in equipo:
+        if u.rol not in ROLES_PANEL and u.id not in con_sesion and en_linea(u):
+            dentro.append({"sesion": None, "user_id": u.id, "nombre": u.nombre, "rol": ROL_TEXTO.get(u.rol, u.rol), "dispositivo": "App AHA HOME",
+                           "ip": "", "ultima": _iso(u.ultimo_acceso_en), "principal": False, "soy_yo": False})
     cuenta = lambda t: len([a for a in alertas if a["tipo"] == t])  # noqa: E731
     # quien usa el panel está en línea solo si tiene una sesión abierta con actividad real (las consultas automáticas no cuentan)
     dentro_ya = lambda u: u.id in con_sesion if u.rol in ROLES_PANEL else en_linea(u)  # noqa: E731
