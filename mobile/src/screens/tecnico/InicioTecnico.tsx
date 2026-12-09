@@ -344,8 +344,10 @@ function TarjetaOrden({ o, activa, ancho, esAyudante, cargando, accion, retirar 
           </Text>
         ) : null}
         {atencion.map((a) => <Aviso key={a.clave} tono="info" texto={a.texto} />)}
+        {o.mi_parte_texto ? <Text style={{ color: C.texto, fontWeight: "800", fontSize: 13 }}>{o.mi_parte_texto}</Text> : null}
+        {o.espera ? <Aviso tono="info" texto={o.espera} /> : null}
 
-        {!esAyudante ? (
+        {!esAyudante && o.mi_turno !== false ? (
           <View style={{ gap: 8, marginTop: 4 }}>
             {o.inspeccion.requerida && antes ? (
               <View style={{ gap: 8, backgroundColor: C.naranjaSuave, borderRadius: 12, padding: 10 }}>
@@ -374,14 +376,14 @@ function TarjetaOrden({ o, activa, ancho, esAyudante, cargando, accion, retirar 
                 )}
               </View>
             ) : null}
-            {activa && antes && o.listo_para_instalar && o.con_retiro_en_tienda ? (
+            {activa && antes && o.listo_para_instalar && o.con_retiro_en_tienda && o.mi_parte !== "instalacion" ? (
               <>
                 <Boton titulo="NAVEGAR A LA TIENDA" tipo="naranja" icono="navigate" onPress={() => navegarA(o, true)} />
                 <Boton titulo="RETIRO EN TIENDA: ESCANEAR QR" icono="qr-code" onPress={retirar} />
               </>
             ) : null}
-            {activa && antes && o.listo_para_instalar && !o.con_retiro_en_tienda ? (
-              <Boton titulo="SALIR HACIA EL CLIENTE" icono="car" onPress={() => accion(`/tecnico/ordenes/${o.id}/salir`)} cargando={cargando} />
+            {activa && antes && o.listo_para_instalar && (!o.con_retiro_en_tienda || o.mi_parte === "instalacion") ? (
+              <Boton titulo={o.mi_parte === "instalacion" ? "SALIR A INSTALAR" : "SALIR HACIA EL CLIENTE"} icono="car" onPress={() => accion(`/tecnico/ordenes/${o.id}/salir`)} cargando={cargando} />
             ) : null}
             {o.estado === "en_ruta" ? (
               <>
@@ -390,7 +392,7 @@ function TarjetaOrden({ o, activa, ancho, esAyudante, cargando, accion, retirar 
               </>
             ) : null}
             {o.estado === "en_progreso" ? (
-              <Boton titulo={o.tipo_servicio === "traslado" ? "CHECKLIST DE ENTREGA" : "CHECKLIST DE INSTALACIÓN"} tipo="exito" icono="clipboard"
+              <Boton titulo={o.tipo_servicio === "traslado" || o.mi_parte === "traslado" ? "CHECKLIST DE ENTREGA" : "CHECKLIST DE INSTALACIÓN"} tipo="exito" icono="clipboard"
                 onPress={() => nav.push("checklist", { id: o.id })} />
             ) : null}
             {!activa && antes ? <Text style={{ color: C.gris, fontSize: 12.5, textAlign: "center" }}>Desliza para volver a tu orden activa</Text> : null}

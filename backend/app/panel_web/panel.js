@@ -3397,8 +3397,10 @@
           ${o.tecnico ? persona(o.tecnico, `<span class="go-rol">${o.tecnico.conduce && o.tecnico.instala ? "Conduce e instala" : o.tecnico.conduce ? "Conductor" : "Instalador"}</span>`)
             : `<p class="total">Todavía no tiene profesional asignado.</p>`}
           ${o.ayudantes.map((a) => persona(a, `<span class="go-rol">Ayudante</span>`)).join("")}
+          ${o.instalador ? persona(o.instalador, `<span class="go-rol">Técnico · instala después</span>`)
+            + `<p class="total">${o.division?.fase === "instalacion" ? "El conductor ya entregó: ahora va el técnico a instalar." : "El conductor entrega primero; el técnico llega después a instalar."} Cada uno cobra su parte.</p>` : ""}
           ${o.cerebro?.sugerido && !o.tecnico ? `<p class="total">GOMO IA sugiere: <b>${esc(o.cerebro.sugerido.nombre)}</b></p>` : ""}
-          ${abierta && asigna ? `<div class="go-acc"><button class="btn pri" id="go-mano">👷 Asignar a mano</button><button class="btn sec" id="go-sis">Que el sistema elija</button></div>` : ""}</div>
+          ${(abierta || o.division?.fase === "instalacion") && asigna ? `<div class="go-acc"><button class="btn pri" id="go-mano">👷 Asignar a mano</button><button class="btn sec" id="go-sis">Que el sistema elija</button></div>` : ""}</div>
         <div class="card quieta fo-b"><div class="fo-bt">Cliente</div>
           ${fila("Nombre", `<b>${esc(c.nombre)}</b>`)}${fila("Teléfono", esc(c.telefono || "—"))}
           ${fila("Dirección", `<span style="white-space:normal">${esc(c.direccion)}${c.ubicacion_confirmada ? "" : ` <span class="est amb">pin por confirmar</span>`}</span>`)}
@@ -3462,49 +3464,83 @@
 
   async function asignarAMano(o) {
     const d = await api(`/supervisor/ordenes/${o.id}/candidatos`);
-    const st = { sel: d.orden.tecnico_id, ayu: new Set(d.orden.ayudantes), q: "", fil: "todos" };
-    const necesita = o.tipo_servicio === "traslado" ? "conductor" : o.tipo_servicio === "instalacion" ? "instalador" : "conductor que instale";
-    const cj = cajonFin(`Asignar a mano · ${esc(o.codigo)}`, `<p class="total">${esc(o.tipo_servicio_texto || "")} el ${esc(fmt("", o.fecha))} ${esc(o.franja)}: necesita un <b>${necesita}</b>${o.requiere_dos ? " y un ayudante (van 2 personas)" : ""}. Grupo de guardia: <b>${esc(d.grupo_de_guardia || "—")}</b>.</p>
+    const od = d.orden;
+    // Traslado e instalación: puede ir un conductor que entrega y un técnico que instala después (cada uno con su parte y su pago)
+    const st = { sel: od.tecnico_id, ayu: new Set(od.ayudantes), inst: od.instalador_id, dividir: !!od.instalador_id, q: "", fil: "todos" };
+    const soloInst = od.entregada;  // el conductor ya entregó: solo se cambia quién instala
+    const necesita = () => o.tipo_servicio === "traslado" ? "conductor" : o.tipo_servicio === "instalacion" ? "instalador" : st.dividir ? "conductor y un técnico instalador" : "conductor que instale";
+    const cj = cajonFin(`Asignar a mano · ${esc(o.codigo)}`, `<p class="total" id="am-nec"></p>
+      ${od.puede_dividir && !soloInst ? `<label class="am-div"><input type="checkbox" id="am-dv" ${st.dividir ? "checked" : ""}> <span><b>Conductor y técnico por separado</b><br>
+        <span class="total">El conductor retira y entrega; el técnico llega después, instala y cierra. Cada uno cobra su parte.</span></span></label>` : ""}
+      ${soloInst ? `<p class="am-aviso">El conductor ya entregó el equipo: aquí solo cambias el técnico que va a instalar.</p>` : ""}
       <input id="am-q" class="finp" placeholder="⌕  Buscar por nombre, código o tienda">
       <div class="per-pre go-fr" id="am-fil">${[["todos", "Todos"], ["aptos", "Encajan"], ["guardia", "De guardia"], ["conductores", "Conductores"], ["instaladores", "Instaladores"]].map(([k, t]) => `<button type="button" class="${k === "todos" ? "on" : ""}" data-f="${k}">${t}</button>`).join("")}</div>
+      <div id="am-bpri"><div class="fo-bt" style="margin-top:6px" id="am-tpri">Profesional principal</div>
       <div class="am-lista" id="am-pri" role="radiogroup" aria-label="Profesional principal"></div>
       <div class="fo-bt" style="margin-top:14px">Ayudantes <span class="total" id="am-ayn"></span></div>
-      <div class="am-lista am-ayu" id="am-ayu"></div>
+      <div class="am-lista am-ayu" id="am-ayu"></div></div>
+      <div id="am-binst"><div class="fo-bt" style="margin-top:14px">Técnico que instala</div>
+      <div class="am-lista" id="am-inst" role="radiogroup" aria-label="Técnico que instala"></div></div>
       <label class="flab">¿Por qué lo asignas a mano? <span class="total">(opcional, le enseña a GOMO IA)</span></label><input id="am-mot" class="finp" maxlength="300" placeholder="Ej. el cliente lo pidió, conoce el edificio">
       <p class="total" id="am-res"></p>`,
-      () => { if (!st.sel) throw new Error("Elige el profesional principal");
-        return api(`/supervisor/ordenes/${o.id}/reasignar`, { body: { tecnico_id: st.sel, ayudantes: [...st.ayu], motivo: $("#am-mot").value } }); }, "Cuadrilla");
+      () => {
+        const mot = $("#am-mot").value;
+        if (soloInst) {
+          if (!st.inst) throw new Error("Elige el técnico que va a instalar");
+          return api(`/supervisor/ordenes/${o.id}/reasignar`, { body: { instalador_id: st.inst, motivo: mot } });
+        }
+        if (!st.sel) throw new Error(st.dividir ? "Elige el conductor" : "Elige el profesional principal");
+        if (st.dividir && !st.inst) throw new Error("Elige el técnico que instala");
+        if (st.dividir && st.inst === st.sel) throw new Error("El técnico que instala debe ser otra persona: si es el mismo, quita «Conductor y técnico por separado»");
+        return api(`/supervisor/ordenes/${o.id}/reasignar`, { body: { tecnico_id: st.sel, ayudantes: [...st.ayu], instalador_id: st.dividir ? st.inst : null, motivo: mot } });
+      }, "Cuadrilla");
     const pasa = (x) => {
       const q = sinAcO(st.q);
       if (q && !sinAcO(`${x.nombre} ${x.codigo} ${x.tienda} ${x.grupo}`).includes(q)) return false;
       return st.fil === "todos" || (st.fil === "aptos" && x.apto) || (st.fil === "guardia" && x.de_guardia) || (st.fil === "conductores" && x.conduce) || (st.fil === "instaladores" && x.instala);
     };
+    // con la orden dividida, el conductor tiene que conducir y el técnico instalar (se puede asignar igual, con aviso)
+    const avisoDe = (x, tipo) => !st.dividir || tipo === "ayu" ? x.aviso : tipo === "pri" ? (x.conduce ? "" : "no conduce") : (x.instala ? "" : "no instala");
     const tarjeta = (x, tipo) => {
-      const on = tipo === "pri" ? st.sel === x.id : st.ayu.has(x.id);
+      const on = tipo === "pri" ? st.sel === x.id : tipo === "inst" ? st.inst === x.id : st.ayu.has(x.id);
+      const aviso = avisoDe(x, tipo);
+      const ahora = tipo === "inst" ? x.actual_instalador : x.actual && !x.actual_instalador;
       const etiquetas = [x.conduce && x.instala ? "Conduce e instala" : x.conduce ? "Conductor" : x.instala ? "Instalador" : x.tipo,
         x.de_guardia ? "De guardia" : x.grupo ? `Grupo ${x.grupo}` : "", x.carga != null ? `${x.carga} ${x.carga === 1 ? "orden" : "órdenes"} ese día` : "", x.km != null ? `${String(x.km).replace(".", ",")} km` : ""].filter(Boolean);
       const jefe = tipo === "ayu" && st.sel && x.jefe_id === st.sel;
-      return `<button type="button" class="am-it ${on ? "on" : ""} ${x.apto ? "" : "warn"}" data-${tipo}="${x.id}" role="${tipo === "pri" ? "radio" : "checkbox"}" aria-checked="${on}">
-        <span class="go-av">${iniciales(x.nombre)}</span><span class="am-tx"><b>${esc(x.nombre)}</b> <span class="total">${esc(x.codigo)}${x.actual ? " · asignado ahora" : ""}</span>
+      return `<button type="button" class="am-it ${on ? "on" : ""} ${aviso ? "warn" : ""}" data-${tipo}="${x.id}" role="${tipo === "ayu" ? "checkbox" : "radio"}" aria-checked="${on}">
+        <span class="go-av">${iniciales(x.nombre)}</span><span class="am-tx"><b>${esc(x.nombre)}</b> <span class="total">${esc(x.codigo)}${ahora ? " · asignado ahora" : ""}</span>
         <span class="am-et">${etiquetas.map((e) => `<i>${esc(e)}</i>`).join("")}${jefe ? `<i class="ok">De su equipo</i>` : ""}</span>
-        ${x.aviso ? `<span class="am-av">⚠ ${esc(x.aviso[0].toUpperCase() + x.aviso.slice(1))}: puedes asignarlo igual</span>` : ""}</span>
+        ${aviso ? `<span class="am-av">⚠ ${esc(aviso[0].toUpperCase() + aviso.slice(1))}: puedes asignarlo igual</span>` : ""}</span>
         <span class="am-mk" aria-hidden="true">${on ? "✓" : ""}</span></button>`;
     };
+    const nombre = (id) => esc(d.principales.find((x) => x.id === id)?.nombre || "");
     const pintarLista = () => {
+      cj.querySelector("#am-nec").innerHTML = `${esc(o.tipo_servicio_texto || "")} el ${esc(fmt("", o.fecha))} ${esc(o.franja)}: necesita un <b>${necesita()}</b>${o.requiere_dos ? " y un ayudante (van 2 personas)" : ""}. Grupo de guardia: <b>${esc(d.grupo_de_guardia || "—")}</b>.`;
+      cj.querySelector("#am-bpri").hidden = soloInst;
+      cj.querySelector("#am-binst").hidden = !(st.dividir || soloInst);
+      cj.querySelector("#am-tpri").textContent = st.dividir ? "Conductor (retira y entrega)" : "Profesional principal";
       const pri = d.principales.filter(pasa);
       cj.querySelector("#am-pri").innerHTML = pri.map((x) => tarjeta(x, "pri")).join("") || `<p class="total">Nadie coincide con la búsqueda.</p>`;
+      cj.querySelector("#am-inst").innerHTML = pri.filter((x) => x.id !== st.sel || soloInst).map((x) => tarjeta(x, "inst")).join("") || `<p class="total">Nadie coincide con la búsqueda.</p>`;
       const ay = d.ayudantes.slice().sort((a, b) => (b.jefe_id === st.sel) - (a.jefe_id === st.sel));
       cj.querySelector("#am-ayu").innerHTML = ay.map((x) => tarjeta(x, "ayu")).join("") || `<p class="total">No hay ayudantes verificados.</p>`;
       cj.querySelector("#am-ayn").textContent = st.ayu.size ? `${st.ayu.size} elegido(s)` : o.requiere_dos ? "esta orden necesita uno" : "opcional";
-      const p = d.principales.find((x) => x.id === st.sel);
-      cj.querySelector("#am-res").innerHTML = p ? `Va: <b>${esc(p.nombre)}</b>${st.ayu.size ? " con " + [...st.ayu].map((i) => esc(d.ayudantes.find((a) => a.id === i)?.nombre || "")).join(", ") : ""}.` : "";
+      const ayu = st.ayu.size ? " con " + [...st.ayu].map((i) => esc(d.ayudantes.find((a) => a.id === i)?.nombre || "")).join(", ") : "";
+      cj.querySelector("#am-res").innerHTML = soloInst ? (st.inst ? `Instala: <b>${nombre(st.inst)}</b>.` : "")
+        : !st.sel ? "" : st.dividir ? `Conductor: <b>${nombre(st.sel)}</b>${ayu} · Técnico: ${st.inst ? `<b>${nombre(st.inst)}</b>` : "<i>elige quién instala</i>"}.`
+        : `Va: <b>${nombre(st.sel)}</b>${ayu}.`;
       cj.querySelectorAll("[data-pri]").forEach((el) => (el.onclick = () => {
         const nuevo = Number(el.dataset.pri);
         if (nuevo !== st.sel) { st.sel = nuevo; st.ayu = new Set(d.ayudantes.filter((a) => a.jefe_id === nuevo).map((a) => a.id).slice(0, o.requiere_dos ? 1 : 0)); }
+        if (st.inst === nuevo) st.inst = null;
         pintarLista();
       }));
+      cj.querySelectorAll("[data-inst]").forEach((el) => (el.onclick = () => { st.inst = Number(el.dataset.inst); pintarLista(); }));
       cj.querySelectorAll("[data-ayu]").forEach((el) => (el.onclick = () => { const i = Number(el.dataset.ayu); st.ayu.has(i) ? st.ayu.delete(i) : st.ayu.add(i); pintarLista(); }));
     };
+    const dv = cj.querySelector("#am-dv");
+    if (dv) dv.onchange = () => { st.dividir = dv.checked; if (!st.dividir) st.inst = null; pintarLista(); };
     cj.querySelector("#am-q").oninput = (e) => { st.q = e.target.value; pintarLista(); };
     cj.querySelectorAll("#am-fil [data-f]").forEach((el) => (el.onclick = () => { st.fil = el.dataset.f; cj.querySelectorAll("#am-fil [data-f]").forEach((y) => y.classList.toggle("on", y === el)); pintarLista(); }));
     cj.querySelector("#fg").textContent = "Asignar";
@@ -3533,8 +3569,9 @@
           ${fila("Nombre", `<b>${esc(f.cliente.nombre)}</b>${f.cliente.codigo ? ` <span class="total">${esc(f.cliente.codigo)}</span>` : ""}`)}
           ${fila("Cédula o RIF", f.cliente.documento ? esc(f.cliente.documento) : `<span class="fo-falta">Falta para la factura</span>`)}
           ${fila("Teléfono", esc(f.cliente.telefono || "—"))}${fila("Correo", esc(f.cliente.correo || "—"))}${fila("Dirección", esc(f.cliente.direccion))}</div>
-        <div class="card quieta fo-b"><div class="fo-bt">Profesional</div>
-          ${f.profesional ? fila("Nombre", `<b>${esc(f.profesional.nombre)}</b> <span class="total">${esc(f.profesional.codigo)}</span>`) + fila("Perfil", esc(f.profesional.tipo))
+        <div class="card quieta fo-b"><div class="fo-bt">${f.instalador ? "Conductor y técnico" : "Profesional"}</div>
+          ${f.instalador ? fila("Técnico (instala)", `<b>${esc(f.instalador.nombre)}</b> <span class="total">${esc(f.instalador.codigo)}</span>`) : ""}
+          ${f.profesional ? fila(f.instalador ? "Conductor (traslado)" : "Nombre", `<b>${esc(f.profesional.nombre)}</b> <span class="total">${esc(f.profesional.codigo)}</span>`) + fila("Perfil", esc(f.profesional.tipo))
             + fila("Ayudantes", esc(f.ayudantes.join(", ") || "—") + ` <span class="total">(los paga el profesional)</span>`)
             + `<button class="btn sec" id="fo-pago" style="margin-top:10px">Ver datos de pago</button><div id="fo-pagodat" hidden></div>`
             : `<p class="total">Todavía no tiene profesional asignado.</p>`}</div>
@@ -3548,7 +3585,7 @@
       <div class="tabla fo-tabla"><div class="barra"><b style="flex:1">Lo que se le factura al cliente</b><span class="total">tasa del cobro: ${f.tasa_cobro ? "Bs " + m2(f.tasa_cobro) : "—"}</span></div>
         <div class="fo-scroll"><table><thead><tr><th>Concepto</th><th>Cobro</th><th>Referencia</th><th class="num">Total con IVA</th><th class="num">Base</th><th class="num">IVA</th>
           <th class="num">Comisión AHA</th><th class="num">Profesional</th><th class="num">Total Bs</th><th>Estado</th></tr></thead>
-        <tbody>${f.lineas.length ? f.lineas.map((x) => `<tr><td class="nombre">${esc(x.concepto)}${x.comisionable ? "" : `<div class="total">sin comisión</div>`}</td>
+        <tbody>${f.lineas.length ? f.lineas.map((x) => `<tr><td class="nombre">${esc(x.concepto)}${x.comisionable ? "" : `<div class="total">sin comisión</div>`}${x.para ? `<div class="total">para el ${x.para === "conductor" ? "conductor" : "técnico"}</div>` : ""}</td>
           <td>${esc(x.metodo_texto)}<div class="total">${esc(x.fecha || "")}</div></td><td>${esc(x.referencia || "—")}${x.conciliado ? `<div class="total">✓ conciliado</div>` : ""}</td>
           <td class="num"><b>${usd(x.total)}</b></td><td class="num">${usd(x.base)}</td><td class="num">${usd(x.iva)}</td><td class="num">${usd(x.comision)}</td>
           <td class="num">${usd(x.profesional)}</td><td class="num">${bsv(x.total_bs)}</td><td>${chip(ESTADO_TONO(x.estado), x.estado)}</td></tr>`).join("")
@@ -3558,18 +3595,19 @@
         </tbody><tfoot><tr><td><b>Total</b></td><td></td><td></td><td class="num"><b>${usd(t.total_cliente)}</b></td><td class="num"><b>${usd(t.base)}</b></td><td class="num"><b>${usd(t.iva)}</b></td>
           <td class="num"><b>${usd(t.comision_neta)}</b></td><td class="num"><b>${usd(t.profesional)}</b></td><td class="num"><b>${bsv(tb.total_cliente)}</b></td><td></td></tr></tfoot></table></div></div>
       <div class="fo-grid">
-        <div class="card quieta fo-b"><div class="fo-bt">Liquidación al profesional ${chip(L.estado === "pagada" ? "ok" : L.estado === "por pagar" ? "pend" : "off", L.estado)}</div>
+        ${f.liquidaciones.map((L, i) => `<div class="card quieta fo-b"><div class="fo-bt">Liquidación ${L.para ? "· " + esc(L.para_texto) : "al profesional"} ${chip(L.estado === "pagada" ? "ok" : L.estado === "por pagar" ? "pend" : "off", L.estado)}</div>
+          ${L.para && L.profesional ? fila("Para", `<b>${esc(L.profesional.nombre)}</b> <span class="total">${esc(L.profesional.codigo)}</span>`) : ""}
           ${fila("Monto", `<b>${usd(L.monto)}</b> · ${bsv(L.monto_bs)} <span class="total">(tasa ${L.tasa ? m2(L.tasa) : "—"})</span>`)}
           ${Number(L.propina) ? fila("Propina", `${usd(L.propina)} <span class="total">(es del profesional; va aparte)</span>`) : ""}
           ${L.estado === "pagada" ? fila("Pagada el", esc(L.fecha)) + fila("Tipo de pago", esc(L.medio || "—") + (L.cuenta ? " · " + esc(L.cuenta) : "")) + fila("Desde el banco", esc(L.banco)) + fila("Referencia", esc(L.referencia))
-            : L.estado === "por pagar" ? (ed ? `<button class="btn pri" id="fo-liq" style="margin-top:10px">Registrar el pago al profesional</button>` : `<p class="total">Sin permiso para registrar pagos.</p>`)
-            : `<p class="total">${esc(L.motivo)}</p>`}</div>
+            : L.estado === "por pagar" ? (ed ? `<button class="btn pri" data-liq="${i}" style="margin-top:10px">Registrar el pago ${L.para === "conductor" ? "al conductor" : L.para === "instalador" ? "al técnico" : "al profesional"}</button>` : `<p class="total">Sin permiso para registrar pagos.</p>`)
+            : `<p class="total">${esc(L.motivo)}</p>`}</div>`).join("")}
         <div class="card quieta fo-b"><div class="fo-bt">Factura y documentos</div>
           ${fila("Documento interno", `<b>${esc(f.factura.interno)}</b>`)}${fila("Factura fiscal", esc(f.factura.numero || "por definir"))}${fila("Control fiscal", esc(f.factura.control || "por definir"))}
           <p class="total" style="margin:6px 0 10px">${esc(f.factura.nota)}</p>
           <div class="fo-docs"><button class="btn sec" data-doc="cliente">🧾 Factura al cliente</button><button class="btn sec" data-doc="liquidacion">📄 Nota de liquidación</button>
             <button class="btn sec" data-doc="comision">💼 Comisión AHA HOME</button></div>
-          ${ed ? `<div class="fo-docs" style="margin-top:8px"><button class="enlace" id="fo-fact">Editar cédula o RIF y números de factura</button><button class="enlace" id="fo-prueba">${f.es_prueba ? "Quitar la marca de prueba" : "Marcar como orden de prueba"}</button>${L.estado !== "pagada" ? `<button class="enlace" id="fo-desc">${Number(t.descuento) ? "Cambiar descuento" : "Aplicar descuento o código promocional"}</button>` : ""}</div>` : ""}</div>
+          ${ed ? `<div class="fo-docs" style="margin-top:8px"><button class="enlace" id="fo-fact">Editar cédula o RIF y números de factura</button><button class="enlace" id="fo-prueba">${f.es_prueba ? "Quitar la marca de prueba" : "Marcar como orden de prueba"}</button>${f.liquidaciones.every((x) => x.estado !== "pagada") ? `<button class="enlace" id="fo-desc">${Number(t.descuento) ? "Cambiar descuento" : "Aplicar descuento o código promocional"}</button>` : ""}</div>` : ""}</div>
       </div>
       <div class="card quieta fo-b fo-reglas"><div class="fo-bt">Reglas aplicadas</div><ul>${f.reglas.texto.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
         <div class="total">Para Odoo: cliente ${esc(f.odoo.cliente_ref)}${f.odoo.cliente_vat ? " (" + esc(f.odoo.cliente_vat) + ")" : ""} · referencia ${esc(f.odoo.factura_ref)} · ${esc(f.odoo.impuesto)}${f.odoo.profesional_ref ? " · proveedor " + esc(f.odoo.profesional_ref) : ""}</div></div>`;
@@ -3594,10 +3632,12 @@
       + finCampo("dc-cod", "Código promocional", f.descuento.codigo, "text", 'placeholder="Opcional, ej. BIENVENIDA10"') + finCampo("dc-pct", "Porcentaje de descuento", f.descuento.porcentaje || "", "number", 'min="0" max="100" step="0.5"')
       + finCampo("dc-mon", "O monto en USD (con IVA)", Number(f.descuento.monto) ? f.descuento.monto : "", "number", 'min="0" step="0.01" placeholder="Si lo escribes, manda sobre el porcentaje"'),
       () => { const mon = $("#dc-mon").value; return api(`/finanzas/ordenes/${id}/descuento`, { method: "PUT", body: { codigo: $("#dc-cod").value, porcentaje: Number($("#dc-pct").value || 0), monto: mon === "" ? null : Number(mon) } }); });
-    const bl = $("#fo-liq");
-    if (bl) bl.onclick = async () => {
+    main.querySelectorAll("[data-liq]").forEach((bl) => (bl.onclick = async () => {
+      const L = f.liquidaciones[Number(bl.dataset.liq)];
       const m = await api("/finanzas/medios-pago-liquidacion");
-      const c = cajonFin(`Pagar ${usd(L.monto)} a ${esc(f.profesional.nombre)}`, `<p class="total">Su parte de ${esc(f.codigo)}: el ${100 - f.reglas.comision} % de cada servicio y el 100 % de la inspección y los materiales${Number(L.propina) ? ". La propina va aparte" : ""}.</p>`
+      const parte = L.para === "conductor" ? "el traslado" : L.para === "instalador" ? "la instalación, la inspección y los materiales" : "";
+      const c = cajonFin(`Pagar ${usd(L.monto)} a ${esc(L.profesional?.nombre || "")}`, `<p class="total">${parte ? `Su parte de ${esc(f.codigo)} es ${parte}: el ${100 - f.reglas.comision} % de cada servicio (sin comisión en inspección y materiales)`
+          : `Su parte de ${esc(f.codigo)}: el ${100 - f.reglas.comision} % de cada servicio y el 100 % de la inspección y los materiales`}${Number(L.propina) ? ". La propina va aparte" : ""}.</p>`
         + finSel("lq-medio", "Tipo de pago", m.medios.map((x) => [x.id, `${x.nombre} (${x.moneda})`]), m.medios[0]?.id)
         + finSel("lq-cuenta", "Cuenta de AHA HOME (opcional)", [["", "—"]].concat(m.cuentas.map((x) => [x.id, `${x.nombre} (${x.moneda})`])), "")
         + finCampo("lq-banco", "Banco desde el que se pagó", "", "text", 'placeholder="Ej. Banesco, Mercantil, Zelle de Onyxa"')
@@ -3605,11 +3645,11 @@
         + `<p class="total" id="lq-bs"></p>`,
         () => { const md = m.medios.find((x) => String(x.id) === $("#lq-medio").value);
           return api(`/finanzas/ordenes/${id}/liquidar`, { body: { medio_id: Number($("#lq-medio").value), cuenta_id: $("#lq-cuenta").value ? Number($("#lq-cuenta").value) : null,
-            banco: $("#lq-banco").value, referencia: $("#lq-ref").value, moneda: md?.moneda || "USD" } }); });
+            banco: $("#lq-banco").value, referencia: $("#lq-ref").value, moneda: md?.moneda || "USD", para: L.para } }); });
       const verBs = () => { const md = m.medios.find((x) => String(x.id) === $("#lq-medio").value); $("#lq-bs").textContent = md?.moneda === "Bs" ? `Se pagan ${bsv(Number(L.monto) * (m.tasa || 0))} a la tasa BCV de hoy (Bs ${m2(m.tasa)}).` : ""; };
       c.querySelector("#lq-medio").onchange = verBs; verBs();
       c.querySelector("#fg").textContent = "Registrar pago";
-    };
+    }));
   }
 
   // Modelos de documentos (vista previa imprimible; no son documentos fiscales)
@@ -3686,7 +3726,7 @@
         <div class="fo-scroll"><table><thead><tr><th>Completada</th><th>Orden</th><th>Cliente</th><th>Profesional</th><th>Servicio</th><th>Pago del cliente</th><th class="num">Total servicio</th>
           <th class="num">Comisión AHA</th><th class="num">Neto profesional</th><th>Pagada</th><th>Estado</th></tr></thead>
         <tbody>${filas.map((x) => `<tr class="clic" data-o="${x.id}"><td>${esc(x.completado)}</td><td class="nombre">${esc(x.orden)}</td><td>${esc(x.cliente)}<div class="total">${esc(x.documento || "sin cédula/RIF")}</div></td>
-          <td>${esc(x.profesional)}<div class="total">${esc(x.profesional_codigo)}</div></td><td>${esc(x.servicio)}</td><td>${esc(x.metodo)}<div class="total">${esc(x.referencia || "—")} · tasa ${x.tasa ? m2(x.tasa) : "—"}</div></td>
+          <td>${esc(x.profesional)}<div class="total">${esc(x.profesional_codigo)}${x.para_texto ? " · " + esc(x.para_texto) : ""}</div></td><td>${esc(x.servicio)}</td><td>${esc(x.metodo)}<div class="total">${esc(x.referencia || "—")} · tasa ${x.tasa ? m2(x.tasa) : "—"}</div></td>
           <td class="num">${usd(x.total_servicio)}</td><td class="num">${usd(x.comision_base)}</td><td class="num"><b>${usd(x.neto_profesional)}</b><div class="total">${bsv(x.neto_profesional_bs)}</div></td>
           <td>${x.fecha_liquidacion ? esc(x.fecha_liquidacion) + `<div class="total">${esc(x.pago_banco)} · ${esc(x.pago_referencia)}</div>` : "—"}</td><td><span class="est ${ESTADO_TONO(x.estado)}">${esc(x.estado)}</span></td></tr>`).join("")
           || `<tr><td colspan="11" class="total">No hay órdenes completadas en este período.</td></tr>`}</tbody></table></div></div>`;

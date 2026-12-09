@@ -713,28 +713,33 @@ def incidencia(body: NuevaIncidencia, user: User = Depends(campo), db: Session =
 def historial(desde: str | None = None, hasta: str | None = None, dias: int = 30, user: User = Depends(require("tecnico")), db: Session = Depends(get_db)):
     """Órdenes del profesional en el período (por fecha de la cita), con su parte de cada servicio y si ya se la pagaron.
     Su parte es la misma de la liquidación: el porcentaje del servicio, más inspección y materiales; la propina va aparte."""
-    from ..finanzas_orden import lineas, totales
+    from ..finanzas_orden import datos_liq, lineas, totales
     from ..models import ESTADO_TEXTO, TIPO_SERVICIO_TEXTO
     from ..periodo import rango
     t = mi_tecnico(user)
     _, _, d0, d1 = rango(desde, hasta, dias)
-    ords = db.scalars(select(Orden).where(Orden.tecnico_id == t.id, Orden.fecha >= d0.isoformat(), Orden.fecha <= d1.isoformat())
+    ords = db.scalars(select(Orden).where(or_(Orden.tecnico_id == t.id, Orden.instalador_id == t.id), Orden.fecha >= d0.isoformat(), Orden.fecha <= d1.isoformat())
                       .order_by(Orden.fecha.desc(), Orden.franja.desc(), Orden.id.desc())).all()
     filas, gan, prop, pagado, por_pagar, califs = [], 0, 0, 0, 0, []
     por_servicio: dict[str, dict] = {}
     for o in ords:
         g = None
         if o.estado == "completado":
+            parte = mi_parte(o, t)  # con conductor y técnico por separado, cada uno ve solo lo suyo
             ls = lineas(db, o)
+            if parte != "todo":
+                ls = [x for x in ls if x.get("para") == ("conductor" if parte == "traslado" else "instalador")]
             tt = totales(o, ls)
-            p, pr = tt["profesional"], tt["propina"]
-            pagada = o.liq_estado == "pagada"
+            p, pr = tt["profesional"], (tt["propina"] if parte != "traslado" else 0)
+            L = datos_liq(o, "instalador" if parte == "instalacion" else "")
+            pagada = L["estado"] == "pagada"
             g = {"servicio": dinero_(p - tt["inspecciones"] - tt["materiales"]),
                  "inspeccion": dinero_(tt["inspecciones"]), "materiales": dinero_(tt["materiales"]),
                  "propina": dinero_(pr), "total": dinero_(p), "total_con_propina": dinero_(p + pr),
                  "estado": "Pagada" if pagada else "Por pagar", "pagada": pagada,
-                 "pagada_el": svc.dia_caracas(o.liq_en) if pagada and o.liq_en else None,
-                 "referencia": o.liq_referencia if pagada else "", "banco": o.liq_banco if pagada else ""}
+                 "pagada_el": svc.dia_caracas(L["en"]) if pagada and L["en"] else None,
+                 "referencia": L["referencia"] if pagada else "", "banco": L["banco"] if pagada else "",
+                 "parte": {"todo": "", "traslado": "Tu parte: traslado", "instalacion": "Tu parte: instalación"}[parte]}
             gan += p; prop += pr
             if pagada:
                 pagado += p
