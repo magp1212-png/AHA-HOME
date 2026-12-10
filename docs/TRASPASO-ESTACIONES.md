@@ -60,7 +60,7 @@ El sistema tiene tres partes:
 | Participante | Rol en el proyecto |
 |---|---|
 | **CEO de Onyxa LLC (MAGP)** · cuenta `magp@aha-go.com` | Dueño del producto. **Decide y aprueba todo**: diseño, reglas del negocio y qué se publica. No es técnico: hay que explicarle en español sencillo y mostrarle vistas previas. |
-| **Estación de desarrollo en la nube** (sesión de Claude Code) | Desarrolla en la rama `claude/beautiful-mendel-gu0z47`, prepara vistas previas y enlaces de prueba, abre y fusiona los PR **solo** cuando el CEO dice «súbelo». |
+| **Estación de desarrollo en la nube** (sesión de Claude Code) | Desarrolla en ramas `sistemas/<tema>` (desde el 10/12/2026; antes usaba `claude/beautiful-mendel-gu0z47`), prepara vistas previas y enlaces de prueba, abre y fusiona los PR **solo** cuando el CEO dice «súbelo». |
 | **Especialista de Sistemas** · departamento de sistemas (avisos a `diego@aha-go.com`) | Revisa el código y el servidor, y entrega **fichas SIS-xxx** con cambios propuestos (con PDF del antes y el después). Trabajó versiones locales en su propia estación. |
 | **AHASERVER** | Servidor físico Windows en la oficina (dominio de red `AHAGROUP`). Es **producción**: túnel, API y base de datos. No es una estación de desarrollo. |
 | **Tiendas Damasco** | Aliado comercial: el cliente compra allí y pide AHA HOME en la caja. Valida lo que afecta su operación en tienda, como el uso de la caja y la validez legal del código de cierre. |
@@ -85,7 +85,7 @@ El sistema tiene tres partes:
 
 | Estación | Trabaja en | Rama |
 |---|---|---|
-| Estación de desarrollo en la nube | Todo el código (API, panel, app, ops, pruebas, documentos) | `claude/beautiful-mendel-gu0z47` |
+| Estación de desarrollo en la nube | Todo el código (API, panel, app, ops, pruebas, documentos) | `sistemas/<tema>` (desde el 10/12/2026) |
 | Especialista de Sistemas | Revisión, servidor y fichas SIS; mejoras propias del superadmin | Si sube código: `sistemas/<tema>`. Por ejemplo, sus ramas locales `sistemas/mejoras-superadmin` y `sistemas/fusion-ceo`, que **nunca se subieron a GitHub**. |
 | Estación nueva | Lo que el CEO le asigne | **Su propia rama**, por ejemplo `estacion2/<tema>`. **Nunca** trabajar directo en `main` ni en `produccion`. |
 | AHASERVER | No se desarrolla allí. Solo **recibe** lo que llega a `produccion` | — |
