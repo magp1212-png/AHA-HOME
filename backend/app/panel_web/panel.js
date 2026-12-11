@@ -3000,6 +3000,7 @@
     if (t.startsWith("sistemas ·")) return S.yo?.es_ceo || S.yo?.rol === "sistemas" ? { ir: "sistemas" } : { ir: "inicio" };
     if (t.includes("emergencia") || t.startsWith("mensaje de soporte")) return o("mensajeria");
     if (t.startsWith("incidencia")) return o("reportes", { q: cod || "Incidencia" });
+    if (t.startsWith("resena de")) return o("resenas");
     if (t.includes("por dar de alta")) return o("verificaciones_tecnicos", { q: nombre });
     if (t.startsWith("ayudante por registrar") || t.startsWith("ayudante retirado")) return o("tecnicos");
     if (t.startsWith("documento vencido") || t.startsWith("documento por vencer")) return o("tecnicos", { q: nombre });
@@ -3550,10 +3551,90 @@
       else if (/^gestion-\d+$/.test(S.ruta)) await gestionOrden(main, Number(S.ruta.split("-")[1]));
       else if (S.ruta === "liquidaciones") await pagLiquidaciones(main);
       else if (S.ruta === "mensajeria") await mensajeria(main);
+      else if (S.ruta === "reportes") await pagReportes(main);
+      else if (S.ruta === "resenas") await pagResenas(main);
       else await tabla(main, S.ruta);
     } catch (e) { main.innerHTML += `<p class="error">${esc(e.message)}</p>`; }
     chatCerebro();  // ventana de chat con GOMO IA en las pantallas de ventas
     anotarConsulta(main);
+  }
+
+  // ---------- Centro de soporte › Reportes y Reseñas (1.3.9) ----------
+  const tileSp = (ic, t, val, nota, cls = "") => `<div class="fin-kpi ${cls}"><div class="fk-t"><span class="fk-ic">${ic}</span>${t}</div><div class="fk-v">${val}</div><div class="fk-n">${nota}</div></div>`;
+  const EST_REP = { recibido: ["pend", "Recibido"], en_proceso: ["neutro", "En proceso"], resuelto: ["ok", "Resuelto"] };
+  async function pagReportes(main) {
+    const st = (S.rep = S.rep || { filtro: "abiertos", tipo: "" });
+    const q = (S.tabla?.reportes?.q || "").trim(); if (S.tabla?.reportes) S.tabla.reportes.q = "";
+    if (q) st.q = q;
+    const r = await api("/panel-api/soporte/reportes"), k = r.kpis;
+    const busca = (st.q || "").toLowerCase();
+    const lista = r.items.filter((x) => (st.filtro === "abiertos" ? x.estado !== "resuelto" : st.filtro === "resueltos" ? x.estado === "resuelto" : true)
+      && (!st.tipo || x.tipo === st.tipo) && (!busca || [x.orden, x.quien, x.texto, x.tipo_texto].join(" ").toLowerCase().includes(busca)));
+    const ICO = { incidencia: "🛠", reclamo: "⚠", emergencia: "🚨" };
+    const tarjeta = (x) => {
+      const [c, t] = EST_REP[x.estado] || EST_REP.recibido;
+      const ir = x.quien_id ? `#profesional-${x.quien_id}` : x.hilo_id ? `#cliente-${x.hilo_id}` : "";
+      return `<div class="card sp-rep ${x.tipo === "emergencia" && x.estado !== "resuelto" ? "sp-urg" : ""}" data-id="${esc(x.id)}">
+        <div class="sp-cab"><span class="sp-ico">${ICO[x.tipo] || "•"}</span><div class="sp-quien"><b>${esc(x.tipo_texto)}${x.orden ? ` · <a class="enlace" href="#orden-${x.orden_id}">${esc(x.orden)}</a>` : ""}</b>
+          <small class="total">${ir ? `<a class="enlace" href="${ir}">${esc(x.quien)}</a>` : esc(x.quien)} · ${esc(x.quien_rol)} · ${fmt("", x.creado)}</small></div><span class="est ${c}">${t}</span></div>
+        <p class="sp-texto">${esc(x.texto)}</p>
+        ${x.nota ? `<div class="sp-nota">📝 ${esc(x.nota)}<small class="total"> — ${esc(x.atendido_por || "")} · ${fmt("", x.atendido_en)}</small></div>` : ""}
+        ${x.estado !== "resuelto" ? `<div class="sp-acc"><input class="finp" maxlength="300" placeholder="Nota: qué se hizo o cómo se resolvió" data-nota>
+          ${x.estado === "recibido" ? `<button class="btn sec chico" data-est="en_proceso">Atender</button>` : ""}<button class="btn pri chico" data-est="resuelto">Resolver</button>
+          ${x.hilo_id ? `<a class="btn sec chico" href="#mensajeria" data-chat="${x.hilo_id}">Responder</a>` : ""}</div>`
+        : `<div class="sp-acc"><button class="btn sec chico" data-est="en_proceso">Reabrir</button></div>`}</div>`;
+    };
+    main.innerHTML += `<div class="fin-kpis">${tileSp("⚠", "Abiertos", k.abiertos, `${k.en_proceso} en proceso`)}${tileSp("🚨", "Emergencias abiertas", k.emergencias, k.emergencias ? "Atender primero" : "Ninguna", k.emergencias ? "sp-alerta" : "")}
+        ${tileSp("✓", "Resueltos (30 días)", k.resueltos_30, "Con nota de cierre")}${tileSp("⏱", "Tiempo para resolver", k.horas_resolver === null ? "—" : k.horas_resolver + " h", "Promedio")}</div>
+      <div class="fin-barra"><div class="tabs">${[["abiertos", "Abiertos"], ["resueltos", "Resueltos"], ["todos", "Todos"]].map(([v, t]) => `<button class="${st.filtro === v ? "on" : ""}" data-f="${v}">${t}</button>`).join("")}</div>
+        <div class="sp-filtros"><select class="sel" id="rep-tipo"><option value="">Todos los tipos</option>${[["incidencia", "Incidencias de profesionales"], ["reclamo", "Reclamos de clientes"], ["emergencia", "Emergencias"]].map(([v, t]) => `<option value="${v}" ${st.tipo === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+        <input class="finp" id="rep-q" placeholder="Buscar orden, persona o texto" value="${esc(st.q || "")}"></div></div>
+      <div class="sp-lista">${lista.map(tarjeta).join("") || `<div class="fin-vacio">${st.filtro === "abiertos" ? "No hay reportes abiertos. 🎉" : "No hay reportes con ese filtro."}</div>`}</div>`;
+    main.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { st.filtro = b.dataset.f; pintar(true); }));
+    $("#rep-tipo").onchange = (e) => { st.tipo = e.target.value; pintar(true); };
+    $("#rep-q").onchange = (e) => { st.q = e.target.value; pintar(true); };
+    main.querySelectorAll("[data-chat]").forEach((a) => (a.onclick = () => { S.msgTab = "directos"; S.dm.sel = Number(a.dataset.chat); }));
+    main.querySelectorAll(".sp-rep [data-est]").forEach((b) => (b.onclick = async () => {
+      const card = b.closest(".sp-rep"), nota = card.querySelector("[data-nota]")?.value || "";
+      if (b.dataset.est === "resuelto" && !nota.trim()) { const i = card.querySelector("[data-nota]"); i.classList.add("sp-falta"); i.focus(); i.placeholder = "Escribe cómo se resolvió para cerrarlo"; return; }
+      b.disabled = true;
+      try { await api(`/panel-api/soporte/reportes/${card.dataset.id}/estado`, { body: { estado: b.dataset.est, nota } }); pintar(true); }
+      catch (e) { b.disabled = false; toastPush(e.message); }
+    }));
+  }
+
+  async function pagResenas(main) {
+    const st = (S.res = S.res || { dias: 90, filtro: "todas" });
+    const r = await api("/panel-api/soporte/resenas?dias=" + st.dias), k = r.kpis;
+    const est = (n) => `<span class="sp-est">${"★".repeat(n)}<i>${"★".repeat(5 - n)}</i></span>`;
+    const max = Math.max(1, ...r.estrellas.map((x) => x.n));
+    const notas = (l) => l.length ? `<div class="barras-h">${l.slice(0, 8).map((x) => `<div><span title="${esc(x.nombre)}">${esc(x.nombre)}</span><i style="width:${Math.max(3, ((x.promedio - 1) * 100) / 4)}%"></i><b>${x.promedio.toFixed(1)} ★ <small class="total">(${x.n})</small></b></div>`).join("")}</div>` : `<div class="fin-vacio">Sin reseñas en este período.</div>`;
+    const lista = r.lista.filter((x) => (st.filtro === "bajas" ? x.baja : st.filtro === "pendientes" ? x.baja && !x.atendida : st.filtro === "comentario" ? x.comentario : true));
+    const fila = (x) => `<div class="card sp-res ${x.baja && !x.atendida ? "sp-urg" : ""}" data-o="${x.orden_id}">
+      <div class="sp-cab">${est(x.estrellas)}<div class="sp-quien"><b>${esc(x.cliente)} · <a class="enlace" href="#orden-${x.orden_id}">${esc(x.orden)}</a></b>
+        <small class="total">${x.tecnico_id ? `<a class="enlace" href="#profesional-${x.tecnico_id}">${esc(x.tecnico)}</a>` : esc(x.tecnico)} · ${esc(x.tienda)} · ${fmt("", x.fecha)}</small></div>
+        ${x.baja ? `<span class="est ${x.atendida ? "ok" : "mal"}">${x.atendida ? "Atendida" : "Por atender"}</span>` : ""}</div>
+      ${x.comentario ? `<p class="sp-texto">«${esc(x.comentario)}»</p>` : `<p class="sp-texto total">Sin comentario.</p>`}
+      ${x.nota ? `<div class="sp-nota">📝 ${esc(x.nota)}</div>` : ""}
+      ${x.baja && !x.atendida ? `<div class="sp-acc"><input class="finp" maxlength="280" placeholder="Qué se hizo: llamamos al cliente, se reprogramó…" data-nota><button class="btn pri chico" data-seg>Registrar seguimiento</button>
+        ${x.cliente_id ? `<a class="btn sec chico" href="#cliente-${x.cliente_id}">Ver cliente</a>` : ""}</div>` : ""}</div>`;
+    main.innerHTML += `<div class="fin-barra"><div class="tabs">${[[7, "7 días"], [30, "30 días"], [90, "90 días"], [365, "1 año"]].map(([v, t]) => `<button class="${st.dias === v ? "on" : ""}" data-d="${v}">${t}</button>`).join("")}</div></div>
+      <div class="fin-kpis">${tileSp("★", "Promedio", k.promedio === null ? "—" : k.promedio.toFixed(2), `${k.total} reseña(s)`)}${tileSp("😊", "Cinco estrellas", k.cinco === null ? "—" : k.cinco + "%", "Del total")}
+        ${tileSp("💬", "Con comentario", k.con_comentario, "Lo que escribió el cliente")}${tileSp("⚠", "Bajas por atender", k.por_atender, `${k.bajas} de 1 a 3 ★`, k.por_atender ? "sp-alerta" : "")}</div>
+      <div class="fin-dos"><div class="card"><div class="tit"><span>Distribución</span></div><div class="barras-h">${r.estrellas.map((x) => `<div><span>${"★".repeat(x.estrellas)}</span><i style="width:${(x.n * 100) / max}%"></i><b>${x.n}</b></div>`).join("")}</div></div>
+        <div class="card"><div class="tit"><span>Por profesional</span><span class="total">mejor primero</span></div>${notas(r.por_tecnico)}</div></div>
+      <div class="card"><div class="tit"><span>Por tienda</span></div>${notas(r.por_tienda)}</div>
+      <div class="fin-barra"><div class="tabs">${[["todas", "Todas"], ["pendientes", `Por atender (${k.por_atender})`], ["bajas", "1 a 3 ★"], ["comentario", "Con comentario"]].map(([v, t]) => `<button class="${st.filtro === v ? "on" : ""}" data-rf="${v}">${t}</button>`).join("")}</div></div>
+      <div class="sp-lista">${lista.map(fila).join("") || `<div class="fin-vacio">No hay reseñas con ese filtro.</div>`}</div>`;
+    main.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { st.dias = Number(b.dataset.d); pintar(true); }));
+    main.querySelectorAll("[data-rf]").forEach((b) => (b.onclick = () => { st.filtro = b.dataset.rf; pintar(true); }));
+    main.querySelectorAll("[data-seg]").forEach((b) => (b.onclick = async () => {
+      const card = b.closest(".sp-res"), i = card.querySelector("[data-nota]");
+      if (i.value.trim().length < 3) { i.classList.add("sp-falta"); i.focus(); return; }
+      b.disabled = true;
+      try { await api(`/panel-api/soporte/resenas/${card.dataset.o}/seguimiento`, { body: { nota: i.value } }); pintar(true); }
+      catch (e) { b.disabled = false; toastPush(e.message); }
+    }));
   }
 
   // ---------- Gestión de una orden: datos, cuadrilla asignada a mano, fecha, cancelación e historial ----------

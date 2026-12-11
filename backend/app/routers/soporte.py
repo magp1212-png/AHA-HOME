@@ -106,9 +106,8 @@ def _crear(db: Session, hilo: User, autor: User, body: Nuevo) -> None:
     _marcar_leido(db, hilo.id, autor.id, m.id)
     if autor.id == hilo.id:  # escribe el cliente o el técnico: avisa al centro de control
         titulo = ("🚨 EMERGENCIA de " if body.tema == "emergencia" else "Mensaje de soporte · ") + f"{ROL_TEXTO.get(hilo.rol, hilo.rol)} {hilo.nombre}"
-        for s in db.scalars(select(User).where(User.activo.is_(True), User.rol.in_(CONTROL))):
-            if s.rol != "tecnico_supervisor" or not hilo.tienda_id or s.tienda_id == hilo.tienda_id:
-                notificar(db, s.id, titulo, (body.texto.strip() or "📷 foto")[:200])
+        from ..avisos_soporte import avisar_soporte
+        avisar_soporte(db, titulo, (body.texto.strip() or "📷 foto")[:200], tienda_id=hilo.tienda_id)
     else:
         notificar(db, hilo.id, "AHA HOME te respondió", (body.texto.strip() or "📷 foto")[:200])
 

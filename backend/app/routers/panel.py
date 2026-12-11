@@ -123,7 +123,10 @@ def _resumen(dias: int, db: Session) -> dict:
         "verificaciones_pendientes": sum(1 for t in tecs if not t.verificado and t.user.activo),
         "verif_tecnicos": sum(1 for t in tecs if not t.verificado and t.user.activo and _del_modulo(t, "tecnicos")),
         "verif_transportistas": sum(1 for t in tecs if not t.verificado and t.user.activo and _del_modulo(t, "transportistas")),
-        "reportes_abiertos": db.query(Incidencia).filter(Incidencia.abierta.is_(True)).count(),
+        # incidencias de profesionales + reclamos y emergencias sin resolver (Centro de soporte › Reportes)
+        "reportes_abiertos": db.query(Incidencia).filter(Incidencia.abierta.is_(True)).count()
+        + db.query(SoporteMensaje).filter(SoporteMensaje.tema.in_(("reclamo", "emergencia")), SoporteMensaje.autor_id == SoporteMensaje.hilo_id,
+                                          SoporteMensaje.estado != "resuelto").count(),
     }
 
 

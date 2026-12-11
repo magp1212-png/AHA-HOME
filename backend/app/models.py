@@ -376,6 +376,9 @@ class Orden(Base):
     propina_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     propina_entregada_en: Mapped[dt.datetime | None] = mapped_column(DateTime)  # en efectivo en mano, o transferida por AHA HOME
     comentario: Mapped[str] = mapped_column(Text, default="")
+    # Seguimiento de la reseña en el Centro de soporte (1.3.9): las de 1 a 3 estrellas piden contactar al cliente
+    resena_atendida: Mapped[bool] = mapped_column(Boolean, default=False)
+    resena_nota: Mapped[str] = mapped_column(String(300), default="")
     # Datos para que GOMO IA no se equivoque (los pide la caja)
     piso: Mapped[int | None] = mapped_column(Integer)
     ascensor: Mapped[bool | None] = mapped_column(Boolean)
@@ -472,6 +475,11 @@ class Incidencia(Base):
     texto: Mapped[str] = mapped_column(String(500))
     abierta: Mapped[bool] = mapped_column(Boolean, default=True)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    # Seguimiento en el Centro de soporte (1.3.9): recibido → en_proceso → resuelto, con la nota de quien lo atendió
+    estado: Mapped[str] = mapped_column(String(12), default="")
+    nota: Mapped[str] = mapped_column(String(300), default="")
+    atendido_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    atendido_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
 
 
 class Notificacion(Base):
@@ -671,6 +679,11 @@ class SoporteMensaje(Base):
     texto: Mapped[str] = mapped_column(String(1000), default="")
     foto: Mapped[str] = mapped_column(String(200), default="")
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    # Reclamos y emergencias son también «reportes» del Centro de soporte, con su seguimiento (1.3.9)
+    estado: Mapped[str] = mapped_column(String(12), default="")
+    nota: Mapped[str] = mapped_column(String(300), default="")
+    atendido_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    atendido_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
 
 
 class SoporteLectura(Base):

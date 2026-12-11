@@ -395,7 +395,11 @@ def calificar(orden_id: int, body: Calificar, user: User = Depends(require("clie
     o = obtener(db, orden_id, user)
     # se califica en la pantalla de cierre, junto al código (con la cuadrilla en casa) o después de completado
     svc.exigir_estado(o, "en_progreso", "completado")
+    nueva = o.calificacion is None
     o.calificacion, o.comentario = body.estrellas, body.comentario.strip()
+    if nueva and body.estrellas <= 3:  # reseña baja: el Centro de soporte la ve y contacta al cliente
+        from ..avisos_soporte import avisar_soporte
+        avisar_soporte(db, f"Reseña de {body.estrellas} ★ en {o.codigo}", f"{o.cliente_nombre}: {o.comentario or 'sin comentario'}"[:200], o.id, o.tienda_id)
     db.commit()
     return svc.vista(o, user.rol)
 

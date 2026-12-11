@@ -13,7 +13,7 @@ from sqlalchemy import text
 from . import config, sistemas  # sistemas primero: mide cuánto tarda en arrancar
 from .db import Base, engine
 from .routers import sistemas as sistemas_rutas
-from .routers import admin, archivos, auth, banners, chat, empresas, registros, legal, ordenes, ceo, profesionales, clientes, conformidad, panel, push, penalidad, precios, finanzas, finanzas_libro, finanzas_ordenes, qr_tiendas, historial, interfaz, ventas, presupuestos, retiro_tienda, soporte, supervisor, tasa, tecnico, escaneo_cliente, estacion_caja, catalogo, marketing
+from .routers import admin, archivos, auth, banners, chat, empresas, registros, legal, ordenes, ceo, profesionales, clientes, conformidad, panel, push, penalidad, precios, finanzas, finanzas_libro, finanzas_ordenes, qr_tiendas, historial, interfaz, ventas, presupuestos, retiro_tienda, soporte, supervisor, tasa, tecnico, escaneo_cliente, estacion_caja, catalogo, marketing, soporte_panel
 
 log = logging.getLogger("ahahome")
 app = FastAPI(title="AHA HOME API", version=config.APP_VERSION)
@@ -105,7 +105,7 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-for r in (auth.router, ordenes.router, tecnico.router, supervisor.router, admin.router, archivos.router, legal.router, presupuestos.router, penalidad.router, chat.router, banners.router, tasa.router, retiro_tienda.router, conformidad.router, soporte.router, ceo.router, panel.router, precios.router, finanzas.router, finanzas_libro.router, finanzas_ordenes.router, qr_tiendas.router, historial.router, sistemas_rutas.router, interfaz.router, ventas.router, profesionales.router, clientes.router, empresas.router, registros.router, push.router, escaneo_cliente.router, estacion_caja.router, catalogo.router, marketing.router):
+for r in (auth.router, ordenes.router, tecnico.router, supervisor.router, admin.router, archivos.router, legal.router, presupuestos.router, penalidad.router, chat.router, banners.router, tasa.router, retiro_tienda.router, conformidad.router, soporte.router, ceo.router, panel.router, precios.router, finanzas.router, finanzas_libro.router, finanzas_ordenes.router, qr_tiendas.router, historial.router, sistemas_rutas.router, interfaz.router, ventas.router, profesionales.router, clientes.router, empresas.router, registros.router, push.router, escaneo_cliente.router, estacion_caja.router, catalogo.router, marketing.router, soporte_panel.router):
     app.include_router(r)
 
 

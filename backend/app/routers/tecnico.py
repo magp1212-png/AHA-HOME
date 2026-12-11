@@ -697,10 +697,8 @@ def incidencia(body: NuevaIncidencia, user: User = Depends(campo), db: Session =
     inc = Incidencia(orden_id=o.id if o else None, tecnico_id=t.id, texto=body.texto.strip())
     db.add(inc)
     titulo = "Incidencia" + (f" en {o.codigo}" if o else "")
-    for s in db.scalars(select(User).where(User.activo.is_(True), or_(
-            User.rol.in_(("supervisor", "superadmin")),
-            (User.rol == "tecnico_supervisor") & (User.tienda_id == t.tienda_id)))):
-        notificar(db, s.id, titulo, f"{user.nombre}: {inc.texto}", o.id if o else None)
+    from ..avisos_soporte import avisar_soporte
+    avisar_soporte(db, titulo, f"{user.nombre}: {inc.texto}", o.id if o else None, tienda_id=t.tienda_id)
     db.commit()
     return {"id": inc.id}
 
