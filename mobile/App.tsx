@@ -26,7 +26,7 @@ import Rastreo from "./src/screens/cliente/Rastreo";
 import Reprogramar from "./src/screens/cliente/Reprogramar";
 import Inicio from "./src/screens/Inicio";
 import MiCuenta from "./src/screens/MiCuenta";
-import Notificaciones from "./src/screens/Notificaciones";
+import Notificaciones, { BandejaApps } from "./src/screens/Notificaciones";
 import Login from "./src/screens/Login";
 import LoginTecnico from "./src/screens/LoginTecnico";
 import RegistroCliente from "./src/screens/RegistroCliente";
@@ -64,7 +64,7 @@ function Router() {
   if (token && bloqueado) return <Desbloqueo />;
   if (token && perfil?.clave_temporal) return <NavProvider key="clave" initial={{ name: "cambioClave" }}>{() => <CambioClave />}</NavProvider>;
   return (
-    <NavProvider key={token ? `in-${perfil?.rol}` : "out"} initial={token ? inicioPara(perfil?.rol) : { name: "inicio" }} extra={token ? <ToquePush /> : null}>
+    <NavProvider key={token ? `in-${perfil?.rol}` : "out"} initial={token ? inicioPara(perfil?.rol) : { name: "inicio" }} extra={token ? <><ToquePush /><BandejaApps /></> : null}>
       {(r) => {
         const p = r.params ?? {};
         switch (r.name) {

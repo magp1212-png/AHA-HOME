@@ -12,7 +12,7 @@ import type { Notif, TipoNotif } from "./BandejaNotificaciones";
 import { C, type Icono } from "./ui";
 
 export type Rol = "cliente" | "profesional" | "caja";
-type Accion = { texto: string; ir: () => void; tono?: "si" | "no" | "lima" };
+export type Accion = { texto: string; ir: () => void; tono?: "si" | "no" | "lima" };
 
 const FILTROS: Record<Rol, [string, string][]> = {
   cliente: [["todas", "Todas"], ["orden", "Mis servicios"], ["pago", "Pagos"], ["promo", "Promociones"], ["cuenta", "Cuenta"]],

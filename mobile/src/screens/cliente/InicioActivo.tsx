@@ -1,6 +1,7 @@
 // Inicio del cliente con estilo iPhone: 3 accesos, mapa del pedido, tipo de servicio,
 // seguimiento plegable con chat, mensajes de AHA HOME, banners de aliados y menú flotante.
 import { Ionicons } from "@expo/vector-icons";
+import { abrirBandeja } from "../../avisosBus";
 import React, { useEffect, useState } from "react";
 import { Image, Linking, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -266,7 +267,7 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
             <Text style={{ fontSize: 20, fontWeight: "800", color: C.texto }}>Hola, {nombre}</Text>
             <Text style={{ fontSize: 13, color: C.gris }} numberOfLines={1}>{ini?.saludo ?? "Bienvenido a AHA HOME"}</Text>
           </View>
-          <CampanaInicio n={avisos} onPress={() => nav.push("notificaciones")} />
+          <CampanaInicio n={avisos} onPress={() => { if (!abrirBandeja()) nav.push("notificaciones"); }} />
           <Logo size={38} conFondo={false} />
         </View>
 

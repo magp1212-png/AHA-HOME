@@ -1,13 +1,14 @@
-// Notificaciones: la lista (la usa la pantalla del teléfono) y la bandeja lateral de la estación de caja en la
-// computadora, que se abre como la del panel principal: entra deslizándose desde la derecha, a toda la altura, con
-// velo detrás; se cierra con ✕, con Esc o tocando fuera.
+// Notificaciones: la lista y la bandeja lateral, que se abre como la del panel principal: entra deslizándose desde la
+// derecha, a toda la altura, con velo detrás; se cierra con ✕, con Esc o tocando fuera. La usan la estación de caja
+// en la computadora y, desde la 1.3.9, las apps del cliente y del profesional en el teléfono (en lugar de otra pantalla).
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Easing, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Animated, Easing, Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api } from "./api";
 import { alCambiarAvisos, avisosCambiaron, registrarBandeja } from "./avisosBus";
-import { BandejaApp, useToast } from "./BandejaApp";
+import { type Accion, BandejaApp, type Rol, useToast } from "./BandejaApp";
 import { Aviso, C, Cargando, Texto } from "./ui";
 
 export type TipoNotif = "orden" | "pago" | "alerta" | "promo" | "cuenta" | "equipo";
@@ -74,12 +75,17 @@ export function useNotificaciones() {
   return { lista, error, cargar, leerTodas, leer, archivar, setLista };
 }
 
-/** Bandeja lateral de la estación de caja. Mientras está montada, la campana y «Notificaciones» del menú la abren. */
-export function BandejaNotificaciones({ onAbrirOrden }: { onAbrirOrden?: (id: number) => void }) {
+/** Bandeja lateral. Mientras está montada, la campana y «Notificaciones» del menú la abren.
+ *  La caja pasa onAbrirOrden; las apps pasan su rol y los botones de cada aviso (accionesDe). */
+export function BandejaNotificaciones({ onAbrirOrden, rol = "caja", accionesDe }: {
+  onAbrirOrden?: (id: number) => void; rol?: Rol;
+  accionesDe?: (n: Notif, h: { leer: (n: Notif) => void; cerrar: (despues?: () => void) => void }) => Accion[] }) {
   const [visible, setVisible] = useState(false);
   const { lista, error, cargar, leerTodas, leer, archivar, setLista } = useNotificaciones();
   const toast = useToast(20);
-  const ANCHO = 440;
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const ANCHO = Math.min(440, Math.round(width * 0.92));
   const x = useRef(new Animated.Value(ANCHO)).current;
 
   useEffect(() => {
@@ -111,7 +117,7 @@ export function BandejaNotificaciones({ onAbrirOrden }: { onAbrirOrden?: (id: nu
   const fondo = x.interpolate({ inputRange: [0, ANCHO], outputRange: [1, 0] });
   const sinLeer = (lista ?? []).filter((n) => !n.leida).length;
   // Botón dentro de cada aviso de la caja: abre la orden
-  const acciones = (n: Notif) => (n.orden_id && onAbrirOrden
+  const acciones = (n: Notif): Accion[] => (accionesDe ? accionesDe(n, { leer, cerrar }) : n.orden_id && onAbrirOrden
     ? [{ texto: "Ver orden", tono: (n.leida ? "no" : "si") as "si" | "no", ir: () => { leer(n); cerrar(() => onAbrirOrden(n.orden_id!)); } }] : []);
   async function leerTodo() {
     const antes = (lista ?? []).filter((n) => !n.leida).map((n) => n.id);
@@ -124,17 +130,19 @@ export function BandejaNotificaciones({ onAbrirOrden }: { onAbrirOrden?: (id: nu
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={() => cerrar()}>
-      <View style={{ flex: 1, flexDirection: "row" }}>
+      {/* del tamaño de la ventana visible: en el teléfono la página puede ser más ancha que la pantalla */}
+      <View style={{ position: "absolute", top: 0, left: 0, width, height, flexDirection: "row" }}>
         <Animated.View style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: "rgba(8,10,26,0.34)", opacity: fondo }}>
           <Pressable accessibilityLabel="Cerrar notificaciones" style={{ flex: 1 }} onPress={() => cerrar()} />
         </Animated.View>
         <View style={{ flex: 1 }} pointerEvents="none" />
-        <Animated.View accessibilityRole="none" style={{ width: ANCHO, maxWidth: "92%", height: "100%", backgroundColor: C.blanco, transform: [{ translateX: x }],
+        <Animated.View accessibilityRole="none" accessibilityViewIsModal style={{ width: ANCHO, height: "100%", backgroundColor: C.blanco, transform: [{ translateX: x }],
+          borderTopLeftRadius: rol === "caja" ? 0 : 26, borderBottomLeftRadius: rol === "caja" ? 0 : 26, overflow: "hidden",
           shadowColor: "#08091A", shadowOpacity: 0.22, shadowRadius: 27, shadowOffset: { width: -6, height: 0 }, elevation: 12 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: C.linea }}>
-            <Ionicons name="notifications" size={22} color={C.marino} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: rol === "caja" ? 20 : 16, paddingTop: 20 + (rol === "caja" ? 0 : insets.top), paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: C.linea }}>
+            {rol === "caja" ? <Ionicons name="notifications" size={22} color={C.marino} /> : null}
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 19, fontWeight: "900", color: C.texto }}>Notificaciones</Text>
+              <Text numberOfLines={1} style={{ fontSize: rol === "caja" ? 19 : 18, fontWeight: "900", color: C.texto }}>Notificaciones</Text>
               <Text style={{ fontSize: 12.5, color: C.gris }}>{sinLeer ? `${sinLeer} sin leer` : "Estás al día"}</Text>
             </View>
             {sinLeer ? (
@@ -149,9 +157,9 @@ export function BandejaNotificaciones({ onAbrirOrden }: { onAbrirOrden?: (id: nu
               <Ionicons name="close" size={24} color={C.texto} />
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 80 }}>
+          <ScrollView contentContainerStyle={{ padding: rol === "caja" ? 16 : 12, gap: 10, paddingBottom: 80 + insets.bottom }}>
             <Aviso texto={error} />
-            {lista === null ? <Cargando /> : <BandejaApp rol="caja" lista={lista} setLista={setLista} acciones={acciones} onArchivar={archivar} onToast={toast.mostrar} />}
+            {lista === null ? <Cargando /> : <BandejaApp rol={rol} lista={lista} setLista={setLista} acciones={acciones} onArchivar={archivar} onToast={toast.mostrar} />}
           </ScrollView>
           {toast.vista}
         </Animated.View>
