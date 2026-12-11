@@ -26,7 +26,7 @@ export function accionesApp(n: Notif, r: string | undefined, nav: ReturnType<typ
     const rastreo = ir(() => nav.push("rastreo", { id }));
     if (tiene(n, "presupuesto")) return [{ texto: "Revisar presupuesto", ir: rastreo, tono: "si" }];
     if (tiene(n, "camino")) return [{ texto: "Ver en el mapa", ir: rastreo, tono: "si" }];
-    if (tiene(n, "completado", "califica")) return [{ texto: "Calificar", ir: ir(() => nav.push("cierre", { id })), tono: "si" }];
+    if (tiene(n, "completado", "califica")) return [{ texto: "Calificar", ir: rastreo, tono: "no" }];
     return n.destacada ? [] : [{ texto: "Ver orden", ir: rastreo, tono: "no" }];
   }
   if (r === "agente") return [{ texto: "Ver orden", ir: ir(() => nav.push("ordenCaja", { id })), tono: n.leida ? "no" : "si" }];
