@@ -92,10 +92,9 @@
     { sec: "OPERACIÓN" },
     { k: "ordenes", t: "Órdenes", i: "🛒" },
     { g: "Centro de soporte", i: "◎", hijos: [["mensajeria", "Mensajería"], ["reportes", "Reportes", "rep"], ["resenas", "Reseñas"]] },
-    { k: "anuncios", t: "Banners y aliados", i: "▤" },
-    { sec: "VENTAS Y FINANZAS" },
+    { sec: "VENTAS, MARKETING Y FINANZAS" },
     { g: "Departamento de ventas", i: "📈", hijos: [["ventas", "Panel de ventas"], ["mercadeo", "Mercadeo"], ["asignaciones", "Asignaciones por aprobar", "asig"], ["dotacion", "Zonas y personal"]] },
-    { k: "marketing", t: "Marketing", i: "📣" },
+    { g: "Marketing", i: "📣", hijos: [["marketing", "Panel de marketing"], ["diseno", "Diseño de la app"], ["anuncios", "Banners y aliados"]] },
     { g: "Finanzas", i: "💼", hijos: [["finanzas", "Finanzas"], ["transacciones", "Transacciones"], ["liquidaciones", "Liquidaciones"]] },
     { k: "contabilidad", t: "Contabilidad", i: "🧮" },
     { sec: "NEGOCIO" },
@@ -103,7 +102,6 @@
     { k: "precios", t: "Tabulación de precios", i: "🏷" },
     { k: "catalogo", t: "Catálogo de productos", i: "📦" },
     { k: "qrs", t: "QR de las tiendas", i: "▦" },
-    { k: "diseno", t: "Diseño de la app", i: "🎨" },
     { sec: "ADMINISTRACIÓN AHA HOME" },
     { g: "Personal interno", i: "🛡", hijos: [["administradores", "Superadministradores"], ["control", "Centro de control"], ["caja", "Operadores de caja"]] },
     { k: "sistemas", t: "Departamento de sistemas", i: "🖥", sis: true },
@@ -113,11 +111,11 @@
     { k: "historial", t: "Historial de actividad", i: "📒", ceo: true },
   ];
   const TITULOS = { inicio: ["Tableros", "Panel principal"], tecnicos: ["Técnicos instaladores", "Técnicos y ayudantes"], empresas: ["Registros", "Empresas aliadas"], clientes: ["Registros", "Clientes"],
-    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Recursos", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], asignaciones: ["Ventas", "Asignaciones por aprobar"], dotacion: ["Ventas", "Zonas de Caracas y personal"], cerebro: ["Tableros", "GOMO IA"], transacciones: ["Finanzas", "Transacciones"],
+    equipo: ["Administración", "Personal AHA HOME"], administradores: ["Administración", "Superadministradores"], control: ["Administración", "Centro de control"], caja: ["Administración", "Operadores de caja"], anuncios: ["Marketing", "Banners y aliados"], ordenes: ["Operación", "Órdenes"], asignaciones: ["Ventas", "Asignaciones por aprobar"], dotacion: ["Ventas", "Zonas de Caracas y personal"], cerebro: ["Tableros", "GOMO IA"], transacciones: ["Finanzas", "Transacciones"],
     mensajeria: ["Centro de soporte", "Mensajería"], liquidaciones: ["Finanzas", "Liquidaciones"], verificaciones: ["Técnicos", "Verificaciones"], verificaciones_tecnicos: ["Técnicos instaladores", "Verificaciones"], transportistas: ["Conductores", "Conductores y ayudantes"],
     verificaciones_transportistas: ["Conductores", "Verificaciones"], reportes: ["Centro de soporte", "Reportes"],
     resenas: ["Centro de soporte", "Reseñas"], auditoria: ["Administración", "Auditoría del equipo"], usuarios: ["Administración", "Usuarios y permisos"], correos: ["Administración", "Correos corporativos"], historial: ["Administración", "Historial de actividad"], sistemas: ["Administración", "Departamento de sistemas"],
-    finanzas: ["Finanzas", "Finanzas"], contabilidad: ["Contabilidad", "Contabilidad"], diseno: ["Diseño", "Diseño de la app"], ventas: ["Ventas", "Departamento de ventas"], marketing: ["Marketing", "Marketing"], mercadeo: ["Ventas", "Mercadeo"], tasa: ["Negocio", "Tasa oficial BCV"], tarifas: ["Negocio", "Tarifas de instalación"], precios: ["Negocio", "Tabulación de precios"], catalogo: ["Negocio", "Catálogo de productos"], qrs: ["Negocio", "QR de las tiendas"] };
+    finanzas: ["Finanzas", "Finanzas"], contabilidad: ["Contabilidad", "Contabilidad"], diseno: ["Marketing", "Diseño de la app"], ventas: ["Ventas", "Departamento de ventas"], marketing: ["Marketing", "Panel de marketing"], mercadeo: ["Ventas", "Mercadeo"], tasa: ["Negocio", "Tasa oficial BCV"], tarifas: ["Negocio", "Tarifas de instalación"], precios: ["Negocio", "Tabulación de precios"], catalogo: ["Negocio", "Catálogo de productos"], qrs: ["Negocio", "QR de las tiendas"] };
 
   // Permiso que necesita cada pantalla (el CEO lo asigna a cada usuario)
   const PERM_RUTA = { inicio: "ver_tablero", clientes: "ver_clientes", empresas: "ver_empresas", tecnicos: "ver_tecnicos", verificaciones: "ver_tecnicos", transportistas: "ver_tecnicos", verificaciones_tecnicos: "ver_tecnicos", verificaciones_transportistas: "ver_tecnicos",
