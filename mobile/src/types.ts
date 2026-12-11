@@ -6,7 +6,8 @@ export type Perfil = { es_ceo?: boolean; clave_temporal?: boolean; permisos?: st
   id: number; nombre: string; telefono: string | null; email: string | null; rol: Rol; cedula: string | null; tienda_id: number | null;
   foto: string | null; email_verificado: boolean; verificacion_vence: string | null; identidad_verificada?: boolean;
   tecnico?: { id: number; grupo: string | null; tienda: string; zona: string; verificado: boolean; tiene_pin: boolean;
-              onboarding_completo: boolean; es_ayudante: boolean; jefe: string | null };
+              onboarding_completo: boolean; es_ayudante: boolean; jefe: string | null;
+              foto_perfil?: string | null; foto_pendiente?: string | null };
 };
 
 export type Persona = { id?: number; nombre: string; foto?: string | null; rol: "tecnico" | "ayudante"; calificacion?: number | null; calificaciones?: number; cedula?: string | null; telefono?: string | null; grupo?: string | null };

@@ -703,6 +703,12 @@
       <ol class="req-lista">${req.map((r, k) => `<li style="--k:${k}"><span>${esc(r.texto)}</span><span class="req-acc">${accionReq(r)}</span></li>`).join("")}</ol></div>`
       : (p.alta_excepciones || []).length ? `<div class="card quieta req-alta req-exc"><div class="req-cab"><span class="req-ic" aria-hidden="true">!</span><div><b>Tiene el alta, pero se le dio con ${p.alta_excepciones.length} requisito(s) pendiente(s)</b><small>${esc(p.alta_excepciones.join(" · "))}</small></div></div></div>` : "";
 
+    // Foto de perfil que el profesional subió desde la app (1.3.9): la oficina la compara con la actual y la aprueba o la rechaza
+    const fotoNueva = p.foto_pendiente ? `<div class="card quieta pf-fotonueva"><div class="pf-fn-fotos">
+        <figure><img src="${esc(p.foto_perfil || "")}" alt="" ${p.foto_perfil ? "" : "hidden"}>${p.foto_perfil ? "" : `<span class="pf-av grande">${ini(p.nombre)}</span>`}<figcaption>Actual</figcaption></figure><span class="pf-fn-fl">→</span>
+        <figure><a href="${esc(p.foto_pendiente)}" data-visor="Foto nueva"><img src="${esc(p.foto_pendiente)}" alt="Foto nueva"></a><figcaption>Nueva · ${fecha(p.foto_pendiente_en)}</figcaption></figure></div>
+      <div class="pf-fn-t"><b>Foto de perfil nueva por aprobar</b><small>La subió desde la app. Es la que verán los clientes: revisa que se le vea bien la cara, sin lentes oscuros ni gorra, con fondo claro.</small>
+        ${ed ? `<div class="pf-fn-acc"><button class="btn pri chico" id="pf-fn-si">✓ Aprobar foto</button><input class="finp" id="pf-fn-mot" placeholder="Motivo si la rechazas (se lo enviamos)"><button class="btn rojo chico" id="pf-fn-no">Rechazar</button></div>` : ""}</div></div>` : "";
     const tono = p.estado === "Validado" ? "ok" : p.estado === "Pendiente" ? "pend" : "mal";
     main.innerHTML = `${cabeceraPerfil(desde, modulo)}
       <div class="card quieta pf-cab">${p.foto_perfil ? `<a href="${esc(p.foto_perfil)}" data-visor="Foto de perfil" title="Ver la foto"><img src="${esc(p.foto_perfil)}" alt="" style="width:72px;height:72px;border-radius:22px;object-fit:cover"></a>` : `<span class="pf-av grande" style="background:linear-gradient(135deg,#7AA2FF,#3B5BDB)">${ini(p.nombre)}</span>`}
@@ -710,7 +716,7 @@
           <div class="pf-chips">${chip("info", p.actividad)}${chip(tono, p.estado)}${p.conduce && !p.es_ayudante ? chip(p.licencia.nivel, "Licencia: " + p.licencia.texto) : ""}${(p.alta_excepciones || []).length ? chip("pend", `Alta con ${p.alta_excepciones.length} pendiente(s)`) : ""}${pendientes ? chip("mal", `Faltan ${pendientes} documento(s)`) : chip("ok", "Expediente completo")}${p.grupo ? chip("neutro", p.grupo === "RETEN" ? "Retén" : "Grupo " + p.grupo) : ""}${sv.calificacion ? `<span class="pf-star">★ ${sv.calificacion}</span>` : ""}<span class="total">· ${esc(p.tienda)}</span></div></div>
         <div class="pf-cabacc">${ed ? `${puedeActivar() ? `<button class="btn ${p.activo ? "rojo" : "sec"}" id="pf-act">${p.activo ? "Desactivar cuenta" : "Activar cuenta"}</button>` : ""}<button class="btn pri" id="pf-gu">Guardar cambios</button>` : `<span class="total">Solo lectura: pídele al CEO el permiso «Editar perfiles».</span>`}${p.puede_eliminar ? `<button class="btn rojo" id="pf-del">Eliminar</button>` : ""}</div></div>
       ${S.claveNueva && S.claveNueva.id === id ? `<div class="card quieta pf-clave" role="alert"><div><b>Clave de acceso de ${esc(p.nombre.split(" ")[0])}</b><span class="total">Entrégasela en persona. Entra a la app con su teléfono y esta clave. No se volverá a mostrar.</span></div><span class="pf-clave-num">${esc(S.claveNueva.clave.replace(/(\d{3})(\d{3})/, "$1 $2"))}</span><button class="btn sec chico" id="pf-clave-ok">Listo, ya la entregué</button></div>` : ""}
-      <div id="pf-err" hidden></div><p class="total" id="pf-ok" style="color:var(--verde)"></p>${requisitos}
+      <div id="pf-err" hidden></div><p class="total" id="pf-ok" style="color:var(--verde)"></p>${fotoNueva}${requisitos}
       <div class="pf-cols"><div>${actividades}${datos}${trabajo}${vehiculo}${espec}${cuenta}</div><div>${ubicacionB}${identidad}${formacionB}${expediente}${ayudantes}${servicios}${historial}</div></div>`;
 
     const err = (e) => { avisoError($("#pf-err"), e); $("#pf-ok").textContent = ""; };
@@ -718,6 +724,11 @@
     $("#pf-cp").onclick = () => { navigator.clipboard?.writeText(p.codigo); ok("Código copiado: " + p.codigo); };
     enlazarVisor(main);
     if (!ed) return;
+    const revisarFoto = async (aprobar) => {
+      try { await api(`/profesionales/${id}/foto-pendiente`, { body: { aprobar, motivo: $("#pf-fn-mot")?.value || "" } }); toastPush(aprobar ? "Foto aprobada: ya la ven los clientes" : "Foto rechazada: le avisamos el motivo"); pintar(true); }
+      catch (e) { err(e); }
+    };
+    if ($("#pf-fn-si")) { $("#pf-fn-si").onclick = () => revisarFoto(true); $("#pf-fn-no").onclick = () => revisarFoto(false); }
     const orig = {};
     main.querySelectorAll("[data-k]").forEach((x) => x.dataset.k && (orig[x.dataset.k] = x.value));
     const selMun = main.querySelector('[data-k="municipio"]'), selPar = main.querySelector('[data-k="parroquia"]');

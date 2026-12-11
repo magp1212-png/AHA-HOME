@@ -970,3 +970,10 @@ th.ordenable:hover .th-in .th-flecha{opacity:.8}
 .cm-vacio{text-align:center;padding:40px 20px;color:var(--suave)}.cm-vacio div{font-size:34px}.cm-vacio b{display:block;color:var(--texto);margin:6px 0 2px}
 body > .cam-menu .cm-toast,.cm-toast{position:absolute;left:14px;right:14px;bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#21244D;color:#fff;border-radius:14px;padding:11px 14px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.3);z-index:3}
 .cm-toast .enlace{color:var(--acento);font-weight:800}
+
+/* Foto de perfil nueva por aprobar (1.3.9) */
+.pf-fotonueva{display:flex;gap:18px;align-items:center;margin-bottom:14px;border:1px solid rgba(242,140,40,.45);background:rgba(242,140,40,.08)}
+.pf-fn-fotos{display:flex;align-items:center;gap:10px}.pf-fn-fotos figure{margin:0;text-align:center}
+.pf-fn-fotos img{width:78px;height:78px;border-radius:20px;object-fit:cover;display:block}.pf-fn-fotos figcaption{font-size:11.5px;color:var(--suave);margin-top:4px}
+.pf-fn-fl{font-size:22px;color:var(--suave)}.pf-fn-t{flex:1}.pf-fn-t b{display:block;font-size:15px}.pf-fn-t small{display:block;color:var(--suave);margin:2px 0 10px}
+.pf-fn-acc{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.pf-fn-acc .finp{flex:1;min-width:200px}

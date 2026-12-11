@@ -225,6 +225,9 @@ class Tecnico(Base):
     # rostro_resultado = "oficina": la oficina verificó su identidad en persona (sin el escaneo de la app)
     alta_excepciones: Mapped[list] = mapped_column(JSON, default=list)  # requisitos que faltaban cuando se dio el alta igual (con permiso)
     foto_perfil: Mapped[str | None] = mapped_column(String(200))  # tomada en la oficina; es la que ve el cliente
+    # Foto nueva que el profesional subió desde la app (1.3.9): espera a que la oficina la apruebe; mientras, se ve la anterior
+    foto_pendiente: Mapped[str | None] = mapped_column(String(200))
+    foto_pendiente_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     verificado: Mapped[bool] = mapped_column(Boolean, default=False)  # alta dada en la oficina
     alta_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     alta_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
