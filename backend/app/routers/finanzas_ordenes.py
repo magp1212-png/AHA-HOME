@@ -193,11 +193,15 @@ def lista_ordenes(desde: str | None = None, hasta: str | None = None, user: User
 @router.get("/exportar-odoo")
 def exportar_odoo(desde: str | None = None, hasta: str | None = None, user: User = Depends(ver_alguno), db: Session = Depends(get_db)):
     """Líneas de factura listas para importar en Odoo (Contabilidad › Facturas de cliente › Importar).
+    Solo y exclusivamente las órdenes COMPLETADAS (y pagadas): las que siguen en proceso, las canceladas o con entrega
+    fallida no llegan a Odoo. El periodo y la fecha de la factura son el día en que se completó el servicio.
     Una fila por concepto; el número fiscal queda vacío mientras no se defina quién lo emite."""
     desde, hasta = _rango(desde, hasta)
     filas = []
-    for o in db.scalars(select(Orden).where(Orden.es_prueba.is_(False), Orden.pagado_en.is_not(None)).order_by(Orden.id)):
-        dia = dia_caracas(o.pagado_en)
+    q = select(Orden).where(Orden.es_prueba.is_(False), Orden.estado == "completado", Orden.completado_en.is_not(None),
+                            Orden.pagado_en.is_not(None)).order_by(Orden.completado_en, Orden.id)
+    for o in db.scalars(q):
+        dia = dia_caracas(o.completado_en)
         if not desde <= dia <= hasta:
             continue
         f = fo.ficha(db, o)
