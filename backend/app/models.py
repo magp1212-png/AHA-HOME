@@ -47,12 +47,13 @@ GRUPOS = ("A", "B", "C", "RETEN")
 TIPOS_EQUIPO = ("nevera", "lavadora", "secadora", "aire_acondicionado", "cocina", "televisor", "otro")
 TIPO_EQUIPO_TEXTO = {"nevera": "Nevera", "lavadora": "Lavadora", "secadora": "Secadora", "aire_acondicionado": "Aire acondicionado",
                      "cocina": "Cocina", "televisor": "Televisor", "otro": "Otro artículo"}
-METODOS_PAGO = ("pago_movil", "efectivo_bs", "efectivo_usd", "zelle", "punto_de_venta")
+METODOS_PAGO = ("pago_movil", "transferencia_nacional", "punto_de_venta", "efectivo_bs", "efectivo_usd", "zelle", "transferencia_internacional",
+                "tarjeta_internacional", "visa")
 # Métodos que se cobran en bolívares (a la tasa oficial del BCV del día); el resto, en dólares.
 TIPOS_INMUEBLE = ("casa", "edificio", "oficina")
 TIPO_INMUEBLE_TEXTO = {"casa": "Casa", "edificio": "Edificio", "oficina": "Oficina"}
 
-METODOS_BS = ("pago_movil", "efectivo_bs", "punto_de_venta")
+METODOS_BS = ("pago_movil", "transferencia_nacional", "efectivo_bs", "punto_de_venta")
 
 
 def moneda_de(metodo: str | None) -> str:
@@ -60,7 +61,9 @@ def moneda_de(metodo: str | None) -> str:
 
 
 METODO_PAGO_TEXTO = {"pago_movil": "Pago móvil", "efectivo_bs": "Efectivo en bolívares", "efectivo_usd": "Efectivo en dólares",
-                     "zelle": "Zelle", "punto_de_venta": "Punto de venta"}
+                     "zelle": "Zelle", "punto_de_venta": "Punto de venta", "transferencia_nacional": "Transferencia nacional",
+                     "transferencia_internacional": "Transferencia internacional", "tarjeta_internacional": "Tarjeta internacional",
+                     "visa": "Visa"}
 
 # Línea de tiempo que ve el cliente (spec, pantalla 4)
 ESTADOS = ("solicitud_enviada", "tecnico_asignado", "cita_confirmada", "en_ruta", "en_progreso", "completado")
@@ -222,6 +225,9 @@ class Tecnico(Base):
     # rostro_resultado = "oficina": la oficina verificó su identidad en persona (sin el escaneo de la app)
     alta_excepciones: Mapped[list] = mapped_column(JSON, default=list)  # requisitos que faltaban cuando se dio el alta igual (con permiso)
     foto_perfil: Mapped[str | None] = mapped_column(String(200))  # tomada en la oficina; es la que ve el cliente
+    # Foto nueva que el profesional subió desde la app (1.3.9): espera a que la oficina la apruebe; mientras, se ve la anterior
+    foto_pendiente: Mapped[str | None] = mapped_column(String(200))
+    foto_pendiente_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     verificado: Mapped[bool] = mapped_column(Boolean, default=False)  # alta dada en la oficina
     alta_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     alta_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
@@ -373,6 +379,10 @@ class Orden(Base):
     propina_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     propina_entregada_en: Mapped[dt.datetime | None] = mapped_column(DateTime)  # en efectivo en mano, o transferida por AHA HOME
     comentario: Mapped[str] = mapped_column(Text, default="")
+    calificacion_etiquetas: Mapped[list | None] = mapped_column(JSON)  # lo que marcó el cliente en la pantalla de cierre (Puntual, Cuidadoso…)
+    # Seguimiento de la reseña en el Centro de soporte (1.3.9): las de 1 a 3 estrellas piden contactar al cliente
+    resena_atendida: Mapped[bool] = mapped_column(Boolean, default=False)
+    resena_nota: Mapped[str] = mapped_column(String(300), default="")
     # Datos para que GOMO IA no se equivoque (los pide la caja)
     piso: Mapped[int | None] = mapped_column(Integer)
     ascensor: Mapped[bool | None] = mapped_column(Boolean)
@@ -469,6 +479,11 @@ class Incidencia(Base):
     texto: Mapped[str] = mapped_column(String(500))
     abierta: Mapped[bool] = mapped_column(Boolean, default=True)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    # Seguimiento en el Centro de soporte (1.3.9): recibido → en_proceso → resuelto, con la nota de quien lo atendió
+    estado: Mapped[str] = mapped_column(String(12), default="")
+    nota: Mapped[str] = mapped_column(String(300), default="")
+    atendido_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    atendido_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
 
 
 class Notificacion(Base):
@@ -481,6 +496,10 @@ class Notificacion(Base):
     orden_id: Mapped[int | None] = mapped_column(ForeignKey("ordenes.id"))
     leida: Mapped[bool] = mapped_column(Boolean, default=False)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    # Tipo para el ícono y los filtros de la bandeja de la app: orden, pago, alerta, promo, cuenta o equipo.
+    # Vacío en los avisos viejos: se deduce del título al leerlos (notificar.clasificar).
+    tipo: Mapped[str] = mapped_column(String(12), default="")
+    archivada: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 # Expediente que se arma en la oficina al registrar al técnico o ayudante
@@ -664,6 +683,11 @@ class SoporteMensaje(Base):
     texto: Mapped[str] = mapped_column(String(1000), default="")
     foto: Mapped[str] = mapped_column(String(200), default="")
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    # Reclamos y emergencias son también «reportes» del Centro de soporte, con su seguimiento (1.3.9)
+    estado: Mapped[str] = mapped_column(String(12), default="")
+    nota: Mapped[str] = mapped_column(String(300), default="")
+    atendido_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    atendido_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
 
 
 class SoporteLectura(Base):
@@ -702,6 +726,7 @@ class Producto(Base):
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     propuesto: Mapped[bool] = mapped_column(Boolean, default=False)  # lo escribió la caja; espera aprobación del panel
     propuesto_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+    foto: Mapped[str] = mapped_column(String(200), default="")  # foto del producto, la sube el panel; la orden la toma de aquí
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
 
 
@@ -770,6 +795,42 @@ class Banner(Base):
     hasta: Mapped[str] = mapped_column(String(10), default="")
     clics: Mapped[int] = mapped_column(Integer, default=0)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    # --- 1.3.9: estado, público, destino del botón, ficha del aliado y prueba A/B ---
+    borrador: Mapped[bool] = mapped_column(Boolean, default=False)  # borrador: no sale en la app aunque tenga fechas
+    zonas: Mapped[list | None] = mapped_column(JSON)        # zonas de Caracas que lo ven (vacío = todas)
+    tiendas: Mapped[list | None] = mapped_column(JSON)      # ids de tiendas (vacío = todas)
+    franquicias: Mapped[list | None] = mapped_column(JSON)  # ids de franquicias (vacío = todas)
+    clientes: Mapped[str] = mapped_column(String(12), default="todos")  # todos | nuevos | recurrentes
+    destino: Mapped[str] = mapped_column(String(10), default="web")     # web | whatsapp | pantalla | codigo
+    whatsapp: Mapped[str] = mapped_column(String(20), default="")        # número del aliado (58412…)
+    whatsapp_texto: Mapped[str] = mapped_column(String(200), default="")  # mensaje que se escribe solo
+    pantalla: Mapped[str] = mapped_column(String(30), default="")        # pantalla de la app que abre
+    codigo: Mapped[str] = mapped_column(String(30), default="")          # código promocional que se muestra
+    aliado_empresa: Mapped[str] = mapped_column(String(120), default="")
+    aliado_contacto: Mapped[str] = mapped_column(String(120), default="")
+    aliado_telefono: Mapped[str] = mapped_column(String(30), default="")
+    aliado_correo: Mapped[str] = mapped_column(String(160), default="")
+    aliado_monto_centavos: Mapped[int] = mapped_column(Integer, default=0)  # lo que paga el aliado por la campaña (USD)
+    contrato_desde: Mapped[str] = mapped_column(String(10), default="")
+    contrato_hasta: Mapped[str] = mapped_column(String(10), default="")
+    ab: Mapped[bool] = mapped_column(Boolean, default=False)  # prueba A/B: la mitad de las personas ve la versión B
+    titulo_b: Mapped[str] = mapped_column(String(80), default="")
+    texto_b: Mapped[str] = mapped_column(String(160), default="")
+    boton_b: Mapped[str] = mapped_column(String(30), default="")
+    fondo_b: Mapped[str] = mapped_column(String(200), default="")
+    aviso_vence: Mapped[str] = mapped_column(String(10), default="")  # fecha «hasta» de la que ya se avisó que vence
+
+
+class BannerDia(Base):
+    """Estadísticas de cada banner por día y versión (A/B): cuántas veces se vio y cuántas se tocó."""
+    __tablename__ = "banner_dias"
+    __table_args__ = (Index("ix_banner_dia", "banner_id", "dia", "variante", unique=True),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    banner_id: Mapped[int] = mapped_column(ForeignKey("banners.id", ondelete="CASCADE"), index=True)
+    dia: Mapped[str] = mapped_column(String(10))  # AAAA-MM-DD (hora de Caracas)
+    variante: Mapped[str] = mapped_column(String(1), default="A")
+    vistas: Mapped[int] = mapped_column(Integer, default=0)
+    clics: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class CampanaPush(Base):
@@ -787,7 +848,7 @@ class CampanaPush(Base):
     destino: Mapped[str] = mapped_column(String(10), default="avisos")  # avisos | inicio | enlace (qué abre al tocarla)
     enlace: Mapped[str] = mapped_column(String(300), default="")
     programada_para: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)  # UTC
-    estado: Mapped[str] = mapped_column(String(12), default="programada")  # programada | enviada | cancelada
+    estado: Mapped[str] = mapped_column(String(12), default="programada")  # por_aprobar | programada | enviada | cancelada | rechazada
     personas: Mapped[int] = mapped_column(Integer, default=0)   # a cuántas personas les quedó en la bandeja
     telefonos: Mapped[int] = mapped_column(Integer, default=0)  # cuántos teléfonos con avisos activados
     errores: Mapped[int] = mapped_column(Integer, default=0)    # teléfonos que Expo rechazó (app desinstalada, etc.)
@@ -884,6 +945,13 @@ class InterfazVersion(Base):
     nota: Mapped[str] = mapped_column(String(120), default="")
     creado_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: ahora())
+    # Aprobación (1.3.9): Marketing envía el borrador; el CEO o quien tenga «aprobar_diseno» lo aprueba o lo rechaza.
+    revision: Mapped[str] = mapped_column(String(12), default="")  # "" | pendiente | aprobada (aprobada = espera su hora)
+    programada_para: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)  # UTC; vacío = al aprobar
+    enviado_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+    enviado_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    revisado_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+    motivo: Mapped[str] = mapped_column(String(200), default="")  # por qué se rechazó la última vez
 
 
 class ArchivoFoto(Base):

@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from .models import Auditoria, User, ahora
 
-EQUIPO = ("agente", "tecnico_supervisor", "supervisor", "superadmin", "ventas", "sistemas")
-ROL_TEXTO = {"agente": "Caja", "tecnico_supervisor": "Técnico supervisor", "supervisor": "Centro de control", "superadmin": "Superadmin", "ventas": "Ventas", "sistemas": "Sistemas"}
+EQUIPO = ("agente", "tecnico_supervisor", "supervisor", "superadmin", "ventas", "sistemas", "marketing", "finanzas", "contabilidad")
+ROL_TEXTO = {"agente": "Caja", "tecnico_supervisor": "Técnico supervisor", "supervisor": "Centro de control", "superadmin": "Superadmin", "ventas": "Ventas", "sistemas": "Sistemas", "marketing": "Marketing", "finanzas": "Finanzas", "contabilidad": "Contabilidad"}
 
 # (método, patrón de ruta) → descripción en español
 ACCIONES = [

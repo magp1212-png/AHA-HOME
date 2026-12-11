@@ -27,6 +27,15 @@ def equipo_soporte(user: User = Depends(current_user)) -> User:
     raise HTTPException(403, "No tienes permiso para: Mensajería. Pídeselo al CEO.")
 
 
+def equipo_resenas(user: User = Depends(current_user)) -> User:
+    """Reseñas: el equipo de soporte, o Marketing (u otro del panel) con el permiso «Reseñas»."""
+    if user.rol in CONTROL or (user.rol in ("ventas", "sistemas") and "ver_soporte" in permisos_de(user)):
+        return user
+    if (user.rol in ("marketing", "ventas", "sistemas", "finanzas", "contabilidad") or user.rol in CONTROL) and "ver_resenas" in permisos_de(user):
+        return user
+    raise HTTPException(403, "No tienes permiso para: Reseñas. Pídeselo al CEO.")
+
+
 def _quien(db: Session, hilo: User) -> dict:
     """Con quién es la conversación y a qué perfil del panel lleva (cliente, profesional o la tienda de la caja)."""
     perfil, detalle = "", ""
@@ -106,9 +115,8 @@ def _crear(db: Session, hilo: User, autor: User, body: Nuevo) -> None:
     _marcar_leido(db, hilo.id, autor.id, m.id)
     if autor.id == hilo.id:  # escribe el cliente o el técnico: avisa al centro de control
         titulo = ("🚨 EMERGENCIA de " if body.tema == "emergencia" else "Mensaje de soporte · ") + f"{ROL_TEXTO.get(hilo.rol, hilo.rol)} {hilo.nombre}"
-        for s in db.scalars(select(User).where(User.activo.is_(True), User.rol.in_(CONTROL))):
-            if s.rol != "tecnico_supervisor" or not hilo.tienda_id or s.tienda_id == hilo.tienda_id:
-                notificar(db, s.id, titulo, (body.texto.strip() or "📷 foto")[:200])
+        from ..avisos_soporte import avisar_soporte
+        avisar_soporte(db, titulo, (body.texto.strip() or "📷 foto")[:200], tienda_id=hilo.tienda_id)
     else:
         notificar(db, hilo.id, "AHA HOME te respondió", (body.texto.strip() or "📷 foto")[:200])
 

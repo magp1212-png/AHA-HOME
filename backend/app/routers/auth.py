@@ -55,7 +55,7 @@ def perfil(u: User) -> dict:
         t = db.get(Tienda, u.tienda_id) if db and u.tienda_id else None
         d["caja"] = {"tienda_fija": bool(t and not u.turno_en), "tienda": vista(db, t) if t else None,
                      "elegida_en": u.turno_en.isoformat() + "Z" if u.turno_en else None}
-    if u.rol in ("agente", "tecnico_supervisor", "supervisor", "superadmin", "ventas"):
+    if u.rol in ("agente", "tecnico_supervisor", "supervisor", "superadmin", "ventas", "marketing", "finanzas", "contabilidad", "sistemas"):
         from ..deps import permisos_de
         d["permisos"] = permisos_de(u)
     if u.tecnico:
@@ -64,7 +64,8 @@ def perfil(u: User) -> dict:
                         "es_ayudante": t.es_ayudante, "jefe": t.jefe.user.nombre if t.jefe else None,
                         "verificado": t.verificado, "tiene_pin": bool(t.pin_hash),
                         "onboarding_completo": bool(t.foto_rostro and t.selfie_cedula),
-                        "conduce": t.conduce, "instala": t.instala, "codigo": codigos.profesional(t), "tipo_perfil": codigos.actividad_texto(t)}
+                        "conduce": t.conduce, "instala": t.instala, "codigo": codigos.profesional(t), "tipo_perfil": codigos.actividad_texto(t),
+                        "foto_perfil": t.foto_perfil or t.foto_rostro, "foto_pendiente": t.foto_pendiente}
     return d
 
 
@@ -295,9 +296,10 @@ class FotoPerfil(BaseModel):
 
 @router.post("/yo/foto")
 def cambiar_foto(body: FotoPerfil, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """El cliente cambia su foto de perfil. La del profesional no: es la de su verificación de identidad."""
+    """El cliente cambia su foto de perfil al momento. El profesional también puede tomarla o subirla (1.3.9), pero queda
+    pendiente hasta que la oficina la apruebe: la foto es la que ve el cliente y sirve para reconocerlo en su casa."""
     from .. import almacen, config
-    if user.rol != "cliente":
+    if user.rol not in ("cliente", "tecnico") or (user.rol == "tecnico" and not user.tecnico):
         raise HTTPException(403, "Tu foto de perfil la cambia la oficina de AHA HOME")
     ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}.get(body.tipo)
     if not ext:
@@ -310,6 +312,20 @@ def cambiar_foto(body: FotoPerfil, user: User = Depends(current_user), db: Sessi
         raise HTTPException(413, "La foto pesa demasiado (máximo 6 MB)")
     nombre = secrets.token_urlsafe(18) + ext
     almacen.guardar(nombre, datos)
+    if user.rol == "tecnico":
+        from ..models import PerfilCambio
+        from ..avisos_soporte import ROLES_PANEL
+        from ..notificar import notificar
+        from ..deps import permisos_de
+        t = user.tecnico
+        t.foto_pendiente, t.foto_pendiente_en = f"/archivos/{nombre}", ahora()
+        db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="subió desde la app una foto de perfil nueva (por aprobar)"))
+        oficina = [u for u in db.scalars(select(User).where(User.activo.is_(True), User.rol.in_(ROLES_PANEL)))
+                   if (u.rol != "tecnico_supervisor" or u.tienda_id == t.tienda_id) and {"altas_tecnicos", "editar_profesionales"} & set(permisos_de(u))]
+        for o in oficina:
+            notificar(db, o.id, "Foto de perfil por aprobar", f"{user.nombre} subió una foto nueva desde la app. Revísala en su perfil.", tipo="equipo")
+        db.commit()
+        return perfil(user)
     if not user.foto_registro and user.foto:
         user.foto_registro = user.foto  # la selfie del registro sigue disponible para verificar su identidad
     user.foto = f"/archivos/{nombre}"
@@ -344,9 +360,36 @@ def cambiar_contrasena(body: CambioClave, user: User = Depends(current_user), db
 
 @router.get("/notificaciones")
 def notificaciones(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    ns = db.scalars(select(Notificacion).where(Notificacion.user_id == user.id).order_by(Notificacion.id.desc()).limit(50)).all()
-    return [{"id": n.id, "titulo": n.titulo, "texto": n.texto, "orden_id": n.orden_id, "leida": n.leida,
-             "fecha": n.creado.isoformat() + "Z"} for n in ns]
+    from ..notificar import clasificar, destacar, relevante
+    ns = db.scalars(select(Notificacion).where(Notificacion.user_id == user.id, Notificacion.archivada.is_not(True))
+                    .order_by(Notificacion.id.desc()).limit(50)).all()
+    ns = [n for n in ns if relevante(user.rol, n.titulo, n.texto or "", n.tipo or "")]
+    ids = {n.orden_id for n in ns if n.orden_id}
+    cod_orden = dict(db.execute(select(Orden.id, Orden.codigo).where(Orden.id.in_(ids))).all()) if ids else {}
+    salida = []
+    for n in ns:
+        dest, codigo = destacar(n.titulo, n.texto)
+        salida.append({"id": n.id, "titulo": n.titulo, "texto": n.texto, "orden_id": n.orden_id, "orden_codigo": cod_orden.get(n.orden_id),
+                       "leida": n.leida, "tipo": n.tipo or clasificar(n.titulo, n.texto), "destacada": dest, "codigo": codigo,
+                       "fecha": n.creado.isoformat() + "Z"})
+    return salida
+
+
+class ArchivarIn(BaseModel):
+    archivada: bool = True
+
+
+@router.post("/notificaciones/{nid}/archivar")
+def archivar(nid: int, body: ArchivarIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """La app archiva un aviso deslizándolo (y lo recupera con «Deshacer»). Archivar también lo marca como leído."""
+    n = db.get(Notificacion, nid)
+    if not n or n.user_id != user.id:
+        raise HTTPException(404, "Aviso no encontrado")
+    n.archivada = body.archivada
+    if body.archivada:
+        n.leida = True
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/notificaciones/{nid}/leer")
@@ -355,6 +398,17 @@ def leer_una(nid: int, user: User = Depends(current_user), db: Session = Depends
     if not n or n.user_id != user.id:
         raise HTTPException(404, "Aviso no encontrado")
     n.leida = True
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/notificaciones/{nid}/no-leida")
+def no_leida(nid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """«Deshacer» en la app después de marcar como leído."""
+    n = db.get(Notificacion, nid)
+    if not n or n.user_id != user.id:
+        raise HTTPException(404, "Aviso no encontrado")
+    n.leida = False
     db.commit()
     return {"ok": True}
 
@@ -370,7 +424,7 @@ def leer_todas(user: User = Depends(current_user), db: Session = Depends(get_db)
 # ---------- Recuperar la clave por correo (equipo AHA HOME) ----------
 import hashlib
 
-ROLES_RECUPERAR = ("agente", "supervisor", "tecnico_supervisor", "superadmin", "ventas")
+ROLES_RECUPERAR = ("agente", "supervisor", "tecnico_supervisor", "superadmin", "ventas", "marketing", "finanzas", "contabilidad")
 RESET_MINUTOS = 30
 MENSAJE_RECUPERAR = "Si ese correo es de una cuenta del equipo AHA HOME, te enviamos un enlace para crear una clave nueva. Revisa tu bandeja y la carpeta de spam."
 

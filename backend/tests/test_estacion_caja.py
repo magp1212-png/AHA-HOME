@@ -40,7 +40,7 @@ def test_cierre_a_ciegas(client):
     agente, sa = login(client, "agente@ahahome.test"), login(client, "superadmin@ahahome.test")
     con_precio(client, agente, sa)
     c = client.get("/caja/cierre", headers=agente).json()
-    assert c["cerrado"] is None and len(c["metodos"]) == 5
+    assert c["cerrado"] is None and len(c["metodos"]) == 9  # los 9 métodos de pago (1.3.9)
     assert next(m for m in c["metodos"] if m["metodo"] == "efectivo_usd")["cobros"] >= 1
     assert all("sistema" not in m for m in c["metodos"])  # no se ve lo esperado antes de contar
     # contar de más no se guarda sin nota

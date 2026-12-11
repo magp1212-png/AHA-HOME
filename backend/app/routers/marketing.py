@@ -1,4 +1,7 @@
-"""Marketing y mercadeo: captación, ventas, campañas, satisfacción y franquicias (solo lectura).
+"""Marketing y Mercadeo (separados en la 1.3.9), solo lectura.
+
+- Marketing (permiso ver_marketing): captación, campañas, satisfacción, CAC y ROI, y trazabilidad del cliente.
+- Mercadeo (permiso ver_mercadeo, para el personal de ventas): ventas por servicio, artículo, día y hora, y franquicias y tiendas.
 
 Todo sale de lo que ya registra el sistema: órdenes, clientes, eventos, campañas push, banners, códigos promocionales y
 temas de temporada. Filtros: período (días), tienda, franquicia y zona. Las órdenes de prueba no cuentan.
@@ -30,9 +33,22 @@ DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 _PUNTOS = [(m, lat, lng) for m, ps in MUNICIPIOS.items() for (_z, lat, lng) in ps.values()]
 
 
+SECCIONES = {"ver_marketing": ("captacion", "campanas", "satisfaccion", "rentabilidad"), "ver_mercadeo": ("ventas", "franquicias")}
+
+
+def _rol_ok(user: User) -> bool:
+    return user.rol in ("ventas", "marketing", "supervisor", "superadmin")
+
+
+def marketing_o_mercadeo(user: User = Depends(current_user)) -> User:
+    if not _rol_ok(user) or not ({"ver_marketing", "ver_mercadeo"} & set(permisos_de(user))):
+        raise HTTPException(403, "No tienes permiso para: Marketing ni Mercadeo. Pídeselo al CEO.")
+    return user
+
+
 def marketing(user: User = Depends(current_user)) -> User:
-    if user.rol not in ("ventas", "supervisor", "superadmin") or "ver_marketing" not in permisos_de(user):
-        raise HTTPException(403, "No tienes permiso para: Marketing y mercadeo. Pídeselo al CEO.")
+    if not _rol_ok(user) or "ver_marketing" not in permisos_de(user):
+        raise HTTPException(403, "No tienes permiso para: Marketing. Pídeselo al CEO.")
     return user
 
 
@@ -78,7 +94,7 @@ def _nps(notas: list[int]) -> dict:
 
 @router.get("/resumen")
 def resumen(dias: int = 30, desde: str | None = None, hasta: str | None = None, tienda_id: int | None = None, franquicia_id: int | None = None, zona: str = "",
-            user: User = Depends(marketing), db: Session = Depends(get_db)):
+            user: User = Depends(marketing_o_mercadeo), db: Session = Depends(get_db)):
     ini, fin, d0, d1 = rango(desde, hasta, dias)
     dias = (d1 - d0).days + 1
     antes = ini - dt.timedelta(days=dias)  # el período anterior, del mismo largo
@@ -307,10 +323,18 @@ def resumen(dias: int = 30, desde: str | None = None, hasta: str | None = None, 
         "por_canal": [{"canal": CANALES.get(k, k), "clave": k, "clientes": n} for k, n in Counter(canal_de[k] for k in nuevos if k in canal_de).most_common()],
     }
 
-    return {"dias": dias, "desde": d0.isoformat(), "hasta": d1.isoformat(), "rentabilidad": rentabilidad, "filtros": {"tienda_id": tienda_id, "franquicia_id": franquicia_id, "zona": zona},
-            "opciones": {"tiendas": [{"id": t.id, "nombre": t.nombre, "franquicia_id": t.franquicia_id} for t in tiendas.values() if not t.eliminada_en],
-                         "franquicias": [{"id": k, "nombre": v} for k, v in franq.items()], "zonas": list(ZONAS)},
-            "captacion": captacion, "ventas": ventas, "campanas": campanas, "satisfaccion": satisfaccion, "franquicias": franquicias}
+    r = {"dias": dias, "desde": d0.isoformat(), "hasta": d1.isoformat(), "rentabilidad": rentabilidad, "filtros": {"tienda_id": tienda_id, "franquicia_id": franquicia_id, "zona": zona},
+         "opciones": {"tiendas": [{"id": t.id, "nombre": t.nombre, "franquicia_id": t.franquicia_id} for t in tiendas.values() if not t.eliminada_en],
+                      "franquicias": [{"id": k, "nombre": v} for k, v in franq.items()], "zonas": list(ZONAS)},
+         "captacion": captacion, "ventas": ventas, "campanas": campanas, "satisfaccion": satisfaccion, "franquicias": franquicias}
+    # cada módulo ve solo lo suyo: Marketing sus secciones, Mercadeo las suyas
+    mios = set(permisos_de(user))
+    for permiso, claves in SECCIONES.items():
+        if permiso not in mios:
+            for k in claves:
+                r[k] = None
+    r["modulos"] = sorted(p for p in SECCIONES if p in mios)
+    return r
 
 
 # ---------- Trazabilidad: el recorrido de cada cliente hasta AHA HOME ----------

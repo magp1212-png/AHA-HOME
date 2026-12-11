@@ -421,7 +421,7 @@ def vista(orden: Orden, rol: str) -> dict:
         "checklist_requerido": list(requeridos(orden)[0]), "fotos_requeridas": list(requeridos(orden)[1]),
         "retirado_en": _iso(orden.retirado_en), "completado_en": _iso(orden.completado_en),
         "checklist": orden.checklist or {}, "fotos": orden.fotos or {},
-        "calificacion": orden.calificacion, "comentario": orden.comentario,
+        "calificacion": orden.calificacion, "comentario": orden.comentario, "calificacion_etiquetas": orden.calificacion_etiquetas or [],
         "inspeccion": {"requerida": orden.requiere_inspeccion, "fecha": orden.inspeccion_fecha, "franja": orden.inspeccion_franja,
                        "costo": dinero(_insp(orden)), "pagada_en_tienda": orden.inspeccion_centavos > 0},
         "residuos": {"retirar": orden.retirar_residuos is not False, "aplica": orden.tipo_servicio != "traslado",
@@ -479,13 +479,18 @@ def vista(orden: Orden, rol: str) -> dict:
     if rol in ("tecnico_supervisor", "supervisor", "superadmin") and orden.estado in ("en_ruta", "en_progreso"):
         d["cierre"] = {"token": orden.token_cierre}  # para dictarlo por teléfono si el cliente no tiene la app
     if rol in ("agente", "tecnico_supervisor", "supervisor", "superadmin"):
-        if con_retiro(orden.tipo_servicio):
+        if con_retiro(orden.tipo_servicio) and config.RETIRO_QR_ORDEN:  # QR de retiro de la orden: en papelera (ver config)
             d["qr"] = f"AHAHOME:{orden.qr_token}"
         from .routers.qr_tiendas import qr_de_tienda
         db = object_session(orden)
         d["qr_cliente"] = qr_de_tienda(db, orden.tienda_id) if db else None  # el QR de la caja, para mostrárselo al cliente
         d["eventos"] = [{"estado": e.estado, "texto": ESTADO_TEXTO.get(e.estado), "nota": e.nota, "fecha": _iso(e.creado)}
                         for e in orden.eventos]
+        # la caja ve la orden completa: documento del cliente, quién la creó y quién cobró
+        d["cliente"]["documento"] = orden.cliente_documento or ""
+        quien = lambda uid: (db.get(User, uid).nombre if db and uid and db.get(User, uid) else None)
+        d["creado_por"] = quien(orden.agente_id)
+        d["cobrado_por"] = quien(orden.cobrado_por)
     return d
 
 

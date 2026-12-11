@@ -13,12 +13,12 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from .. import codigos
 from .. import ordenes as svc
 from ..db import get_db
-from ..deps import exigir_permiso, permisos_de, require
+from ..deps import ROLES_OFICINA, exigir_permiso, permisos_de, require
 from ..models import (ESTADO_TEXTO, METODO_PAGO_TEXTO, TIPO_EQUIPO_TEXTO, TIPO_SERVICIO_TEXTO, Articulo, Incidencia, Orden, Presupuesto,
                       SoporteMensaje, Tecnico, Tienda, User, ahora, documentos_pendientes)
 
 router = APIRouter(prefix="/panel-api", tags=["panel"])
-panel = require("supervisor", "sistemas")  # supervisor y superadmin (el superadmin pasa siempre)
+panel = require(*ROLES_OFICINA)  # supervisor y superadmin (el superadmin pasa siempre)
 ROL_TEXTO = {"cliente": "Cliente", "tecnico": "Técnico", "ayudante": "Ayudante", "agente": "Caja", "tecnico_supervisor": "Técnico supervisor",
              "supervisor": "Centro de control", "superadmin": "Superadmin"}
 
@@ -56,9 +56,24 @@ def resumen(dias: int = 30, user: User = Depends(panel), db: Session = Depends(g
     dias = max(1, min(dias, 365))
     guardado = _RESUMEN_CACHE.get(dias)
     if guardado and time.monotonic() - guardado[0] < config.RESUMEN_CACHE_SEG:
-        return guardado[1]
+        return _sin_dinero(guardado[1], user)
     out = _resumen(dias, db)
     _RESUMEN_CACHE[dias] = (time.monotonic(), out)
+    return _sin_dinero(out, user)
+
+
+def _sin_dinero(out: dict, user: User) -> dict:
+    """El centro de control (y quien no tenga Finanzas) ve el panel principal sin montos; sin «Tasa BCV», sin la tasa (1.3.9)."""
+    p = set(permisos_de(user))
+    if "ver_finanzas" in p and "ver_tasa" in p:
+        return out
+    out = dict(out)
+    if "ver_finanzas" not in p:
+        out.update(cobrado_en_caja=None, pagos_de_presupuestos=None, sin_dinero=True,
+                   inspecciones={**out["inspecciones"], "cobradas_usd": None}, penalidades={**out["penalidades"], "cobradas_usd": None},
+                   materiales_por_pagar={**out["materiales_por_pagar"], "usd": None})
+    if "ver_tasa" not in p:
+        out["tasa"] = None
     return out
 
 
@@ -123,7 +138,10 @@ def _resumen(dias: int, db: Session) -> dict:
         "verificaciones_pendientes": sum(1 for t in tecs if not t.verificado and t.user.activo),
         "verif_tecnicos": sum(1 for t in tecs if not t.verificado and t.user.activo and _del_modulo(t, "tecnicos")),
         "verif_transportistas": sum(1 for t in tecs if not t.verificado and t.user.activo and _del_modulo(t, "transportistas")),
-        "reportes_abiertos": db.query(Incidencia).filter(Incidencia.abierta.is_(True)).count(),
+        # incidencias de profesionales + reclamos y emergencias sin resolver (Centro de soporte › Reportes)
+        "reportes_abiertos": db.query(Incidencia).filter(Incidencia.abierta.is_(True)).count()
+        + db.query(SoporteMensaje).filter(SoporteMensaje.tema.in_(("reclamo", "emergencia")), SoporteMensaje.autor_id == SoporteMensaje.hilo_id,
+                                          SoporteMensaje.estado != "resuelto").count(),
     }
 
 
@@ -438,7 +456,7 @@ def buscar(q: str, user: User = Depends(panel), db: Session = Depends(get_db)):
         for m in hasta5(movs, lambda m: coincide(m.descripcion, m.referencia, m.orden_codigo, m.beneficiario, m.categoria, m.tipo, f"{m.monto_usd_centavos / 100:.2f}")):
             add("movimientos", "Ingreso" if m.tipo == "ingreso" else "Gasto", m.descripcion or m.categoria,
                 " · ".join(x for x in (m.fecha, f"US$ {m.monto_usd_centavos / 100:.2f}", f"Ref. {m.referencia}" if m.referencia else "", m.beneficiario, m.estado) if x),
-                "finanzas", m.referencia or m.orden_codigo or m.descripcion, m.id, fin="movimientos")
+                "contabilidad", m.referencia or m.orden_codigo or m.descripcion, m.id, fin="movimientos")
         recl = db.scalars(select(ReclamoFinanciero).order_by(ReclamoFinanciero.id.desc()).limit(1000))
         for r in hasta5(recl, lambda r: coincide(r.cliente, r.orden_codigo, r.motivo, r.resolucion, r.estado)):
             add("reclamos", "Reclamo", r.cliente, " · ".join(x for x in (r.orden_codigo, r.motivo[:60], r.estado) if x), "finanzas", None, r.id, fin="reclamos")

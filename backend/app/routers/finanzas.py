@@ -14,14 +14,16 @@ from ..models import (CATEGORIAS_GASTO, CATEGORIAS_INGRESO, CATEGORIAS_MEDIO, ES
                       MedioPago, MovimientoFinanciero, Orden, Presupuesto, ReclamoFinanciero, User, ahora, dia_caracas, moneda_de)
 
 router = APIRouter(prefix="/finanzas", tags=["finanzas"])
-_EQUIPO = require("supervisor")
+_EQUIPO = require("supervisor", "finanzas", "contabilidad")
 
 # Tipos de pago con los que arranca el sistema (el superadmin agrega los que falten)
 MEDIOS_BASE = [
     ("Pago móvil", "banco_nacional", "Bs", "pago_movil"),
-    ("Transferencia bancaria nacional", "banco_nacional", "Bs", None),
+    ("Transferencia bancaria nacional", "banco_nacional", "Bs", "transferencia_nacional"),
     ("Punto de venta", "banco_nacional", "Bs", "punto_de_venta"),
-    ("Transferencia bancaria internacional", "banco_internacional", "USD", None),
+    ("Transferencia bancaria internacional", "banco_internacional", "USD", "transferencia_internacional"),
+    ("Tarjeta internacional", "banco_internacional", "USD", "tarjeta_internacional"),
+    ("Visa", "banco_internacional", "USD", "visa"),
     ("Zelle", "zelle", "USD", "zelle"),
     ("Efectivo en dólares (cash)", "efectivo", "USD", "efectivo_usd"),
     ("Efectivo en bolívares", "efectivo", "Bs", "efectivo_bs"),
@@ -38,12 +40,50 @@ def editar(user: User = Depends(_EQUIPO)) -> User:
     return user
 
 
+# Contabilidad (separada de Finanzas en la 1.3.9): libro de movimientos, gastos, conciliación, cierre de caja,
+# bancos y cuentas, y tipos de pago. Finanzas: resumen, pagos recibidos, reclamos, por cobrar y pagar, liquidaciones.
+def ver_conta(user: User = Depends(_EQUIPO)) -> User:
+    exigir_permiso(user, "ver_contabilidad")
+    return user
+
+
+def editar_conta(user: User = Depends(_EQUIPO)) -> User:
+    exigir_permiso(user, "contabilidad")
+    return user
+
+
+def _alguno(user: User, claves: tuple[str, str]) -> User:
+    from ..deps import permisos_de
+    if user.rol in ("cliente", "tecnico", "ayudante") or not set(claves) & set(permisos_de(user)):
+        raise HTTPException(403, "No tienes permiso para: Finanzas ni Contabilidad. Pídeselo al CEO.")
+    return user
+
+
+def ver_alguno(user: User = Depends(_EQUIPO)) -> User:
+    """Lo que usan los dos módulos (catálogo, cuentas, tipos de pago, movimientos)."""
+    return _alguno(user, ("ver_finanzas", "ver_contabilidad"))
+
+
+def editar_alguno(user: User = Depends(_EQUIPO)) -> User:
+    return _alguno(user, ("finanzas", "contabilidad"))
+
+
 def sembrar_medios(db: Session) -> None:
-    if db.scalar(select(MedioPago.id).limit(1)):
-        return
+    """Crea los tipos de pago del sistema que falten (también los nuevos de cada versión en una base que ya tenía los suyos)."""
+    medios = db.scalars(select(MedioPago)).all()
+    claves = {m.clave_caja for m in medios if m.clave_caja}
+    cambio = False
     for nombre, cat, mon, clave in MEDIOS_BASE:
-        db.add(MedioPago(nombre=nombre, categoria=cat, moneda=mon, clave_caja=clave))
-    db.commit()
+        if clave in claves:
+            continue
+        mismo = next((m for m in medios if m.nombre == nombre and not m.clave_caja), None)
+        if mismo:  # ya existía sin clave (las transferencias de antes): se enlaza con el método de la caja
+            mismo.clave_caja = clave
+        else:
+            db.add(MedioPago(nombre=nombre, categoria=cat, moneda=mon, clave_caja=clave))
+        cambio = True
+    if cambio:
+        db.commit()
 
 
 def _d(c: int) -> str:
@@ -105,12 +145,18 @@ def _mapas(db: Session):
 
 
 @router.get("/catalogo")
-def catalogo(user: User = Depends(ver), db: Session = Depends(get_db)):
+def catalogo(user: User = Depends(ver_alguno), db: Session = Depends(get_db)):
     sembrar_medios(db)
     return {"categorias_medio": CATEGORIAS_MEDIO, "ingresos": CATEGORIAS_INGRESO, "gastos": CATEGORIAS_GASTO, "estados_reclamo": ESTADOS_RECLAMO,
             "medios": [_vista_medio(m) for m in db.scalars(select(MedioPago).order_by(MedioPago.id))],
             "cuentas": [_vista_cuenta(c) for c in db.scalars(select(CuentaFinanciera).order_by(CuentaFinanciera.id))],
-            "tasa": _tasa(db), "puede_editar": "finanzas" in __import__("app.deps", fromlist=["permisos_de"]).permisos_de(user)}
+            "tasa": _tasa(db), **_puede(user)}
+
+
+def _puede(user: User) -> dict:
+    from ..deps import permisos_de
+    p = set(permisos_de(user))
+    return {"puede_editar": "finanzas" in p, "puede_editar_conta": "contabilidad" in p, "ve_finanzas": "ver_finanzas" in p, "ve_contabilidad": "ver_contabilidad" in p}
 
 
 @router.get("/resumen")
@@ -174,7 +220,7 @@ def pagos(user: User = Depends(ver), db: Session = Depends(get_db)):
 
 
 @router.get("/movimientos")
-def movimientos(tipo: str = "gasto", user: User = Depends(ver), db: Session = Depends(get_db)):
+def movimientos(tipo: str = "gasto", user: User = Depends(ver_alguno), db: Session = Depends(get_db)):
     medios, cuentas = _mapas(db)
     q = select(MovimientoFinanciero).where(MovimientoFinanciero.tipo == tipo).order_by(MovimientoFinanciero.fecha.desc(), MovimientoFinanciero.id.desc())
     return [_vista_mov(m, medios, cuentas) for m in db.scalars(q)]
@@ -197,7 +243,7 @@ class NuevoMovimiento(BaseModel):
 
 
 @router.post("/movimientos")
-def crear_movimiento(body: NuevoMovimiento, user: User = Depends(editar), db: Session = Depends(get_db)):
+def crear_movimiento(body: NuevoMovimiento, user: User = Depends(editar_alguno), db: Session = Depends(get_db)):
     cats = {"ingreso": CATEGORIAS_INGRESO, "gasto": CATEGORIAS_GASTO}.get(body.tipo)
     if not cats or body.categoria not in cats:
         raise HTTPException(422, "Tipo o categoría no válidos")
@@ -254,7 +300,7 @@ class EstadoMovimiento(BaseModel):
 
 
 @router.put("/movimientos/{mid}")
-def cambiar_movimiento(mid: int, body: EstadoMovimiento, user: User = Depends(editar), db: Session = Depends(get_db)):
+def cambiar_movimiento(mid: int, body: EstadoMovimiento, user: User = Depends(editar_alguno), db: Session = Depends(get_db)):
     m = db.get(MovimientoFinanciero, mid)
     if not m:
         raise HTTPException(404, "Movimiento no encontrado")
@@ -360,12 +406,12 @@ def _validar_cuenta(body: DatosCuenta) -> None:
 
 
 @router.get("/cuentas")
-def cuentas(user: User = Depends(ver), db: Session = Depends(get_db)):
+def cuentas(user: User = Depends(ver_alguno), db: Session = Depends(get_db)):
     return resumen(dias=3650, user=user, db=db)["cuentas"] + [_vista_cuenta(c) for c in db.scalars(select(CuentaFinanciera).where(CuentaFinanciera.activo.is_(False)))]
 
 
 @router.post("/cuentas")
-def crear_cuenta(body: DatosCuenta, user: User = Depends(editar), db: Session = Depends(get_db)):
+def crear_cuenta(body: DatosCuenta, user: User = Depends(editar_conta), db: Session = Depends(get_db)):
     _validar_cuenta(body)
     c = CuentaFinanciera(nombre=body.nombre.strip(), categoria=body.categoria, banco=body.banco.strip(), moneda=body.moneda, titular=body.titular.strip(),
                          identificador=body.identificador.strip(), saldo_inicial_centavos=round(body.saldo_inicial * 100), activo=body.activo)
@@ -375,7 +421,7 @@ def crear_cuenta(body: DatosCuenta, user: User = Depends(editar), db: Session = 
 
 
 @router.put("/cuentas/{cid}")
-def editar_cuenta(cid: int, body: DatosCuenta, user: User = Depends(editar), db: Session = Depends(get_db)):
+def editar_cuenta(cid: int, body: DatosCuenta, user: User = Depends(editar_conta), db: Session = Depends(get_db)):
     _validar_cuenta(body)
     c = db.get(CuentaFinanciera, cid)
     if not c:
@@ -397,13 +443,13 @@ class DatosMedio(BaseModel):
 
 
 @router.get("/medios")
-def medios(user: User = Depends(ver), db: Session = Depends(get_db)):
+def medios(user: User = Depends(ver_alguno), db: Session = Depends(get_db)):
     sembrar_medios(db)
     return [_vista_medio(m) for m in db.scalars(select(MedioPago).order_by(MedioPago.id))]
 
 
 @router.post("/medios")
-def crear_medio(body: DatosMedio, user: User = Depends(editar), db: Session = Depends(get_db)):
+def crear_medio(body: DatosMedio, user: User = Depends(editar_conta), db: Session = Depends(get_db)):
     if body.categoria not in CATEGORIAS_MEDIO or body.moneda not in ("USD", "Bs"):
         raise HTTPException(422, "Categoría o moneda no válidas")
     if db.scalar(select(MedioPago).where(MedioPago.nombre == body.nombre.strip())):
@@ -415,7 +461,7 @@ def crear_medio(body: DatosMedio, user: User = Depends(editar), db: Session = De
 
 
 @router.put("/medios/{mid}")
-def editar_medio(mid: int, body: DatosMedio, user: User = Depends(editar), db: Session = Depends(get_db)):
+def editar_medio(mid: int, body: DatosMedio, user: User = Depends(editar_conta), db: Session = Depends(get_db)):
     m = db.get(MedioPago, mid)
     if not m:
         raise HTTPException(404, "Tipo de pago no encontrado")

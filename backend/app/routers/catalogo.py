@@ -79,7 +79,7 @@ def vista(p: Producto, precios: dict[int, PrecioItem], db: Session | None = None
     it = precios.get(p.precio_item_id) if p.precio_item_id else None
     quien = db.get(User, p.propuesto_por).nombre if db and p.propuesto_por and db.get(User, p.propuesto_por) else None
     return {"id": p.id, "categoria": p.categoria, "marca": p.marca, "modelo": p.modelo, "nombre": p.nombre, "precio_id": p.precio_item_id,
-            "precio_nombre": it.nombre if it else None, "activo": p.activo, "propuesto": p.propuesto, "propuesto_por": quien,
+            "precio_nombre": it.nombre if it else None, "foto": p.foto or None, "activo": p.activo, "propuesto": p.propuesto, "propuesto_por": quien,
             "creado": p.creado.isoformat() + "Z" if p.creado else None}
 
 
@@ -139,6 +139,24 @@ def editar(pid: int, body: ProductoIn, user: User = Depends(_ADMIN), db: Session
         raise HTTPException(409, "Ese modelo de esa marca ya está en el catálogo")
     _aplicar(db, p, body)
     p.propuesto = False  # editarlo desde el panel lo aprueba
+    db.commit()
+    return vista(p, {i.id: i for i in db.scalars(select(PrecioItem))})
+
+
+class FotoIn(BaseModel):
+    foto: str = Field(default="", max_length=200)  # vacío = quitar la foto
+
+
+@router.put("/admin/productos/{pid}/foto")
+def foto(pid: int, body: FotoIn, user: User = Depends(_ADMIN), db: Session = Depends(get_db)):
+    """La foto del producto se carga solo desde el panel: la caja ya no toma fotos al crear la orden."""
+    exigir_permiso(user, "precios")
+    p = db.get(Producto, pid)
+    if not p:
+        raise HTTPException(404, "Producto no encontrado")
+    if body.foto and not body.foto.startswith("/archivos/"):
+        raise HTTPException(422, "Sube la foto desde el panel")
+    p.foto = body.foto
     db.commit()
     return vista(p, {i.id: i for i in db.scalars(select(PrecioItem))})
 

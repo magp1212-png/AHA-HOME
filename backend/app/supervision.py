@@ -198,12 +198,10 @@ def caja(db: Session, desde: str, hasta: str) -> dict:
     if not ords:
         return {"clave": "caja", "nombre": NOMBRES["caja"], "nivel": "atencion", "bien": [], "atencion": ["Sin órdenes de caja en este período."], "mal": [], "numeros": {}}
     falt = [o for o in ords if any(a.get("nivel") == "falta" for a in (o.revision or []))]
-    fotos = sum(1 for o in ords if o.foto_articulo)
     pin = sum(1 for o in ords if o.ubicacion_confirmada)
     pct_f = len(falt) * 100 / len(ords)
     (bien if pct_f < 5 else atencion if pct_f < 15 else mal).append(f"Órdenes con datos faltantes: {pct_f:.0f} % (meta: menos de 5 %).")
     (bien if pin * 100 / len(ords) >= 70 else atencion).append(f"Pin de la casa confirmado en {pin * 100 / len(ords):.0f} % de las órdenes.")
-    (bien if fotos * 100 / len(ords) >= 70 else atencion).append(f"Foto del artículo en {fotos * 100 / len(ords):.0f} % de las órdenes.")
     por_tienda = {}
     for o in ords:
         por_tienda[o.tienda_id] = por_tienda.get(o.tienda_id, 0) + 1

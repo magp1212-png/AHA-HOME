@@ -97,7 +97,7 @@ def enviar(db: Session, c: CampanaPush) -> None:
     sonido = publicada(db)["push"]["sonido"]
     texto, mensajes = cuerpo(c), []
     for u in gente:
-        db.add(Notificacion(user_id=u.id, titulo=c.titulo[:120], texto=texto[:400]))
+        db.add(Notificacion(user_id=u.id, titulo=c.titulo[:120], texto=texto[:400], tipo="promo"))
         if u.push_token:
             mensajes.append(_mensaje(u.push_token, c.titulo, texto, data, sonido))
     c.personas, c.telefonos, c.estado, c.enviada_en = len(gente), len(mensajes), "enviada", ahora()
@@ -213,12 +213,55 @@ def crear(body: CampanaIn, user: User = Depends(disenador), db: Session = Depend
     codigo = body.codigo.strip().upper() if body.tipo == "promo" else ""
     if body.tipo == "promo" and not codigo:
         raise HTTPException(422, "Escribe el código promocional")
+    from .interfaz import aprobadores, puede_aprobar
+    aprueba = puede_aprobar(user)
     c = CampanaPush(tipo=body.tipo, aliado_id=aliado_id, codigo=codigo, vence=body.vence if codigo else "", titulo=titulo, texto=texto, para=body.para, destino=body.destino, enlace=enlace if body.destino == "enlace" else "",
-                    programada_para=cuando, nota=nota, creado_por=user.id)
+                    programada_para=cuando, nota=nota, creado_por=user.id, estado="programada" if aprueba else "por_aprobar")
     db.add(c)
+    if not aprueba:  # Marketing la prepara; la envía quien aprueba (1.3.9)
+        for a in aprobadores(db):
+            db.add(Notificacion(user_id=a.id, titulo="Notificación push por aprobar", texto=f"{user.nombre} preparó «{titulo}»", tipo="alerta"))
+    db.commit()
+    if aprueba and c.programada_para <= ahora():
+        enviar(db, c)
+    return _resumen(db)
+
+
+class Rechazo(BaseModel):
+    motivo: str = ""
+
+
+@router.post("/admin/push/campanas/{cid}/aprobar")
+def aprobar_campana(cid: int, user: User = Depends(disenador), db: Session = Depends(get_db)):
+    from .interfaz import puede_aprobar
+    if not puede_aprobar(user):
+        raise HTTPException(403, "No tienes permiso para: Aprobar y publicar el diseño de la app. Pídeselo al CEO.")
+    c = db.get(CampanaPush, cid)
+    if not c or c.estado != "por_aprobar":
+        raise HTTPException(409, "Esa notificación no espera aprobación")
+    c.estado = "programada"
+    if c.creado_por and c.creado_por != user.id:
+        db.add(Notificacion(user_id=c.creado_por, titulo="Notificación push aprobada", texto=f"«{c.titulo}» queda programada.", tipo="cuenta"))
     db.commit()
     if c.programada_para <= ahora():
         enviar(db, c)
+    return _resumen(db)
+
+
+@router.post("/admin/push/campanas/{cid}/rechazar")
+def rechazar_campana(cid: int, body: Rechazo, user: User = Depends(disenador), db: Session = Depends(get_db)):
+    from .interfaz import puede_aprobar
+    if not puede_aprobar(user):
+        raise HTTPException(403, "No tienes permiso para: Aprobar y publicar el diseño de la app. Pídeselo al CEO.")
+    c = db.get(CampanaPush, cid)
+    if not c or c.estado != "por_aprobar":
+        raise HTTPException(409, "Esa notificación no espera aprobación")
+    if not body.motivo.strip():
+        raise HTTPException(422, "Escribe qué hay que cambiar")
+    c.estado, c.nota = "rechazada", body.motivo.strip()[:120]
+    if c.creado_por and c.creado_por != user.id:
+        db.add(Notificacion(user_id=c.creado_por, titulo="Notificación push devuelta", texto=f"«{c.titulo}»: {c.nota}", tipo="alerta"))
+    db.commit()
     return _resumen(db)
 
 
@@ -227,7 +270,7 @@ def cancelar(cid: int, user: User = Depends(disenador), db: Session = Depends(ge
     c = db.get(CampanaPush, cid)
     if not c:
         raise HTTPException(404, "Campaña no encontrada")
-    if c.estado != "programada":
+    if c.estado not in ("programada", "por_aprobar"):
         raise HTTPException(409, "Solo se cancelan las que todavía no se envían")
     c.estado = "cancelada"
     db.commit()

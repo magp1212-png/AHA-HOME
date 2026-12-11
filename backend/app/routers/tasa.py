@@ -55,9 +55,19 @@ def ver_tasa(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return vista_tasa(tasa_vigente(db))
 
 
-@router.put("/admin/tasa")
-def cargar_tasa(body: TasaIn, user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
+# Tasa BCV (1.3.9): superadmin, Finanzas y Contabilidad. Verla pide «Tasa BCV»; cargarla o cambiarla, «Cargar la tasa BCV».
+def _ve_tasa(user: User = Depends(require("superadmin", "finanzas", "contabilidad"))) -> User:
+    exigir_permiso(user, "ver_tasa")
+    return user
+
+
+def _carga_tasa(user: User = Depends(_ve_tasa)) -> User:
     exigir_permiso(user, "tasa")
+    return user
+
+
+@router.put("/admin/tasa")
+def cargar_tasa(body: TasaIn, user: User = Depends(_carga_tasa), db: Session = Depends(get_db)):
     t = TasaCambio(bs_por_usd=round(body.bs_por_usd, 4), fecha=(body.fecha or dt.date.today()).isoformat(), creado_por=user.id)
     db.add(t)
     db.commit()
@@ -65,7 +75,7 @@ def cargar_tasa(body: TasaIn, user: User = Depends(require("superadmin")), db: S
 
 
 @router.get("/admin/tasas")
-def historial(user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
+def historial(user: User = Depends(_ve_tasa), db: Session = Depends(get_db)):
     usuarios = {}
     def quien(t):
         if not t.creado_por:
@@ -79,7 +89,7 @@ def historial(user: User = Depends(require("superadmin")), db: Session = Depends
 
 
 @router.get("/admin/tasa/automatica")
-def ver_automatica(user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
+def ver_automatica(user: User = Depends(_ve_tasa), db: Session = Depends(get_db)):
     from .. import bcv
     e = bcv.estado(db)
     pend = db.scalar(select(TasaCambio).where(TasaCambio.estado == "por_confirmar").order_by(TasaCambio.id.desc()).limit(1))
@@ -93,8 +103,7 @@ class Automatica(BaseModel):
 
 
 @router.put("/admin/tasa/automatica")
-def cambiar_automatica(body: Automatica, user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
-    exigir_permiso(user, "tasa")
+def cambiar_automatica(body: Automatica, user: User = Depends(_carga_tasa), db: Session = Depends(get_db)):
     from .. import bcv
     bcv._guardar_estado(db, activa=body.activa)
     db.commit()
@@ -102,7 +111,7 @@ def cambiar_automatica(body: Automatica, user: User = Depends(require("superadmi
 
 
 @router.post("/admin/tasa/traer")
-def traer_ahora(user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
+def traer_ahora(user: User = Depends(_carga_tasa), db: Session = Depends(get_db)):
     """Botón «Traer del BCV ahora»."""
     exigir_permiso(user, "tasa")
     from .. import bcv
@@ -110,8 +119,7 @@ def traer_ahora(user: User = Depends(require("superadmin")), db: Session = Depen
 
 
 @router.post("/admin/tasa/{tasa_id}/confirmar")
-def confirmar(tasa_id: int, user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
-    exigir_permiso(user, "tasa")
+def confirmar(tasa_id: int, user: User = Depends(_carga_tasa), db: Session = Depends(get_db)):
     t = db.get(TasaCambio, tasa_id)
     if not t or t.estado != "por_confirmar":
         raise HTTPException(404, "No hay una tasa por confirmar con ese número")
@@ -121,8 +129,7 @@ def confirmar(tasa_id: int, user: User = Depends(require("superadmin")), db: Ses
 
 
 @router.post("/admin/tasa/{tasa_id}/descartar")
-def descartar(tasa_id: int, user: User = Depends(require("superadmin")), db: Session = Depends(get_db)):
-    exigir_permiso(user, "tasa")
+def descartar(tasa_id: int, user: User = Depends(_carga_tasa), db: Session = Depends(get_db)):
     t = db.get(TasaCambio, tasa_id)
     if not t or t.estado != "por_confirmar":
         raise HTTPException(404, "No hay una tasa por confirmar con ese número")

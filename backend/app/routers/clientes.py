@@ -11,13 +11,13 @@ from sqlalchemy.orm import Session
 from .. import codigos
 from .. import ordenes as svc
 from ..db import get_db
-from ..deps import exigir_permiso, permisos_de, require
+from ..deps import ROLES_OFICINA, exigir_permiso, permisos_de, require
 from ..models import (ESTADO_TEXTO, METODO_PAGO_TEXTO, TIPO_EQUIPO_TEXTO, TIPO_SERVICIO_TEXTO, ClienteCambio, Incidencia, Orden, ReclamoFinanciero,
                       SoporteMensaje, User, ahora)
 from ..notificar import notificar
 
 router = APIRouter(prefix="/clientes", tags=["clientes"])
-_EQUIPO = require("supervisor", "sistemas")  # además, cada acción pide su permiso
+_EQUIPO = require(*ROLES_OFICINA)  # además, cada acción pide su permiso
 
 
 def _iso(x):

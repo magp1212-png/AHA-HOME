@@ -87,3 +87,26 @@ export function Campana({ size = 96, n = 0 }: { size?: number; n?: number }) {
     </Svg>
   );
 }
+
+/** «Hablar con AHA HOME» (1.3.9): globo de conversación con auriculares, y el número de respuestas sin leer del soporte. */
+export function Soporte({ size = 96, n = 0 }: { size?: number; n?: number }) {
+  return (
+    <Svg width={size} height={size * 0.75} viewBox="0 0 120 90">
+      <Defs>
+        <LinearGradient id="s1" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#E9EE6A" /><Stop offset="1" stopColor="#AEB51A" /></LinearGradient>
+      </Defs>
+      <Ellipse cx={60} cy={84} rx={34} ry={5} fill="#000" opacity={0.12} />
+      <Path d="M22 16h62a10 10 0 0 1 10 10v30a10 10 0 0 1-10 10H50l-16 13v-13H22a10 10 0 0 1-10-10V26a10 10 0 0 1 10-10z" fill="url(#s1)" />
+      <Path d="M24 26c2-4 6-6 10-6" stroke="#fff" strokeWidth={5} opacity={0.6} fill="none" strokeLinecap="round" />
+      <Circle cx={36} cy={41} r={5} fill={C.marino} /><Circle cx={53} cy={41} r={5} fill={C.marino} /><Circle cx={70} cy={41} r={5} fill={C.marino} />
+      <Path d="M84 46a18 18 0 0 1 32 0" stroke={C.marino} strokeWidth={4} fill="none" strokeLinecap="round" />
+      <Rect x={80} y={44} width={8} height={14} rx={4} fill={C.marino} /><Rect x={112} y={44} width={8} height={14} rx={4} fill={C.marino} />
+      {n > 0 ? (
+        <>
+          <Circle cx={96} cy={18} r={14} fill={C.naranja} />
+          <SvgText x={96} y={23} textAnchor="middle" fontSize={14} fontWeight="900" fill="#fff">{n > 9 ? "9+" : String(n)}</SvgText>
+        </>
+      ) : null}
+    </Svg>
+  );
+}

@@ -199,6 +199,58 @@ function TarjetaCliente() {
   );
 }
 
+/** Tarjeta del profesional (1.3.9): toma o sube su foto como el cliente, pero la oficina la aprueba antes de que la vean
+ *  los clientes. Mientras tanto sigue la anterior y se muestra la nueva como «pendiente de aprobación». */
+function TarjetaProfesional() {
+  const { perfil, recargar } = useSession();
+  const [opciones, setOpciones] = useState(false);
+  const [subiendo, setSubiendo] = useState(false);
+  const [msg, setMsg] = useState<{ t: string; ok: boolean } | null>(null);
+  if (!perfil) return null;
+  const t = perfil.tecnico, pendiente = t?.foto_pendiente;
+  async function cambiar(galeria: boolean) {
+    setOpciones(false); setMsg(null);
+    const f = await tomarFoto({ frontal: true, galeria });
+    if (!f) return;
+    if ("error" in f) { setMsg({ t: f.error, ok: false }); return; }
+    setSubiendo(true);
+    try { await api("/yo/foto", { body: { data: f.base64 } }); await recargar(); setMsg({ t: "Enviada. La oficina la revisa y te avisamos cuando quede aprobada.", ok: true }); }
+    catch (e: any) { setMsg({ t: e.message, ok: false }); }
+    setSubiendo(false);
+  }
+  return (
+    <Tarjeta style={{ alignItems: "center" }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Cambiar mi foto de perfil" onPress={() => setOpciones(!opciones)} disabled={subiendo}>
+        <Avatar nombre={perfil.nombre} foto={(t?.foto_perfil ?? perfil.foto) ?? undefined} size={84} borde={C.lima} />
+        <View style={{ position: "absolute", right: -2, bottom: -2, width: 30, height: 30, borderRadius: 15, backgroundColor: C.naranja,
+          borderWidth: 2, borderColor: C.blanco, alignItems: "center", justifyContent: "center" }}>
+          <Ionicons name={subiendo ? "hourglass-outline" : "camera"} size={15} color={C.blanco} />
+        </View>
+      </Pressable>
+      {opciones ? (
+        <View style={{ flexDirection: "row", gap: 8, alignSelf: "stretch" }}>
+          <View style={{ flex: 1 }}><Boton titulo="Tomar foto" tipo="secundario" icono="camera-outline" onPress={() => cambiar(false)} /></View>
+          <View style={{ flex: 1 }}><Boton titulo="Subir de mis archivos" tipo="secundario" icono="images-outline" onPress={() => cambiar(true)} /></View>
+        </View>
+      ) : null}
+      <Texto negrita size={18}>{perfil.nombre}</Texto>
+      <Texto gris>{ROL[perfil.rol] ?? perfil.rol}</Texto>
+      {perfil.cedula ? <Texto gris>{perfil.cedula}</Texto> : null}
+      <Texto gris>{[perfil.telefono, perfil.email].filter(Boolean).join(" · ")}</Texto>
+      {pendiente ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, alignSelf: "stretch", backgroundColor: C.naranjaSuave, borderRadius: 14, padding: 10 }}>
+          <Avatar nombre={perfil.nombre} foto={pendiente} size={42} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontWeight: "800", color: C.texto, fontSize: 13.5 }}>Foto nueva pendiente de aprobación</Text>
+            <Text style={{ color: C.gris, fontSize: 12.5 }}>Mientras la oficina la revisa, los clientes ven la anterior.</Text>
+          </View>
+        </View>
+      ) : null}
+      {msg ? <Aviso tono={msg.ok ? "ok" : "error"} texto={msg.t} /> : null}
+    </Tarjeta>
+  );
+}
+
 const ROL: Record<string, string> = { cliente: "Cliente", agente: "Agente en caja", tecnico: "Profesional", ayudante: "Ayudante",
   tecnico_supervisor: "Técnico supervisor", supervisor: "Supervisor", superadmin: "Superadministrador" };
 
@@ -230,7 +282,7 @@ export default function MiCuenta() {
   if (!perfil) return null;
   return (
     <Pantalla titulo={perfil.rol === "tecnico" || perfil.rol === "ayudante" ? "Mi perfil" : "Mi cuenta"} derecha={<Campana />} abajo={perfil?.rol === "cliente" ? <MenuCliente activo="cuenta" /> : (perfil?.rol === "tecnico" || perfil?.rol === "ayudante") ? <MenuTecnico activo="perfil" /> : undefined}>
-      {perfil.rol === "cliente" ? <TarjetaCliente /> : (
+      {perfil.rol === "cliente" ? <TarjetaCliente /> : perfil.rol === "tecnico" ? <TarjetaProfesional /> : (
         <Tarjeta style={{ alignItems: "center" }}>
           <Avatar nombre={perfil.nombre} foto={perfil.foto ?? undefined} size={84} borde={C.lima} />
           <Texto negrita size={18}>{perfil.nombre}</Texto>

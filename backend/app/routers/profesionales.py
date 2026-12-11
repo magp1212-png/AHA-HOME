@@ -102,7 +102,7 @@ def vista(db: Session, t: Tecnico, user: User) -> dict:
         "direccion": t.direccion, "lat": t.lat, "lng": t.lng, "municipio": t.municipio, "parroquia": t.parroquia, "registrado": _iso(u.creado), "activo": u.activo, "verificado": t.verificado,
         "estado": "Validado" if t.verificado else ("Suspendido" if t.alta_en else "Pendiente") if u.activo else "Inactivo",
         "tienda_id": t.tienda_id, "tienda": t.tienda.nombre if t.tienda else "", "grupo": t.grupo or "", "disponible": t.disponible,
-        "foto_perfil": t.foto_perfil, "vehiculo": {"tipo": t.vehiculo_tipo, "placa": t.vehiculo_placa, "marca": t.vehiculo_marca, "modelo": t.vehiculo_modelo,
+        "foto_perfil": t.foto_perfil, "foto_pendiente": t.foto_pendiente, "foto_pendiente_en": _iso(t.foto_pendiente_en) if t.foto_pendiente else None, "vehiculo": {"tipo": t.vehiculo_tipo, "placa": t.vehiculo_placa, "marca": t.vehiculo_marca, "modelo": t.vehiculo_modelo,
                                                    "anio": t.vehiculo_anio, "color": t.vehiculo_color, "capacidad": t.vehiculo_capacidad, "licencia_grado": t.licencia_grado},
         "especialidades": t.especialidades or [], "herramientas": t.herramientas, "certificaciones": t.certificaciones,
         "cuenta": cuenta_tecnico(t),
@@ -362,6 +362,34 @@ def nuevo_pin(tid: int, user: User = Depends(_EQUIPO), db: Session = Depends(get
 
 class VerificacionOficina(BaseModel):
     nota: str = Field(default="", max_length=200)
+
+
+class RevisarFoto(BaseModel):
+    aprobar: bool
+    motivo: str = Field(default="", max_length=200)
+
+
+@router.post("/{tid}/foto-pendiente")
+def revisar_foto(tid: int, body: RevisarFoto, user: User = Depends(_EQUIPO), db: Session = Depends(get_db)):
+    """La oficina aprueba o rechaza la foto de perfil que el profesional subió desde la app (1.3.9).
+    Aprobada, pasa a ser la que ve el cliente; rechazada, se queda la anterior y se le avisa por qué."""
+    if not ({"altas_tecnicos", "editar_profesionales"} & set(permisos_de(user))):
+        raise HTTPException(403, "No tienes permiso para: Editar perfiles de profesionales. Pídeselo al CEO.")
+    t = _tec(db, user, tid)
+    if not t.foto_pendiente:
+        raise HTTPException(409, "No hay una foto nueva por revisar")
+    if body.aprobar:
+        t.foto_perfil = t.foto_pendiente
+        db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="aprobó la foto de perfil que subió desde la app"))
+        notificar(db, t.user_id, "Tu foto de perfil fue aprobada", "Ya es la que ven los clientes.", tipo="cuenta")
+    else:
+        if not body.motivo.strip():
+            raise HTTPException(422, "Escribe el motivo, así el profesional sabe qué corregir")
+        db.add(PerfilCambio(tecnico_id=t.id, user_id=user.id, texto="rechazó la foto de perfil que subió desde la app", despues=body.motivo.strip()))
+        notificar(db, t.user_id, "Tu foto de perfil no fue aprobada", f"{body.motivo.strip()} Puedes tomar otra desde Mi cuenta.", tipo="cuenta")
+    t.foto_pendiente = None
+    db.commit()
+    return {"ok": True, "foto_perfil": t.foto_perfil}
 
 
 @router.post("/{tid}/verificacion-oficina")

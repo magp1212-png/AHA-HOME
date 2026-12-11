@@ -1,5 +1,6 @@
 // Menú fijo abajo y menú ☰ del cliente y del técnico (diseño aprobado).
 import { Ionicons } from "@expo/vector-icons";
+import { abrirBandeja } from "./avisosBus";
 import React from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,7 +35,7 @@ export function HamburguesaCliente({ claro }: { claro?: boolean } = {}) {
     <MenuBandeja claro={claro} items={segunPanel("cliente_lateral", [
       { id: "inicio", icono: "home-outline" as const, texto: "Inicio", onPress: () => nav.reset("cliente") },
       { id: "pedidos", icono: "receipt-outline" as const, texto: "Mis pedidos", onPress: () => nav.push("misPedidos") },
-      { id: "avisos", icono: "notifications-outline" as const, texto: "Notificaciones", onPress: () => nav.push("notificaciones"), avisos: true },
+      { id: "avisos", icono: "notifications-outline" as const, texto: "Notificaciones", onPress: () => { if (!abrirBandeja()) nav.push("notificaciones"); }, avisos: true },
       { id: "mensajes", icono: "chatbubbles-outline" as const, texto: "Mensajes", onPress: () => nav.push("mensajes") },
       { id: "equipos", icono: "tv-outline" as const, texto: "Mis equipos", onPress: () => nav.push("misEquipos") },
       { id: "soporte", icono: "headset-outline" as const, texto: "Hablar con AHA HOME", onPress: () => nav.push("soporte") },
@@ -100,7 +101,7 @@ export function HamburguesaTecnico() {
         { icono: "qr-code-outline" as const, texto: "Escanear QR de retiro", onPress: () => irAEscanearRetiro(nav) },
         { icono: "cash-outline" as const, texto: "Historial y ganancias", onPress: () => nav.push("historialTecnico") },
       ] : []),
-      { icono: "notifications-outline", texto: "Notificaciones", onPress: () => nav.push("notificaciones"), avisos: true },
+      { icono: "notifications-outline", texto: "Notificaciones", onPress: () => { if (!abrirBandeja()) nav.push("notificaciones"); }, avisos: true },
       ...(!esAyudante ? [
         { icono: "people-outline" as const, texto: "Mi equipo de trabajo", onPress: () => nav.push("ayudantes") },
         { icono: "school-outline" as const, texto: "Mis títulos y cursos", onPress: () => nav.push("formacion") },

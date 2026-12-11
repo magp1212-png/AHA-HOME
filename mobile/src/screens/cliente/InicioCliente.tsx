@@ -9,6 +9,7 @@ import { HamburguesaCliente, MenuCliente } from "../../menus";
 import type { Orden } from "../../types";
 import { Campana, Aviso, C, Cargando, Etiqueta, Pantalla, Texto, Titulo, tonoEstado } from "../../ui";
 import InicioActivo from "./InicioActivo";
+import { debeMostrarCierre, marcarCierreVisto } from "./CierreServicio";
 import { AvisoPanel } from "../../AvisoPanel";
 import { AvisoCorreo } from "./AvisoCorreo";
 
@@ -27,6 +28,18 @@ export default function InicioCliente({ lista }: { lista?: boolean }) {
     setRefrescando(false);
   }, []);
   useEffect(() => { cargar(); }, [cargar]);
+  // al completarse un servicio, la pantalla de cierre (con la calificación y la reseña) se abre sola, una vez
+  useEffect(() => {
+    if (lista || !ordenes) return;
+    const hechas = ordenes.filter((x) => x.estado === "completado").sort((a, b) => (b.completado_en ?? "").localeCompare(a.completado_en ?? ""));
+    let vivo = true;
+    (async () => {
+      for (const x of hechas.slice(0, 3)) {
+        if (await debeMostrarCierre(x)) { if (vivo) { await marcarCierreVisto(x.id); nav.push("cierre", { id: x.id }); } return; }
+      }
+    })();
+    return () => { vivo = false; };
+  }, [ordenes, lista]);
 
   const activas = (ordenes ?? []).filter((o) => !["completado", "cancelado"].includes(o.estado));
   const pasadas = (ordenes ?? []).filter((o) => ["completado", "cancelado"].includes(o.estado));
