@@ -486,6 +486,11 @@ def vista(orden: Orden, rol: str) -> dict:
         d["qr_cliente"] = qr_de_tienda(db, orden.tienda_id) if db else None  # el QR de la caja, para mostrárselo al cliente
         d["eventos"] = [{"estado": e.estado, "texto": ESTADO_TEXTO.get(e.estado), "nota": e.nota, "fecha": _iso(e.creado)}
                         for e in orden.eventos]
+        # la caja ve la orden completa: documento del cliente, quién la creó y quién cobró
+        d["cliente"]["documento"] = orden.cliente_documento or ""
+        quien = lambda uid: (db.get(User, uid).nombre if db and uid and db.get(User, uid) else None)
+        d["creado_por"] = quien(orden.agente_id)
+        d["cobrado_por"] = quien(orden.cobrado_por)
     return d
 
 
