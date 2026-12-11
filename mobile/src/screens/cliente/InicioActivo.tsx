@@ -6,7 +6,7 @@ import { Image, Linking, Platform, Pressable, ScrollView, Text, useWindowDimensi
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, fileUrl } from "../../api";
-import { Calendario, Camion, Campana, Equipos } from "../../ilustraciones";
+import { Calendario, Camion, Equipos, Soporte } from "../../ilustraciones";
 import ConfirmarPin from "../../ConfirmarPin";
 import MapaReal, { type PuntoMapa, type RutaMapa } from "../../MapaReal";
 import { HamburguesaCliente, MenuFlotanteCliente } from "../../menus";
@@ -222,6 +222,7 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
   const { perfil } = useSession();
   const avisos = useAvisos();
   const [chatNuevos, setChatNuevos] = useState(0);
+  const soporteNuevos = useSoporteNuevos();
   const banners = useBanners();
   const ui = useInterfaz();
   const ini = ui?.inicio?.cliente;
@@ -265,6 +266,7 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
             <Text style={{ fontSize: 20, fontWeight: "800", color: C.texto }}>Hola, {nombre}</Text>
             <Text style={{ fontSize: 13, color: C.gris }} numberOfLines={1}>{ini?.saludo ?? "Bienvenido a AHA HOME"}</Text>
           </View>
+          <CampanaInicio n={avisos} onPress={() => nav.push("notificaciones")} />
           <Logo size={38} conFondo={false} />
         </View>
 
@@ -275,7 +277,7 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
         <View style={{ flexDirection: "row", gap: 10 }}>
           <Acceso dibujo={<Calendario size={74} />} titulo="Programar instalación" sub={o?.reprogramar?.puede ? "Elige día y hora" : "Ver tu cita"} onPress={programar} />
           <Acceso dibujo={<Equipos size={74} />} titulo="Mis equipos" sub="Instalados y garantía" onPress={() => nav.push("misEquipos")} />
-          <Acceso dibujo={<Campana size={66} n={avisos} />} titulo="Notificaciones" sub={avisos ? `${avisos} nuevas` : "Al día"} onPress={() => nav.push("notificaciones")} />
+          <Acceso dibujo={<Soporte size={66} n={soporteNuevos} />} titulo="Hablar con AHA HOME" sub={soporteNuevos ? `${soporteNuevos} sin leer` : "Te respondemos aquí"} onPress={() => nav.push("soporte")} />
         </View>
 
         {accion && o ? (
@@ -307,5 +309,31 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
       </ScrollView>
       <MenuFlotanteCliente activo="inicio" />
     </View>
+  );
+}
+
+/** Respuestas del soporte sin leer (la tarjeta «Hablar con AHA HOME»): se revisa cada 30 s y al volver al inicio. */
+function useSoporteNuevos(): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let vivo = true;
+    const ver = () => api<{ no_leidos: number }>("/soporte", { query: { solo_resumen: true } }).then((r) => vivo && setN(r.no_leidos || 0)).catch(() => {});
+    ver();
+    const t = setInterval(ver, 30000);
+    return () => { vivo = false; clearInterval(t); };
+  }, []);
+  return n;
+}
+
+/** Campana arriba del inicio (1.3.9): reemplaza a la tarjeta «Notificaciones» y lleva a la bandeja. */
+function CampanaInicio({ n, onPress }: { n: number; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Notificaciones${n ? `, ${n} sin leer` : ""}`} onPress={onPress}
+      style={{ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: C.blanco, ...sombraSuave(0.12, 10, 4) }}>
+      <Ionicons name="notifications-outline" size={22} color={C.marino} />
+      {n ? <View style={{ position: "absolute", top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.naranja,
+        alignItems: "center", justifyContent: "center", paddingHorizontal: 3, borderWidth: 2, borderColor: C.blanco }}>
+        <Text style={{ fontSize: 10.5, fontWeight: "900", color: C.blanco }}>{n > 9 ? "9+" : n}</Text></View> : null}
+    </Pressable>
   );
 }
