@@ -107,7 +107,7 @@ def error_del_panel(body: ErrorPanel, user: User = Depends(current_user), db: Se
 # ---------- Accesos ----------
 @router.get("/accesos")
 def accesos(user: User = Depends(solo_sistemas), db: Session = Depends(get_db)):
-    equipo = db.scalars(select(User).where(User.rol.in_(("superadmin", "supervisor", "ventas", "sistemas", "agente", "tecnico_supervisor")))).all()
+    equipo = db.scalars(select(User).where(User.rol.in_(("superadmin", "supervisor", "ventas", "sistemas", "agente", "tecnico_supervisor", "marketing", "finanzas", "contabilidad")))).all()
     alertas = S.alertas_acceso(db)
     dia = ahora() - dt.timedelta(days=1)
     fallidos = db.scalar(select(func.count()).select_from(ActividadPanel).where(ActividadPanel.tipo == "ingreso_fallido", ActividadPanel.creado >= dia)) or 0

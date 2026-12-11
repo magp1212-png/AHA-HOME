@@ -14,7 +14,7 @@ from ..models import (CATEGORIAS_GASTO, CATEGORIAS_INGRESO, CATEGORIAS_MEDIO, ES
                       MedioPago, MovimientoFinanciero, Orden, Presupuesto, ReclamoFinanciero, User, ahora, dia_caracas, moneda_de)
 
 router = APIRouter(prefix="/finanzas", tags=["finanzas"])
-_EQUIPO = require("supervisor")
+_EQUIPO = require("supervisor", "finanzas", "contabilidad")
 
 # Tipos de pago con los que arranca el sistema (el superadmin agrega los que falten)
 MEDIOS_BASE = [

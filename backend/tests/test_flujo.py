@@ -1126,7 +1126,7 @@ def test_ceo_crea_usuarios_con_clave_y_limitaciones(client):
     assert client.post("/yo/contrasena", json={"actual": clave, "nueva": "Propia2026", "repetir": "Propia2026"}, headers=ana).json()["ok"]
     assert client.get("/yo", headers=ana).json()["clave_temporal"] is False
     # el CEO amplía sus permisos, luego la desactiva
-    client.put(f"/ceo/usuarios/{r.json() if False else yo['id']}", json={"permisos": ["ver_tablero", "ver_ordenes", "tasa"]}, headers=ceo)
+    client.put(f"/ceo/usuarios/{r.json() if False else yo['id']}", json={"permisos": ["ver_tablero", "ver_ordenes", "ver_tasa", "tasa"]}, headers=ceo)
     assert client.put("/admin/tasa", json={"bs_por_usd": 300}, headers=ana).status_code == 200
     nueva_clave = client.post(f"/ceo/usuarios/{yo['id']}/clave", headers=ceo).json()["clave"]
     assert client.post("/auth/login", json={"usuario": "ana@aha-go.com", "password": nueva_clave}).status_code == 200
@@ -1270,8 +1270,8 @@ def test_finanzas_contables(client):
     res = client.get("/finanzas/resumen", headers=sa).json()
     assert res["gastos_usd"] == "57.00" and res["reclamos_abiertos"] == 0 and "Reembolsos a clientes" in res["gastos_por_categoria"]
     assert any(c["nombre"] == "Banesco operativa" and c["saldo"] == "4500.00" for c in res["cuentas"])
-    # el centro de control ve pero no registra; la caja no entra
-    assert client.get("/finanzas/resumen", headers=sup).status_code == 200
+    # el centro de control ya no ve el dinero (departamentos 1.3.9); la caja tampoco entra
+    assert client.get("/finanzas/resumen", headers=sup).status_code == 403
     assert client.post("/finanzas/reclamos", json={"cliente": "X Y", "motivo": "abc"}, headers=sup).status_code == 403
     assert client.get("/finanzas/resumen", headers=login(client, "agente@ahahome.test")).status_code == 403
 
@@ -1311,7 +1311,7 @@ def test_diseno_de_la_app_desde_el_panel(client):
 def test_departamento_de_ventas(client):
     ceo = login(client, "ceo@ahahome.test")
     v = client.post("/ceo/usuarios", json={"nombre": "Laura Ventas", "email": "ventas@aha-go.com", "rol": "ventas"}, headers=ceo).json()
-    assert v["permisos"] == ["ver_ventas", "ver_mercadeo", "ver_marketing"]
+    assert v["permisos"] == ["ver_ventas", "ver_mercadeo", "ver_clientes", "ver_empresas", "ver_ordenes"]
     ven = {"Authorization": "Bearer " + client.post("/auth/login", json={"usuario": "ventas@aha-go.com", "password": v["clave"]}).json()["token"]}
     agente = login(client, "agente@ahahome.test")
     o = nueva(client, agente)
@@ -1327,9 +1327,9 @@ def test_departamento_de_ventas(client):
     r = client.get("/ventas/resumen", headers=ven).json()
     assert r["nuevos"] >= 2 and r["cancelados"] >= 1 and r["reprogramados"] >= 1
     assert all(m["tipo"] == "cancelado" for m in client.get("/ventas/movimientos?tipo=cancelado", headers=ven).json())
-    # la caja no ve ventas; el centro de control sí; ventas no ve finanzas
+    # la caja no ve ventas; el centro de control tampoco (departamentos 1.3.9); ventas no ve finanzas
     assert client.get("/ventas/resumen", headers=agente).status_code == 403
-    assert client.get("/ventas/resumen", headers=login(client, "supervisor@ahahome.test")).status_code == 200
+    assert client.get("/ventas/resumen", headers=login(client, "supervisor@ahahome.test")).status_code == 403
     assert client.get("/finanzas/resumen", headers=ven).status_code == 403
 
 

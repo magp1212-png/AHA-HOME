@@ -55,7 +55,7 @@ def perfil(u: User) -> dict:
         t = db.get(Tienda, u.tienda_id) if db and u.tienda_id else None
         d["caja"] = {"tienda_fija": bool(t and not u.turno_en), "tienda": vista(db, t) if t else None,
                      "elegida_en": u.turno_en.isoformat() + "Z" if u.turno_en else None}
-    if u.rol in ("agente", "tecnico_supervisor", "supervisor", "superadmin", "ventas"):
+    if u.rol in ("agente", "tecnico_supervisor", "supervisor", "superadmin", "ventas", "marketing", "finanzas", "contabilidad", "sistemas"):
         from ..deps import permisos_de
         d["permisos"] = permisos_de(u)
     if u.tecnico:
@@ -408,7 +408,7 @@ def leer_todas(user: User = Depends(current_user), db: Session = Depends(get_db)
 # ---------- Recuperar la clave por correo (equipo AHA HOME) ----------
 import hashlib
 
-ROLES_RECUPERAR = ("agente", "supervisor", "tecnico_supervisor", "superadmin", "ventas")
+ROLES_RECUPERAR = ("agente", "supervisor", "tecnico_supervisor", "superadmin", "ventas", "marketing", "finanzas", "contabilidad")
 RESET_MINUTOS = 30
 MENSAJE_RECUPERAR = "Si ese correo es de una cuenta del equipo AHA HOME, te enviamos un enlace para crear una clave nueva. Revisa tu bandeja y la carpeta de spam."
 

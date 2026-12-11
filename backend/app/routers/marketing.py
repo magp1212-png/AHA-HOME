@@ -37,7 +37,7 @@ SECCIONES = {"ver_marketing": ("captacion", "campanas", "satisfaccion", "rentabi
 
 
 def _rol_ok(user: User) -> bool:
-    return user.rol in ("ventas", "supervisor", "superadmin")
+    return user.rol in ("ventas", "marketing", "supervisor", "superadmin")
 
 
 def marketing_o_mercadeo(user: User = Depends(current_user)) -> User:

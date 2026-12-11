@@ -68,6 +68,8 @@ PERMISOS = [
     ("ver_ventas", "Ver", "Ventas: servicios nuevos, cancelados y reprogramados"),
     ("ver_marketing", "Ver", "Marketing: captación, campañas, satisfacción, CAC y ROI, y trazabilidad"),
     ("ver_mercadeo", "Ver", "Mercadeo: ventas por servicio, artículo y horario, y franquicias y tiendas"),
+    ("ver_resenas", "Ver", "Reseñas de los clientes (sin la mensajería ni los reportes)"),
+    ("ver_tasa", "Ver", "Tasa BCV"),
     ("tasa", "Editar", "Cargar la tasa BCV"),
     ("precios", "Editar", "Tabulación de precios e inspección"),
     ("qr_tiendas", "Editar", "Generar el QR de las tiendas"),
@@ -89,14 +91,23 @@ PERMISOS = [
 CLAVES_PERMISO = [p[0] for p in PERMISOS]
 TEXTO_PERMISO = {p[0]: p[2] for p in PERMISOS}
 _VER = [p[0] for p in PERMISOS if p[1] == "Ver"]
+# Departamentos (1.3.9): cada uno ve lo suyo. El centro de control ya no ve dinero ni marketing;
+# Ventas no ve Marketing; Marketing, Finanzas y Contabilidad son cuentas propias.
 PERMISOS_POR_ROL = {
     "superadmin": CLAVES_PERMISO,
-    "supervisor": _VER + ["altas_tecnicos", "editar_profesionales", "editar_clientes", "editar_ordenes"],  # el centro de control también es el soporte
+    "supervisor": ["ver_tablero", "ver_clientes", "ver_empresas", "ver_tecnicos", "ver_ordenes", "ver_soporte", "ver_resenas",
+                   "altas_tecnicos", "editar_profesionales", "editar_clientes", "editar_ordenes"],  # el centro de control también es el soporte
     "tecnico_supervisor": ["ver_tecnicos", "ver_ordenes", "altas_tecnicos"],
     "agente": [],
-    "ventas": ["ver_ventas", "ver_mercadeo", "ver_marketing"],
+    "ventas": ["ver_ventas", "ver_mercadeo", "ver_clientes", "ver_empresas", "ver_ordenes"],  # Órdenes solo para ver
+    "marketing": ["ver_marketing", "diseno", "banners", "ver_resenas"],
+    "finanzas": ["ver_finanzas", "finanzas", "ver_tasa", "tasa"],
+    "contabilidad": ["ver_contabilidad", "contabilidad", "ver_tasa", "tasa"],
     "sistemas": [],  # el Departamento de sistemas no ve dinero ni clientes: solo su módulo
 }
+# Quienes entran al panel web (el superadmin pasa siempre). Lo que ve cada uno lo deciden sus permisos.
+ROLES_OFICINA = ("supervisor", "ventas", "marketing", "finanzas", "contabilidad", "sistemas")
+ROLES_NUEVOS = ("marketing", "finanzas", "contabilidad")
 
 
 def permisos_de(u: User) -> list[str]:

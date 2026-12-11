@@ -113,7 +113,10 @@ class BannerIn(BaseModel):
         return v
 
 
-solo_superadmin = require("superadmin")
+def solo_superadmin(user: User = Depends(require("superadmin", "marketing"))) -> User:
+    """Banners y aliados: superadmin o Marketing, con el permiso «Banners y aliados»."""
+    exigir_permiso(user, "banners")
+    return user
 
 
 @router.get("/admin/banners")

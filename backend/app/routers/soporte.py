@@ -27,6 +27,15 @@ def equipo_soporte(user: User = Depends(current_user)) -> User:
     raise HTTPException(403, "No tienes permiso para: Mensajería. Pídeselo al CEO.")
 
 
+def equipo_resenas(user: User = Depends(current_user)) -> User:
+    """Reseñas: el equipo de soporte, o Marketing (u otro del panel) con el permiso «Reseñas»."""
+    if user.rol in CONTROL or (user.rol in ("ventas", "sistemas") and "ver_soporte" in permisos_de(user)):
+        return user
+    if (user.rol in ("marketing", "ventas", "sistemas", "finanzas", "contabilidad") or user.rol in CONTROL) and "ver_resenas" in permisos_de(user):
+        return user
+    raise HTTPException(403, "No tienes permiso para: Reseñas. Pídeselo al CEO.")
+
+
 def _quien(db: Session, hilo: User) -> dict:
     """Con quién es la conversación y a qué perfil del panel lleva (cliente, profesional o la tienda de la caja)."""
     perfil, detalle = "", ""

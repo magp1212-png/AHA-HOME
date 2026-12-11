@@ -147,6 +147,9 @@ def crear_tablas() -> None:
         from .migrar_permisos import migrar as _migrar_permisos
         if (_n := _migrar_permisos(_db)):
             log.info("permisos 1.3.9: %s cuentas con los permisos nuevos de Mercadeo y Contabilidad", _n)
+        from .migrar_permisos import migrar_departamentos as _migrar_dep
+        if (_n := _migrar_dep(_db)):
+            log.info("permisos 1.3.9: %s cuentas ajustadas a los departamentos", _n)
     if "tecnicos.conduce" in nuevas:
         # Los profesionales que ya existían hacen traslado e instalación en el piloto: quedan con ambas actividades
         # (la oficina lo ajusta en su perfil si alguno solo conduce o solo instala).

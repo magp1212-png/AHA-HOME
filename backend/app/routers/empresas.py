@@ -10,12 +10,12 @@ from sqlalchemy.orm import Session
 from .. import codigos
 from .. import ordenes as svc
 from ..db import get_db
-from ..deps import exigir_permiso, permisos_de, require
+from ..deps import ROLES_OFICINA, exigir_permiso, permisos_de, require
 from ..models import (Franquicia, ESTADO_CANCELADO, ESTADO_FALLIDA, ESTADO_TEXTO, METODO_PAGO_TEXTO, TIPO_SERVICIO_TEXTO, CierreCaja, Incidencia, Orden,
                       Tecnico, Tienda, TiendaQR, User, VisitaRetiro, ahora, dia_caracas)
 
 router = APIRouter(prefix="/panel-api", tags=["panel"])
-panel = require("supervisor", "sistemas")
+panel = require(*ROLES_OFICINA)
 CERRADOS = ("completado", ESTADO_CANCELADO, ESTADO_FALLIDA)
 ROL = {"agente": "Operador de caja", "tecnico_supervisor": "Técnico supervisor"}
 

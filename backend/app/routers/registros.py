@@ -16,12 +16,12 @@ from sqlalchemy.orm import Session
 
 from .. import codigos
 from ..db import get_db
-from ..deps import exigir_permiso, require
+from ..deps import ROLES_OFICINA, exigir_permiso, require
 from ..models import ESTADO_CANCELADO, ESTADO_FALLIDA, GRUPOS, ZONAS, Orden, PerfilCambio, Tecnico, Tienda, User, ahora
 from .auth import limpiar_tel
 
 router = APIRouter(prefix="/panel-api/registros", tags=["panel"])
-panel = require("supervisor", "sistemas")
+panel = require(*ROLES_OFICINA)
 CERRADOS = ("completado", ESTADO_CANCELADO, ESTADO_FALLIDA)
 
 

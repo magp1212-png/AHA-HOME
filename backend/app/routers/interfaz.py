@@ -188,7 +188,7 @@ def interfaz(db: Session = Depends(get_db)):
     return {"version": v.id if v else 0, **con_tema(publicada(db))}
 
 
-def disenador(user: User = Depends(require("superadmin"))) -> User:
+def disenador(user: User = Depends(require("superadmin", "marketing"))) -> User:
     exigir_permiso(user, "diseno")
     return user
 

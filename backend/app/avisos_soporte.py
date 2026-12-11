@@ -8,7 +8,7 @@ from .deps import permisos_de
 from .models import User
 from .notificar import notificar
 
-ROLES_PANEL = ("superadmin", "supervisor", "ventas", "sistemas", "tecnico_supervisor")
+ROLES_PANEL = ("superadmin", "supervisor", "ventas", "sistemas", "tecnico_supervisor", "marketing", "finanzas", "contabilidad")
 
 
 def responsables(db: Session, tienda_id: int | None = None) -> list[User]:

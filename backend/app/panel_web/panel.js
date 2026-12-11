@@ -91,10 +91,10 @@
     { g: "Técnicos instaladores", i: "🔧", hijos: [["tecnicos", "Técnicos y ayudantes"], ["verificaciones_tecnicos", "Verificaciones", "verifTec"]] },
     { sec: "OPERACIÓN" },
     { k: "ordenes", t: "Órdenes", i: "🛒" },
-    { g: "Centro de soporte", i: "◎", hijos: [["mensajeria", "Mensajería"], ["reportes", "Reportes", "rep"], ["resenas", "Reseñas"]] },
+    { g: "Centro de soporte", i: "◎", hijos: [["mensajeria", "Mensajería"], ["reportes", "Reportes", "rep"], ["resenas", "Reseñas", null, "sp"]] },
     { sec: "VENTAS, MARKETING Y FINANZAS" },
     { g: "Departamento de ventas", i: "📈", hijos: [["ventas", "Panel de ventas"], ["mercadeo", "Mercadeo"], ["asignaciones", "Asignaciones por aprobar", "asig"], ["dotacion", "Zonas y personal"]] },
-    { g: "Marketing", i: "📣", hijos: [["marketing", "Panel de marketing"], ["diseno", "Diseño de la app"], ["anuncios", "Banners y aliados"]] },
+    { g: "Marketing", i: "📣", hijos: [["marketing", "Panel de marketing"], ["diseno", "Diseño de la app"], ["anuncios", "Banners y aliados"], ["resenas", "Reseñas", null, "mk"]] },
     { g: "Finanzas", i: "💼", hijos: [["finanzas", "Finanzas"], ["transacciones", "Transacciones"], ["liquidaciones", "Liquidaciones"]] },
     { k: "contabilidad", t: "Contabilidad", i: "🧮" },
     { sec: "NEGOCIO" },
@@ -119,9 +119,11 @@
 
   // Permiso que necesita cada pantalla (el CEO lo asigna a cada usuario)
   const PERM_RUTA = { inicio: "ver_tablero", clientes: "ver_clientes", empresas: "ver_empresas", tecnicos: "ver_tecnicos", verificaciones: "ver_tecnicos", transportistas: "ver_tecnicos", verificaciones_tecnicos: "ver_tecnicos", verificaciones_transportistas: "ver_tecnicos",
-    ordenes: "ver_ordenes", asignaciones: "ver_ventas", dotacion: "ver_ventas", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
-    anuncios: "banners", finanzas: "ver_finanzas", contabilidad: "ver_contabilidad", diseno: "diseno", ventas: "ver_ventas", marketing: "ver_marketing", mercadeo: "ver_mercadeo", tasa: "ver_tablero", precios: "ver_tablero", catalogo: "precios", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
-  const puede = (k) => S.yo?.es_ceo || !PERM_RUTA[k] || (S.yo?.permisos || []).includes(PERM_RUTA[k]);
+    ordenes: "ver_ordenes", asignaciones: "ver_ventas", dotacion: "ver_ventas", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: ["ver_soporte", "ver_resenas"],
+    anuncios: "banners", finanzas: "ver_finanzas", contabilidad: "ver_contabilidad", diseno: "diseno", ventas: "ver_ventas", marketing: "ver_marketing", mercadeo: "ver_mercadeo", tasa: "ver_tasa", precios: "ver_tablero", catalogo: "precios", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
+  const puede = (k) => S.yo?.es_ceo || !PERM_RUTA[k] || [].concat(PERM_RUTA[k]).some((p) => (S.yo?.permisos || []).includes(p));
+  // Reseñas sale en el Centro de soporte para quien tiene la mensajería, y en Marketing para quien solo tiene «Reseñas» (1.3.9)
+  const hijoVisible = ([k, , , d]) => puede(k) && (!d || (d === "sp") === (S.yo?.es_ceo || puedeHacer("ver_soporte")));
   const puedeHacer = (p) => S.yo?.es_ceo || (S.yo?.permisos || []).includes(p);
 
   // Flechas de orden de las tablas (dibujadas, para que se vean igual en todas las computadoras)
@@ -133,7 +135,7 @@
   function menuHTML() {
     const it = (k, t, i) => `<a class="it ${S.ruta === k ? "on" : ""}" href="#${k}"><span class="i">${i}</span><span class="t">${t}</span></a>`;
     let h = "";
-    const vis = MENU.map((m) => (m.hijos ? { ...m, hijos: m.hijos.filter(([k]) => puede(k)) } : m))
+    const vis = MENU.map((m) => (m.hijos ? { ...m, hijos: m.hijos.filter(hijoVisible) } : m))
       .filter((m) => m.sec || (m.ceo ? S.yo?.es_ceo : m.sis ? S.yo?.es_ceo || S.yo?.rol === "sistemas" : S.yo?.rol === "sistemas" ? (m.k ? !!PERM_RUTA[m.k] && puede(m.k) : m.hijos.length) : m.k ? puede(m.k) : m.hijos.length));
     const lim = vis.filter((m, i) => !m.sec || (vis[i + 1] && !vis[i + 1].sec));
     for (const m of lim) {
@@ -185,17 +187,17 @@
     { id: "ordenes_nuevas", t: "Nuevas órdenes", f: (r) => `<div class="grande">${r.ordenes.nuevos}</div>${spark(r.ordenes.serie)}` },
     { id: "por_servicio", t: "Órdenes por servicio", sinDias: false, total: (r) => Object.values(r.ordenes_por_servicio).reduce((a, b) => a + b, 0), f: (r) => dona(r.ordenes_por_servicio) },
     { id: "por_equipo", t: "Artículos por equipo", total: (r) => Object.values(r.articulos_por_equipo).reduce((a, b) => a + b, 0), f: (r) => dona(r.articulos_por_equipo) },
-    { id: "caja", t: "Total cobrado en caja", f: (r) => kpi("$", usd(r.cobrado_en_caja.usd), r.cobrado_en_caja.pct, `${r.cobrado_en_caja.pct_bs}% cobrado en bolívares`) },
-    { id: "presupuestos", t: "Total de pagos de presupuestos", f: (r) => kpi("$", usd(r.pagos_de_presupuestos.usd), r.pagos_de_presupuestos.pct, `${r.pagos_de_presupuestos.pct_bs}% en bolívares`) },
+    { id: "caja", din: 1, t: "Total cobrado en caja", f: (r) => kpi("$", usd(r.cobrado_en_caja.usd), r.cobrado_en_caja.pct, `${r.cobrado_en_caja.pct_bs}% cobrado en bolívares`) },
+    { id: "presupuestos", din: 1, t: "Total de pagos de presupuestos", f: (r) => kpi("$", usd(r.pagos_de_presupuestos.usd), r.pagos_de_presupuestos.pct, `${r.pagos_de_presupuestos.pct_bs}% en bolívares`) },
     { id: "por_estado", t: "Órdenes por estado", total: (r) => Object.values(r.ordenes_por_estado).reduce((a, b) => a + b, 0), f: (r) => dona(r.ordenes_por_estado) },
     { id: "por_tienda", t: "Órdenes por tienda aliada", total: (r) => Object.values(r.ordenes_por_tienda).reduce((a, b) => a + b, 0), f: (r) => dona(r.ordenes_por_tienda) },
-    { id: "inspecciones", t: "Inspecciones (USD 10)", f: (r) => kpi("🔍", r.inspecciones.pedidas, undefined, `${usd(r.inspecciones.cobradas_usd)} cobrado · ${r.inspecciones.en_pausa} en pausa ahora`) },
+    { id: "inspecciones", t: "Inspecciones (USD 10)", f: (r) => kpi("🔍", r.inspecciones.pedidas, undefined, `${r.inspecciones.cobradas_usd == null ? "" : usd(r.inspecciones.cobradas_usd) + " cobrado · "}${r.inspecciones.en_pausa} en pausa ahora`) },
     { id: "cumplimiento", t: "Cumplimiento del servicio", f: (r) => kpi("✔", r.cumplimiento.completados, undefined,
         `${r.cumplimiento.con_acta ?? "—"}% con acta · ${r.cumplimiento.cancelados} cancelados · ${r.cumplimiento.fallidos} fallidos`) },
-    { id: "penalidades", t: "Penalidades por entrega fallida", f: (r) => kpi("⚠", r.penalidades.cantidad, undefined, `${usd(r.penalidades.cobradas_usd)} cobrado`) },
-    { id: "materiales", t: "Materiales por pagar a técnicos", sinDias: true, f: (r) => kpi("🧰", usd(r.materiales_por_pagar.usd), undefined, `${r.materiales_por_pagar.cantidad} presupuesto(s) pendientes`) },
+    { id: "penalidades", t: "Penalidades por entrega fallida", f: (r) => kpi("⚠", r.penalidades.cantidad, undefined, `${r.penalidades.cobradas_usd == null ? "Este período" : usd(r.penalidades.cobradas_usd) + " cobrado"}`) },
+    { id: "materiales", din: 1, t: "Materiales por pagar a técnicos", sinDias: true, f: (r) => kpi("🧰", usd(r.materiales_por_pagar.usd), undefined, `${r.materiales_por_pagar.cantidad} presupuesto(s) pendientes`) },
     { id: "residuos", t: "Retiro de residuos", total: (r) => r.residuos.retirados + r.residuos.cliente_guarda, f: (r) => dona({ "Se retiraron (reciclaje)": r.residuos.retirados, "Cliente guardó el empaque": r.residuos.cliente_guarda }) },
-    { id: "tasa", t: "Tasa oficial BCV", sinDias: true, f: (r) => kpi("Bs", r.tasa.bs_por_usd ? Number(r.tasa.bs_por_usd).toLocaleString("es-VE", { minimumFractionDigits: 2 }) : "—", undefined, r.tasa.fecha ? `Bs por USD · ${r.tasa.fecha}` : "Sin cargar: no se puede cobrar en Bs") },
+    { id: "tasa", ptasa: 1, t: "Tasa oficial BCV", sinDias: true, f: (r) => kpi("Bs", r.tasa.bs_por_usd ? Number(r.tasa.bs_por_usd).toLocaleString("es-VE", { minimumFractionDigits: 2 }) : "—", undefined, r.tasa.fecha ? `Bs por USD · ${r.tasa.fecha}` : "Sin cargar: no se puede cobrar en Bs") },
     { id: "empresas", t: "Total de empresas", sinDias: true, f: (r) => kpi("🏬", r.empresas.total, undefined, "Tiendas aliadas") },
     { id: "calificacion", t: "Calificación de técnicos", sinDias: true, f: (r) => kpi("★", r.calificacion.promedio ?? "—", undefined, `${r.calificacion.resenas} reseñas`) },
     { id: "dispositivos", t: "Dispositivos con notificaciones", sinDias: true, total: (r) => r.dispositivos.total, f: (r) => r.dispositivos.total ? dona(r.dispositivos.por_rol) : `<div class="total" style="margin-top:14px">Todavía no hay teléfonos registrados para recibir avisos.</div>` },
@@ -218,7 +220,9 @@
     c.style.setProperty("--mx", `${x * 100}%`); c.style.setProperty("--my", `${y * 100}%`);
   });
   async function inicio(main) {
-    const vis = TARJETAS.filter((c) => !S.ocultas.includes(c.id));
+    // El centro de control no ve montos ni la tasa (1.3.9): esas tarjetas solo salen con Finanzas o Tasa BCV
+    const tarjetaPermitida = (c) => (!c.din || puedeHacer("ver_finanzas")) && (!c.ptasa || puedeHacer("ver_tasa"));
+    const vis = TARJETAS.filter((c) => tarjetaPermitida(c) && !S.ocultas.includes(c.id));
     const h = new Date().getHours(), saludo = h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
     const fecha = new Date().toLocaleDateString("es-VE", { weekday: "long", day: "numeric", month: "long" });
     main.innerHTML += `<section class="hero"><div class="txt"><div class="hola">${esc(fecha.charAt(0).toUpperCase() + fecha.slice(1))}</div>
@@ -226,7 +230,7 @@
         <div class="chips" id="chips"></div></div>
         <div class="escenario" aria-hidden="true"><div class="orbita"><i></i><i></i><i></i></div>${logo3D(130)}<div class="pedestal"></div></div></section>
       <button class="ocultar" id="ocu">${S.verOcultar ? `LISTO <span class="chev-arriba">${CHEV}</span>` : `OCULTAR TARJETAS ${CHEV}`}</button>
-      ${S.verOcultar ? `<div class="card" style="min-height:0;margin-bottom:18px;display:flex;flex-wrap:wrap;gap:10px">${TARJETAS.map((c) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-oc="${c.id}" ${S.ocultas.includes(c.id) ? "" : "checked"}>${c.t}</label>`).join("")}</div>` : ""}
+      ${S.verOcultar ? `<div class="card" style="min-height:0;margin-bottom:18px;display:flex;flex-wrap:wrap;gap:10px">${TARJETAS.filter(tarjetaPermitida).map((c) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-oc="${c.id}" ${S.ocultas.includes(c.id) ? "" : "checked"}>${c.t}</label>`).join("")}</div>` : ""}
       <div class="grid">${vis.map((c) => `<div class="card ${c.ancho === 2 ? "ancho2" : ""}" id="c-${c.id}"><div class="tit"><span>${c.t}</span>${c.sinDias ? `<span class="total" data-tot="${c.id}"></span>` : `<span style="display:flex;gap:8px;align-items:center"><span class="total" data-tot="${c.id}"></span><select class="sel" data-dias="${c.id}">${[7, 30, 90, 365].map((d) => `<option value="${d}" ${(S.dias[c.id] || 30) === d ? "selected" : ""}>${d === 365 ? "1 año" : d + " días"}</option>`).join("")}</select></span>`}</div><div class="cont">…</div></div>`).join("")}</div>
       <div class="pie-app">AHA HOME — Hacemos todo por ti · Onyxa LLC © 2026 · <span id="ver-app" title="Versión que está funcionando en línea">Versión ${esc(S.version || "")}</span></div>`;
     if (!S.version) api("/salud").then((x) => { S.version = x.version; const v = $("#ver-app"); if (v) v.textContent = "Versión " + x.version; }).catch(() => {});
@@ -235,8 +239,8 @@
       const ch = $("#chips"); if (!ch) return;
       const t = r.tasa && (r.tasa.bs_por_usd || r.tasa.valor);
       const cobrado = r.cobrado_en_caja && r.cobrado_en_caja.usd ? r.cobrado_en_caja.usd : "0.00";
-      ch.innerHTML = [["Órdenes · 30 días", r.ordenes ? r.ordenes.nuevos : 0], ["Cobrado en caja", "USD " + cobrado],
-        ["Tasa BCV", t ? "Bs " + t : "por cargar"], ["Verificaciones", r.verificaciones_pendientes || 0]]
+      ch.innerHTML = [["Órdenes · 30 días", r.ordenes ? r.ordenes.nuevos : 0], r.cobrado_en_caja ? ["Cobrado en caja", "USD " + cobrado] : null,
+        r.tasa ? ["Tasa BCV", t ? "Bs " + t : "por cargar"] : null, ["Verificaciones", r.verificaciones_pendientes || 0]].filter(Boolean)
         .map(([k, v]) => `<span class="chip">${k} <b>${esc(String(v))}</b></span>`).join("");
     }).catch(() => {});
     main.querySelectorAll("[data-oc]").forEach((x) => (x.onchange = () => {
@@ -2264,7 +2268,8 @@
     const TABS = FIN_TABS.filter(([k]) => modFin(k) === modo);
     if (!TABS.some(([k]) => k === S.finTab)) S.finTab = TABS[0][0];
     if (!S.finHasta) { S.finPre = "30"; S.finHasta = hoyLocal(); S.finDesde = restaDias(S.finHasta, 29); }
-    const cat = await api("/finanzas/catalogo");
+    const gen = S.pintaGen, cat = await api("/finanzas/catalogo");
+    if (gen !== S.pintaGen) return;
     const edita = modo === "finanzas" ? cat.puede_editar : cat.puede_editar_conta, tab = TABS.find((x) => x[0] === S.finTab) || TABS[0];
     const modTxt = modo === "finanzas" ? "Finanzas" : "Contabilidad";
     main.querySelector(".migas").innerHTML = `${modTxt} › <b>${esc(tab[2])}</b>`; main.querySelector("h1").textContent = tab[2];
@@ -3499,6 +3504,7 @@
 
   // ---------- Armado ----------
   async function pintar(soloContenido) {
+    S.pintaGen = (S.pintaGen || 0) + 1;  // si llega otro pintado mientras este espera datos, el viejo no agrega nada
     S.t0 = performance.now();
     const app = $("#app");
     const tokenClave = new URLSearchParams(location.search).get("restablecer");
@@ -3506,11 +3512,11 @@
     if (!S.token) return login(app);
     if (!S.yo) {
       try { S.yo = await api("/yo"); } catch { return; }
-      if (!["supervisor", "superadmin", "ventas", "sistemas"].includes(S.yo.rol)) { salir(); alert("El panel es solo para el equipo de oficina (superadmin, centro de control y ventas). La caja usa la app."); return; }
+      if (!["supervisor", "superadmin", "ventas", "marketing", "finanzas", "contabilidad", "sistemas"].includes(S.yo.rol)) { salir(); alert("El panel es solo para el equipo de oficina (superadmin, centro de control, ventas, marketing, finanzas, contabilidad y sistemas). La caja usa la app."); return; }
     }
     if (S.yo.clave_temporal) return cambioObligatorio(app);
     if (!puede(S.ruta) && !(S.ruta === "usuarios" && S.yo.es_ceo) && !(S.ruta === "auditoria" && S.yo.es_ceo) && !(S.ruta === "correos" && S.yo.es_ceo) && !(S.ruta === "historial" && S.yo.es_ceo) && !(S.ruta === "cerebro" && S.yo.es_ceo)) {
-      const primera = Object.keys(PERM_RUTA).find((k) => puede(k)); S.ruta = S.yo.rol === "sistemas" ? "sistemas" : primera || "sinpermisos"; location.hash = S.ruta;
+      const primera = ["inicio", "ventas", "marketing", "finanzas", "contabilidad", ...Object.keys(PERM_RUTA)].find((k) => puede(k)); /* cada departamento entra a su panel */ S.ruta = S.yo.rol === "sistemas" ? "sistemas" : primera || "sinpermisos"; location.hash = S.ruta;
     }
     if (puedeHacer("ver_tablero")) try { const r = await datos(30); S.cuentas = { verif: r.verificaciones_pendientes, verifTec: r.verif_tecnicos, verifTra: r.verif_transportistas, rep: r.reportes_abiertos }; S.notif = r.verificaciones_pendientes + r.reportes_abiertos; } catch { /* sin datos */ }
     if (puede("asignaciones")) try { const a = await api("/supervisor/asignaciones/cuenta"); S.cuentas = { ...(S.cuentas || {}), asig: a.pendientes }; S.notif = (S.notif || 0) + a.pendientes; } catch { /* sin datos */ }
@@ -3520,7 +3526,7 @@
         <div class="buscar"><input id="bg" placeholder="Busca lo que sea · presiona /" autocomplete="off" aria-label="Buscar en todo el panel"><div class="resultados" id="rg" style="display:none"></div></div><div class="esp"></div>
         <button class="ico-btn" id="tema" title="Tema claro u oscuro">${document.documentElement.dataset.tema === "oscuro" ? "☀" : "☾"}</button>
         <div class="campana"><button class="ico-btn" id="cam" title="Notificaciones">🔔<span class="badge" id="camn" hidden></span></button><div class="cam-menu" id="camm" hidden></div></div>
-        <div class="usuario"><button class="ico-btn usr-btn" id="um" title="${esc(S.yo.nombre)}" aria-haspopup="menu" aria-expanded="false"><span class="usr-ini">${esc(String(S.yo.nombre || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase())}</span><span class="usr-nom">${esc(S.yo.nombre)}</span><span class="usr-fl">${CHEV}</span></button><div class="menu" id="umm" style="display:none"><button disabled>${S.yo.es_ceo ? "CEO" : S.yo.rol === "superadmin" ? "Superadministrador" : S.yo.rol === "ventas" ? "Departamento de ventas" : "Centro de control"}</button><button id="mic">🔑 Cambiar mi clave</button><button id="sal">Cerrar sesión</button></div></div></div>
+        <div class="usuario"><button class="ico-btn usr-btn" id="um" title="${esc(S.yo.nombre)}" aria-haspopup="menu" aria-expanded="false"><span class="usr-ini">${esc(String(S.yo.nombre || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase())}</span><span class="usr-nom">${esc(S.yo.nombre)}</span><span class="usr-fl">${CHEV}</span></button><div class="menu" id="umm" style="display:none"><button disabled>${S.yo.es_ceo ? "CEO" : S.yo.rol === "superadmin" ? "Superadministrador" : ({ ventas: "Departamento de ventas", marketing: "Marketing", finanzas: "Finanzas", contabilidad: "Contabilidad", sistemas: "Departamento de sistemas" })[S.yo.rol] || "Centro de control"}</button><button id="mic">🔑 Cambiar mi clave</button><button id="sal">Cerrar sesión</button></div></div></div>
         <div class="cuerpo"><nav class="lat ${S.latOculta ? "oculto" : ""}">${menuHTML()}</nav><main class="main"></main></div>`;
       $("#hamb").onclick = () => { S.latOculta = !S.latOculta; $(".lat").classList.toggle("oculto"); };
       $("#tema").onclick = () => { const n = document.documentElement.dataset.tema === "oscuro" ? "claro" : "oscuro"; document.documentElement.dataset.tema = n; localStorage.setItem("ahahome.panel.tema", n); pintar(); };
@@ -3547,7 +3553,7 @@
         for (const m of MENU) {
           if (m.sec) continue;
           if (m.k) { if (m.ceo ? S.yo?.es_ceo : m.sis ? S.yo?.es_ceo || S.yo?.rol === "sistemas" : puede(m.k)) l.push([m.k, m.t, (TITULOS[m.k] || [""])[0], m.i]); }
-          else m.hijos.filter(([k]) => puede(k)).forEach(([k, t]) => l.push([k, t, m.g, m.i]));
+          else m.hijos.filter(hijoVisible).forEach(([k, t]) => l.push([k, t, m.g, m.i]));
         }
         FIN_TABS.forEach(([k, t]) => { const m = modFin(k); if (puede(m)) l.push([m, t, m === "finanzas" ? "Finanzas" : "Contabilidad", m === "finanzas" ? "💼" : "🧮", k]); });
         return l;

@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from .soporte import equipo_soporte as equipo
+from .soporte import equipo_resenas, equipo_soporte as equipo
 from ..models import Incidencia, Orden, SoporteMensaje, Tecnico, Tienda, User, ahora
 
 router = APIRouter(prefix="/panel-api/soporte", tags=["soporte"])
@@ -89,7 +89,7 @@ def cambiar_estado(rid: str, body: CambioEstado, user: User = Depends(equipo), d
 
 
 @router.get("/resenas")
-def resenas(dias: int = 90, user: User = Depends(equipo), db: Session = Depends(get_db)):
+def resenas(dias: int = 90, user: User = Depends(equipo_resenas), db: Session = Depends(get_db)):
     desde = ahora() - dt.timedelta(days=max(1, min(dias, 3650)))
     tiendas = dict(db.execute(select(Tienda.id, Tienda.nombre)).all())
     tecs = {t.id: t for t in db.scalars(select(Tecnico))}
@@ -128,7 +128,7 @@ class Seguimiento(BaseModel):
 
 
 @router.post("/resenas/{orden_id}/seguimiento")
-def seguimiento(orden_id: int, body: Seguimiento, user: User = Depends(equipo), db: Session = Depends(get_db)):
+def seguimiento(orden_id: int, body: Seguimiento, user: User = Depends(equipo_resenas), db: Session = Depends(get_db)):
     o = db.get(Orden, orden_id)
     if not o or o.calificacion is None:
         raise HTTPException(404, "Reseña no encontrada")
