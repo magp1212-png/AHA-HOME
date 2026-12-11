@@ -7,7 +7,7 @@ import { useNav } from "../../nav";
 import type { Orden } from "../../types";
 import { Aviso, Boton, C, Campo, Pantalla, Tarjeta, Texto } from "../../ui";
 
-/** Retiro en almacén: lee el QR de la tienda (la caja autoriza con OK) o el QR de la orden. El servidor valida que sea el técnico asignado y registra el retiro. */
+/** Retiro en tienda: lee el QR de la tienda y la caja autoriza con OK. (El QR de cada orden está en papelera: el servidor lo rechaza.) */
 export default function Escaner() {
   const nav = useNav();
   const [perm, pedirPerm] = useCameraPermissions();
@@ -43,7 +43,7 @@ export default function Escaner() {
     <Pantalla titulo="Escanear QR de retiro" fondo={C.marino}>
       <Tarjeta>
         <Texto negrita>Escanea el QR de la tienda (en caja)</Texto>
-        <Texto gris size={13}>La caja recibe el aviso con lo que vas a retirar y te da el OK. También sirve el QR de la orden.</Texto>
+        <Texto gris size={13}>La caja recibe el aviso con lo que vas a retirar y te da el OK.</Texto>
       </Tarjeta>
       {Platform.OS !== "web" && perm?.granted ? (
         <View style={{ height: 320, borderRadius: 24, overflow: "hidden", borderWidth: 4, borderColor: C.lima }}>

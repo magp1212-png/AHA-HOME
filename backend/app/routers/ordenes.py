@@ -312,6 +312,9 @@ def qr_png(orden_id: int, user: User = Depends(require("agente", "tecnico_superv
     o = obtener(db, orden_id, user)
     if o.tipo_servicio == "instalacion":
         raise HTTPException(404, "Las órdenes de solo instalación no pasan por el almacén")
+    from .. import config
+    if not config.RETIRO_QR_ORDEN:  # en papelera: el retiro es con el QR de la tienda
+        raise HTTPException(404, "El retiro se hace con el QR de la tienda y el OK de la caja")
     img = qrcode.make(f"AHAHOME:{o.qr_token}", box_size=10, border=2)
     buf = io.BytesIO()
     img.save(buf, format="PNG")

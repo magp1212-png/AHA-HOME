@@ -479,7 +479,7 @@ def vista(orden: Orden, rol: str) -> dict:
     if rol in ("tecnico_supervisor", "supervisor", "superadmin") and orden.estado in ("en_ruta", "en_progreso"):
         d["cierre"] = {"token": orden.token_cierre}  # para dictarlo por teléfono si el cliente no tiene la app
     if rol in ("agente", "tecnico_supervisor", "supervisor", "superadmin"):
-        if con_retiro(orden.tipo_servicio):
+        if con_retiro(orden.tipo_servicio) and config.RETIRO_QR_ORDEN:  # QR de retiro de la orden: en papelera (ver config)
             d["qr"] = f"AHAHOME:{orden.qr_token}"
         from .routers.qr_tiendas import qr_de_tienda
         db = object_session(orden)

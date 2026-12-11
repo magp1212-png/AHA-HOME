@@ -445,7 +445,12 @@ class Retiro(BaseModel):
 
 @router.post("/retiro")
 def retiro_en_almacen(body: Retiro, user: User = Depends(solo_tecnico), db: Session = Depends(get_db)):
-    """Fase B: el técnico (ya validado con huella/rostro en su teléfono) escanea el QR en despacho."""
+    """Fase B: el técnico (ya validado con huella/rostro en su teléfono) escanea el QR en despacho.
+    EN PAPELERA: el retiro directo con el QR de la orden está apagado (config.RETIRO_QR_ORDEN). Se retira con el QR de la tienda
+    y el OK de la caja (retiro_tienda.py)."""
+    from .. import config
+    if not config.RETIRO_QR_ORDEN:
+        raise HTTPException(409, "El retiro se hace con el QR de la tienda: escanéalo en la caja y espera su OK.")
     t = verificado(user)
     token = body.qr.strip().removeprefix("AHAHOME:")
     o = db.scalar(select(Orden).where(Orden.qr_token == token))

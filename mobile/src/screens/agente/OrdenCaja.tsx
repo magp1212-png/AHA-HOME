@@ -12,13 +12,13 @@ import { Aviso, Avatar, Boton, C, Cargando, Etiqueta, type Icono, Pantalla, QR, 
 export function QrParaCliente({ qr, size = 190, enFila, children }: { qr: QrCaja | null | undefined; size?: number; enFila?: boolean; children?: React.ReactNode }) {
   return (
     <Tarjeta style={[{ alignItems: "center", gap: 8 }, enFila ? { flexGrow: 1, flexBasis: 280 } : null]}>
-      <Seccion>QR PARA EL CLIENTE</Seccion>
+      <Seccion>QR DE LA TIENDA</Seccion>
       {qr ? (
         <>
           <QR valor={qr.contenido} size={size} />
           <Text style={{ fontSize: 13, color: C.gris }}>Código si la cámara no lo lee</Text>
           <Text selectable style={{ fontSize: 28, fontWeight: "900", letterSpacing: 4, color: C.marino }}>{qr.codigo_manual}</Text>
-          <Text style={{ fontSize: 13, color: C.gris, textAlign: "center" }}>Es el QR de la caja ({qr.nombre}). El cliente toca el botón naranja de su app AHA HOME y lo escanea.</Text>
+          <Text style={{ fontSize: 13, color: C.gris, textAlign: "center" }}>Es el QR de la caja ({qr.nombre}). El cliente lo escanea con el botón naranja de su app para aprobar su orden, y el profesional, para retirar.</Text>
         </>
       ) : <Aviso texto="Esta tienda todavía no tiene QR. Pide al administrador que lo cree en el panel › QR de las tiendas." />}
       {children}
@@ -148,16 +148,15 @@ export default function OrdenCaja({ id }: { id: number }) {
           {!esc?.escaneada_en && !esc?.habilitada && !cerrada
             ? <Boton titulo="Habilitar 30 minutos" tipo="lima" icono="qr-code" onPress={habilitar} /> : null}
         </QrParaCliente>
-        {o.qr ? (
-          <Tarjeta style={{ alignItems: "center", gap: 8, flexGrow: 1, flexBasis: 280 }}>
-            <Seccion>QR DE RETIRO EN ALMACÉN</Seccion>
-            <QR valor={o.qr} size={190} />
-            <View style={{ backgroundColor: C.errorSuave, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 }}>
-              <Text style={{ color: C.error, fontWeight: "800", fontSize: 13, textAlign: "center" }}>Solo para el almacén y la cuadrilla · no es para el cliente</Text>
-            </View>
-            <Texto gris size={13}>{o.retirado_en ? `Retirado del almacén ${fechaLarga(o.retirado_en)}.` : "El técnico asignado lo escanea en el área de despacho."}</Texto>
-          </Tarjeta>
-        ) : <Tarjeta style={{ flexGrow: 1, flexBasis: 280 }}><Seccion>QR DE RETIRO EN ALMACÉN</Seccion><Texto gris size={13}>Solo instalación: no hay retiro en almacén.</Texto></Tarjeta>}
+        {/* El retiro es con el QR de la tienda (el de la izquierda) y el OK de la caja. El «QR de retiro en almacén» de cada orden
+            está en papelera: src/papelera/QrRetiroOrden.tsx */}
+        <Tarjeta style={{ flexGrow: 1, flexBasis: 280, gap: 8 }}>
+          <Seccion>RETIRO EN TIENDA</Seccion>
+          {o.con_retiro_en_tienda ? (<>
+            <Texto size={14}>El profesional asignado escanea el <Text style={{ fontWeight: "800" }}>mismo QR de la tienda</Text>. A la caja le llega el aviso «Técnico en caja para retirar» con sus datos y lo que va a llevar: revísalo y autoriza con OK.</Texto>
+            {o.retirado_en ? <Aviso tono="ok" texto={`Retirado ${fechaLarga(o.retirado_en)}.`} /> : <Aviso tono="info" texto="Todavía no lo han retirado." />}
+          </>) : <Texto gris size={13}>Solo instalación: no hay retiro en la tienda.</Texto>}
+        </Tarjeta>
       </View>
       <ConfirmarPin o={o} onListo={cargar} quien="caja" />
 
