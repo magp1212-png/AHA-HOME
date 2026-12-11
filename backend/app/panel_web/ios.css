@@ -1011,3 +1011,9 @@ body > .cam-menu .cm-toast,.cm-toast{position:absolute;left:14px;right:14px;bott
 .plt-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:20px;flex:none}
 .plt-col{display:flex;gap:4px}.plt-col i{width:22px;height:22px;border-radius:7px;border:1px solid rgba(0,0,0,.1)}
 .plt-i{display:flex;gap:8px;font-size:12.5px}.plt-i b{display:block}.plt-i small{color:var(--suave)}
+
+/* Catálogo: foto del producto (la orden de la caja la toma de aquí) */
+.cat-foto{white-space:nowrap;min-width:120px}
+.cat-foto img{width:44px;height:44px;object-fit:contain;border-radius:8px;background:#fff;border:1px solid var(--borde);vertical-align:middle;margin-right:6px}
+.cat-sinfoto{display:inline-flex;width:44px;height:44px;align-items:center;justify-content:center;border-radius:8px;background:var(--panel2);border:1px dashed var(--borde);vertical-align:middle;margin-right:6px;font-size:18px}
+.cat-fbtn{display:inline-block;font-size:12px;font-weight:700;color:var(--acento);cursor:pointer;background:none;border:0;padding:2px 4px}

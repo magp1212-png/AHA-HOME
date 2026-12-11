@@ -1739,14 +1739,14 @@ def test_caja_pide_los_datos_y_el_cerebro_revisa_la_orden(client):
     # Nevera en piso 6 sin ascensor: la revisión pide 2 personas; sin pin, intenta ubicar la dirección por el sector
     o = nueva(client, agente, piso=6, ascensor=False, lat=None, lng=None, direccion="Calle 3, Los Palos Grandes, edificio Ávila")
     claves = {a["clave"] for a in o["cerebro"]["revision"]}
-    assert o["requiere_dos"] and "dos" in claves and "foto" in claves
+    assert o["requiere_dos"] and "dos" in claves and "foto" not in claves  # la caja ya no toma fotos: salen del catálogo
     assert o["cliente"]["ubicacion_fuente"] == "sector" and "pin" in claves and o["cliente"]["lat"] == 10.5
-    # El cliente (o la caja) confirma el pin y la caja completa la foto: la revisión queda solo con lo que el profesional debe saber
+    # El cliente (o la caja) confirma el pin: la revisión queda solo con lo que el profesional debe saber
     o = client.put(f"/ordenes/{o['id']}/ubicacion", json={"lat": 10.5012, "lng": -66.8461}, headers=agente).json()
     assert o["cliente"]["ubicacion_confirmada"] and "pin" not in {a["clave"] for a in o["cerebro"]["revision"]}
     assert client.put(f"/ordenes/{o['id']}/ubicacion", json={"lat": 8.0, "lng": -66.8}, headers=agente).status_code == 422
     o = client.put(f"/ordenes/{o['id']}/datos", json={"foto_articulo": "foto.jpg"}, headers=agente).json()
-    assert {a["clave"] for a in o["cerebro"]["revision"]} == {"dos"}
+    assert {a["clave"] for a in o["cerebro"]["revision"]} == {"dos"} and o["foto_articulo"] is None  # una foto de la caja se ignora
 
 
 def test_el_profesional_confirma_jornada_y_puede_rechazar(client):

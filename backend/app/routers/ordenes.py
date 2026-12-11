@@ -40,6 +40,7 @@ def tiendas(db: Session = Depends(get_db)):
 class ArticuloIn(BaseModel):
     tipo: str = "otro"
     precio_id: int | None = None  # artículo exacto de la tabulación de precios del superadmin
+    producto_id: int | None = None  # producto elegido del catálogo: de ahí sale la foto del artículo
     descripcion: str = Field(default="", max_length=120)  # ej. "Juego de comedor 6 puestos"
     marca: str = Field(default="", max_length=60)
     modelo: str = Field(default="", max_length=80)
@@ -121,6 +122,16 @@ def tarifas(db: Session = Depends(get_db)):
 ACCESOS = ("si", "no", "limitado")
 
 
+def foto_de_catalogo(db: Session, articulos: list[ArticuloIn]) -> str | None:
+    """La caja no toma fotos: la orden lleva la foto del primer producto del catálogo que la tenga (la sube el panel)."""
+    from ..models import Producto
+    for a in articulos:
+        p = db.get(Producto, a.producto_id) if a.producto_id else None
+        if p and p.foto:
+            return p.foto
+    return None
+
+
 class NuevaOrden(BaseModel):
     cliente_nombre: str = Field(min_length=2, max_length=120)
     cliente_telefono: str = Field(min_length=7, max_length=30)
@@ -134,7 +145,7 @@ class NuevaOrden(BaseModel):
     piso: int | None = Field(default=None, ge=0, le=80)        # obligatorio en edificio u oficina
     ascensor: bool | None = None                               # obligatorio en edificio u oficina
     acceso_camion: str = ""                                    # si | no | limitado (obligatorio si hay traslado)
-    foto_articulo: str | None = Field(default=None, max_length=200)
+    foto_articulo: str | None = Field(default=None, max_length=200)  # ya no se usa: la foto sale del catálogo (se ignora la de apps viejas)
     articulos: list[ArticuloIn] = Field(min_length=1, max_length=30)
     solo_instalacion: bool = False  # el cliente ya tiene los artículos en casa: no hay traslado
     retirar_residuos: bool = True     # opcional: el cliente puede quedarse con el empaque por la garantía
@@ -239,7 +250,7 @@ def crear(body: NuevaOrden, user: User = Depends(require("agente", "supervisor")
     o.piso = body.piso if body.tipo_inmueble in ("edificio", "oficina") else None
     o.ascensor = body.ascensor if body.tipo_inmueble in ("edificio", "oficina") else None
     o.acceso_camion = body.acceso_camion if body.acceso_camion in ACCESOS else ""
-    o.foto_articulo = body.foto_articulo
+    o.foto_articulo = foto_de_catalogo(db, body.articulos)
     if body.lat is not None and body.lng is not None:
         o.ubicacion_fuente, o.ubicacion_confirmada = "caja", True
     else:
@@ -432,7 +443,7 @@ class DatosOrden(BaseModel):
     piso: int | None = Field(default=None, ge=0, le=80)
     ascensor: bool | None = None
     acceso_camion: str | None = None
-    foto_articulo: str | None = Field(default=None, max_length=200)
+    foto_articulo: str | None = Field(default=None, max_length=200)  # se ignora: la foto sale del catálogo
 
 
 @router.put("/ordenes/{orden_id}/datos")
@@ -447,7 +458,7 @@ def completar_datos(orden_id: int, body: DatosOrden, user: User = Depends(requir
         if body.tipo_inmueble not in TIPOS_INMUEBLE:
             raise HTTPException(422, "Indica si el servicio es en casa, edificio u oficina")
         o.tipo_inmueble = body.tipo_inmueble
-    for campo in ("piso", "ascensor", "foto_articulo"):
+    for campo in ("piso", "ascensor"):
         if getattr(body, campo) is not None:
             setattr(o, campo, getattr(body, campo))
     if body.acceso_camion is not None:

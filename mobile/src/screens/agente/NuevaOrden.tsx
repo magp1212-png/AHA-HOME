@@ -1,9 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
-import { Pressable, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Image, Pressable, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
 
-import { api, subirFoto } from "../../api";
-import { tomarFoto } from "../../photo";
+import { api, fileUrl } from "../../api";
 import { useNav } from "../../nav";
 import type { Orden } from "../../types";
 import { aBs, fmtBs, type Moneda, monedaDe, MonedaToggle, MontoDual, precioDe, type ServicioArt, useMonedaCaja, usePreciosCaja, useTasa } from "../../components";
@@ -11,9 +10,9 @@ import { Aviso, Boton, C, Campo, Fila, Opcion, Pantalla, Seccion, Tarjeta, Texto
 import { FRANJAS, proximosDias } from "../cliente/Reprogramar";
 
 const OTRO = "Otro (no está en la tabla)";
-type Art = { precio_id: number | null; cat: string; descripcion: string; marca: string; modelo: string; serial: string; instalar: boolean; producto?: string };
+type Art = { precio_id: number | null; cat: string; descripcion: string; marca: string; modelo: string; serial: string; instalar: boolean; producto?: string; producto_id?: number | null; foto?: string | null };
 const nuevoArt = (): Art => ({ precio_id: null, cat: "", descripcion: "", marca: "", modelo: "", serial: "", instalar: false });
-type Producto = { id: number; categoria: string; marca: string; modelo: string; nombre: string; precio_id: number | null; precio_nombre: string | null };
+type Producto = { id: number; categoria: string; marca: string; modelo: string; nombre: string; precio_id: number | null; precio_nombre: string | null; foto?: string | null };
 
 /** Buscador del catálogo: escribe marca o modelo y elige; llena el artículo, la marca, el modelo y el precio. */
 function BuscarProducto({ onElegir }: { onElegir: (p: Producto) => void }) {
@@ -35,9 +34,13 @@ function BuscarProducto({ onElegir }: { onElegir: (p: Producto) => void }) {
         <View style={{ borderWidth: 1, borderColor: C.linea, borderRadius: 12, overflow: "hidden" }}>
           {r.map((p) => (
             <Pressable key={p.id} accessibilityRole="button" onPress={() => { onElegir(p); setQ(""); setR([]); }}
-              style={({ hovered }: any) => ({ paddingVertical: 9, paddingHorizontal: 12, backgroundColor: hovered ? C.limaSuave : C.blanco, borderBottomWidth: 1, borderBottomColor: C.linea })}>
-              <Text style={{ fontWeight: "800", color: C.texto }}>{p.marca}{p.modelo ? ` · ${p.modelo}` : ""}</Text>
-              <Text style={{ color: C.gris, fontSize: 12.5 }}>{p.nombre || p.categoria}{p.precio_nombre ? ` · precio de «${p.precio_nombre}»` : " · sin precio en la tabla"}</Text>
+              style={({ hovered }: any) => ({ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9, paddingHorizontal: 12, backgroundColor: hovered ? C.limaSuave : C.blanco, borderBottomWidth: 1, borderBottomColor: C.linea })}>
+              {p.foto ? <Image source={{ uri: fileUrl(p.foto) ?? undefined }} style={{ width: 40, height: 40, borderRadius: 6, backgroundColor: "#fff" }} resizeMode="contain" />
+                : <View style={{ width: 40, height: 40, borderRadius: 6, backgroundColor: C.linea, alignItems: "center", justifyContent: "center" }}><Ionicons name="cube-outline" size={20} color={C.gris} /></View>}
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: "800", color: C.texto }}>{p.marca}{p.modelo ? ` · ${p.modelo}` : ""}</Text>
+                <Text style={{ color: C.gris, fontSize: 12.5 }}>{p.nombre || p.categoria}{p.precio_nombre ? ` · precio de «${p.precio_nombre}»` : " · sin precio en la tabla"}</Text>
+              </View>
             </Pressable>
           ))}
         </View>
@@ -58,21 +61,12 @@ export default function NuevaOrden({ alCrear }: { alCrear?: (o: Orden) => void }
   const [zona, setZona] = useState("Central");
   const [inmueble, setInmueble] = useState<"" | "casa" | "edificio" | "oficina">("");
   const [arts, setArts] = useState<Art[]>([nuevoArt()]);
-  // Lo que GOMO IA necesita para no equivocarse: piso, ascensor, acceso del camión y foto del artículo
+  // Lo que GOMO IA necesita para no equivocarse: piso, ascensor y acceso del camión. La foto del artículo ya no la toma la caja:
+  // sale del producto del catálogo, que la carga el panel principal
   const [piso, setPiso] = useState("");
   const [ascensor, setAscensor] = useState<null | boolean>(null);
   const [acceso, setAcceso] = useState<"" | "si" | "no" | "limitado">("");
-  const [foto, setFoto] = useState<string | null>(null);
-  const [subiendo, setSubiendo] = useState(false);
   const alto = inmueble === "edificio" || inmueble === "oficina";
-  async function fotoArticulo() {
-    const f = await tomarFoto();
-    if (!f) return;
-    if ("error" in f) { setError(f.error); return; }
-    setSubiendo(true);
-    try { setFoto(await subirFoto(f.base64)); } catch (e: any) { setError(e.message); }
-    setSubiendo(false);
-  }
   const [soloInst, setSoloInst] = useState(false);
   const [fecha, setFecha] = useState(dias[0].iso);
   const [franja, setFranja] = useState(FRANJAS[1]);
@@ -117,10 +111,10 @@ export default function NuevaOrden({ alCrear }: { alCrear?: (o: Orden) => void }
       const o = await api<Orden>("/ordenes", { body: {
         cliente_nombre: c.nombre, cliente_documento: c.documento, cliente_telefono: c.telefono, direccion: c.direccion, referencia: c.referencia, zona,
         articulos: arts.map((a) => ({ precio_id: a.precio_id, tipo: "otro", descripcion: a.descripcion, marca: a.marca, modelo: a.modelo, serial: a.serial,
-          instalar: soloInst ? true : a.instalar })), solo_instalacion: soloInst,
+          instalar: soloInst ? true : a.instalar, producto_id: a.producto_id ?? null })), solo_instalacion: soloInst,
         pago: total > 0 && metodo ? { metodo, referencia: ref } : null, numero_factura: c.numero_factura,
         fecha, franja, acepta_terminos: terminos, tipo_inmueble: inmueble, requiere_inspeccion: conInsp, retirar_residuos: residuos,
-        piso: alto && piso !== "" ? Number(piso) : null, ascensor: alto ? ascensor : null, acceso_camion: soloInst ? "" : acceso, foto_articulo: foto,
+        piso: alto && piso !== "" ? Number(piso) : null, ascensor: alto ? ascensor : null, acceso_camion: soloInst ? "" : acceso,
       } });
       if (alCrear) { alCrear(o); return; }
       nav.back();
@@ -232,11 +226,15 @@ export default function NuevaOrden({ alCrear }: { alCrear?: (o: Orden) => void }
         <BuscarProducto onElegir={(p) => {
           const it = items.find((x) => x.id === p.precio_id);
           setArts(arts.map((x, j) => (j === i ? { ...x, precio_id: it ? it.id : null, cat: it ? it.categoria : OTRO, descripcion: p.nombre || `${p.marca} ${p.modelo}`.trim(),
-            marca: p.marca, modelo: p.modelo, producto: `${p.marca}${p.modelo ? " " + p.modelo : ""}` } : x)));
+            marca: p.marca, modelo: p.modelo, producto: `${p.marca}${p.modelo ? " " + p.modelo : ""}`, producto_id: p.id, foto: p.foto || null } : x)));
         }} />
-        {a.producto ? <Aviso tono="ok" texto={`Del catálogo: ${a.producto}`} /> : null}
+        {a.producto ? (a.foto ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.limaSuave, borderRadius: 10, padding: 8 }}>
+            <Image source={{ uri: fileUrl(a.foto) ?? undefined }} style={{ width: 56, height: 56, borderRadius: 8, backgroundColor: "#fff" }} resizeMode="contain" accessibilityLabel={`Foto de ${a.producto}`} />
+            <Text style={{ flex: 1, fontSize: 14, color: C.texto }}>Del catálogo: <Text style={{ fontWeight: "800" }}>{a.producto}</Text>{"\n"}<Text style={{ color: C.gris, fontSize: 12.5 }}>La orden lleva la foto del catálogo</Text></Text>
+          </View>) : <Aviso tono="ok" texto={`Del catálogo: ${a.producto}`} />) : null}
         <Fila wrap>{[...categorias, OTRO].map((k) => <Opcion key={k} texto={k} activo={a.cat === k}
-          onPress={() => setArts(arts.map((x, j) => (j === i ? { ...x, cat: k, precio_id: null } : x)))} />)}</Fila>
+          onPress={() => setArts(arts.map((x, j) => (j === i ? { ...x, cat: k, precio_id: null, producto: undefined, producto_id: null, foto: null } : x)))} />)}</Fila>
         {a.cat && a.cat !== OTRO ? <Fila wrap>{items.filter((x) => x.categoria === a.cat).map((x) => (
           <Opcion key={x.id} texto={x.nombre} activo={a.precio_id === x.id} onPress={() => setArt(i, "precio_id", x.id)} />))}</Fila> : null}
         {a.cat === OTRO ? <Campo etiqueta="¿Qué es?" value={a.descripcion} onChangeText={(v) => setArt(i, "descripcion", v)} placeholder="Ej. juego de comedor 6 puestos" /> : null}
@@ -256,11 +254,7 @@ export default function NuevaOrden({ alCrear }: { alCrear?: (o: Orden) => void }
         ) : null}
       </View>
     ))}
-    <Fila>
-      <View style={{ flex: 1 }}><Boton titulo="Agregar otro artículo" tipo="secundario" icono="add" onPress={() => setArts([...arts, nuevoArt()])} /></View>
-      <View style={{ flex: 1 }}><Boton titulo={foto ? "Foto lista ✓ (tomar otra)" : "Tomar foto del artículo"} tipo="secundario" icono="camera-outline"
-        onPress={fotoArticulo} cargando={subiendo} /></View>
-    </Fila>
+    <Boton titulo="Agregar otro artículo" tipo="secundario" icono="add" onPress={() => setArts([...arts, nuevoArt()])} />
   </>, (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Text style={{ fontSize: 13, color: C.gris }}>Solo instalación</Text>

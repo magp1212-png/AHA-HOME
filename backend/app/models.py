@@ -725,6 +725,7 @@ class Producto(Base):
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     propuesto: Mapped[bool] = mapped_column(Boolean, default=False)  # lo escribió la caja; espera aprobación del panel
     propuesto_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+    foto: Mapped[str] = mapped_column(String(200), default="")  # foto del producto, la sube el panel; la orden la toma de aquí
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
 
 

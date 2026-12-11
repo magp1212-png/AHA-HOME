@@ -1907,7 +1907,7 @@
     const inpS = "height:38px;border-radius:10px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);padding:0 10px";
     const opcArt = (sel) => `<option value="">Sin precio todavía</option>` + r.articulos.map((a) => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.categoria)} · ${esc(a.nombre)}</option>`).join("");
     const plantilla = "data:text/csv;charset=utf-8," + encodeURIComponent("Categoría;Marca;Modelo;Descripción;Artículo\nRefrigeración;Samsung;RT38K5932SL;Nevera 2 puertas 14 pies;Nevera\nAires acondicionados;LG;S4-Q12JA3WF;Aire split 12.000 BTU inverter;Aire acondicionado 12.000 BTU\n");
-    main.innerHTML += `<p class="total" style="margin-top:-6px">La lista de marcas y modelos que la caja busca en <b>Nueva orden</b>. Cada producto va enlazado a su artículo de la <a href="#precios" style="color:var(--acento)">tabulación de precios</a>: al elegirlo, la caja cobra sola. No depende de ninguna franquicia: se carga la lista de cada aliado y se suma.</p>
+    main.innerHTML += `<p class="total" style="margin-top:-6px">La lista de marcas y modelos que la caja busca en <b>Nueva orden</b>. La <b>foto del producto</b> se carga solo aquí: la caja ya no toma fotos y la orden lleva la del catálogo. Cada producto va enlazado a su artículo de la <a href="#precios" style="color:var(--acento)">tabulación de precios</a>: al elegirlo, la caja cobra sola. No depende de ninguna franquicia: se carga la lista de cada aliado y se suma.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0">
         ${[["activos", `En el catálogo · ${r.activos}`], ["propuestos", `Propuestos por la caja · ${r.propuestos}`], ["inactivos", "Quitados"]].map(([k, t]) => `<button class="btn ${S.catEstado === k ? "pri" : "sec"}" data-ce="${k}">${t}</button>`).join("")}
         <div class="esp"></div><input id="cq" placeholder="Buscar marca, modelo o producto" value="${esc(S.catQ)}" style="${inpS};width:300px">
@@ -1924,11 +1924,12 @@
           <select id="pa" style="${inpS}">${opcArt(null)}</select></div>
         <div style="display:flex;gap:8px;margin-top:8px"><button class="btn pri" id="pg">Agregar</button><button class="btn sec" id="px" style="display:none">Cancelar edición</button></div></div>` : ""}
       <p class="error" id="ce"></p>
-      <div class="tabla"><div class="barra"><b style="flex:1">${r.total} producto(s)${r.total > 500 ? " · se muestran 500: busca para afinar" : ""}</b></div><table><thead><tr><th>Marca</th><th>Modelo</th><th>Producto</th><th>Categoría</th><th>Artículo de precios</th>${S.catEstado === "propuestos" ? "<th>Propuesto por</th>" : ""}${editaPrecios() ? "<th></th>" : ""}</tr></thead><tbody>
-      ${r.productos.map((x, i) => `<tr><td class="nombre">${esc(x.marca)}</td><td>${esc(x.modelo || "—")}</td><td>${esc(x.nombre)}</td><td>${esc(x.categoria)}</td><td>${x.precio_nombre ? esc(x.precio_nombre) : `<span class="est neutro">Sin precio</span>`}</td>
+      <div class="tabla"><div class="barra"><b style="flex:1">${r.total} producto(s)${r.total > 500 ? " · se muestran 500: busca para afinar" : ""}</b></div><table><thead><tr><th>Foto</th><th>Marca</th><th>Modelo</th><th>Producto</th><th>Categoría</th><th>Artículo de precios</th>${S.catEstado === "propuestos" ? "<th>Propuesto por</th>" : ""}${editaPrecios() ? "<th></th>" : ""}</tr></thead><tbody>
+      ${r.productos.map((x, i) => `<tr><td class="cat-foto">${x.foto ? `<img src="${esc(x.foto)}" alt="Foto de ${esc(x.marca)} ${esc(x.modelo)}">` : `<span class="cat-sinfoto">📦</span>`}
+          ${editaPrecios() ? `<label class="cat-fbtn" title="La caja ya no toma fotos: la orden lleva esta">${x.foto ? "Cambiar" : "Subir foto"}<input type="file" accept="image/*" data-fo="${x.id}" style="display:none"></label>${x.foto ? `<button class="cat-fbtn" data-fq="${x.id}">Quitar</button>` : ""}` : ""}</td><td class="nombre">${esc(x.marca)}</td><td>${esc(x.modelo || "—")}</td><td>${esc(x.nombre)}</td><td>${esc(x.categoria)}</td><td>${x.precio_nombre ? esc(x.precio_nombre) : `<span class="est neutro">Sin precio</span>`}</td>
         ${S.catEstado === "propuestos" ? `<td>${esc(x.propuesto_por || "—")}</td>` : ""}
         ${editaPrecios() ? `<td style="white-space:nowrap">${x.propuesto ? `<button class="btn pri" data-ap="${x.id}">Aprobar</button> ` : ""}<button class="btn sec" data-ed="${i}">Editar</button> ${S.catEstado === "inactivos" ? `<button class="btn sec" data-re="${i}">Volver a activar</button>` : `<button class="btn ${x.propuesto ? "pel" : "sec"}" data-qu="${x.id}">${x.propuesto ? "Descartar" : "Quitar"}</button>`}</td>` : ""}</tr>`).join("")
-        || `<tr><td colspan="7" class="total">${S.catEstado === "propuestos" ? "No hay productos propuestos por la caja." : "Nada por aquí."}</td></tr>`}
+        || `<tr><td colspan="8" class="total">${S.catEstado === "propuestos" ? "No hay productos propuestos por la caja." : "Nada por aquí."}</td></tr>`}
       </tbody></table></div>`;
     const err = (e) => ($("#ce").textContent = e.message);
     main.querySelectorAll("[data-ce]").forEach((b) => (b.onclick = () => { S.catEstado = b.dataset.ce; pintar(); }));
@@ -1938,6 +1939,11 @@
     main.querySelectorAll("[data-re]").forEach((b) => (b.onclick = () => { const x = r.productos[b.dataset.re];
       api(`/admin/productos/${x.id}`, { method: "PUT", body: { marca: x.marca, modelo: x.modelo, nombre: x.nombre, categoria: x.categoria, precio_id: x.precio_id, activo: true } }).then(pintar).catch(err); }));
     if (!editaPrecios()) return;
+    main.querySelectorAll("[data-fo]").forEach((inp) => (inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      try { const url = await subirImagen(f); await api(`/admin/productos/${inp.dataset.fo}/foto`, { method: "PUT", body: { foto: url } }); pintar(); } catch (e) { err(e); }
+    }));
+    main.querySelectorAll("[data-fq]").forEach((b) => (b.onclick = () => api(`/admin/productos/${b.dataset.fq}/foto`, { method: "PUT", body: { foto: "" } }).then(pintar).catch(err)));
     let editando = null;
     const val = (k) => $("#" + k).value.trim();
     main.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => { const x = r.productos[b.dataset.ed]; editando = x;
