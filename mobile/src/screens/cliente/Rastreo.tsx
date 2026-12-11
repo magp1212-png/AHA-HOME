@@ -1,11 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Switch, Text, View } from "react-native";
 
 import { api } from "../../api";
 import { useNav } from "../../nav";
 import { FormPago, InspeccionCliente, PagoServicio } from "../../components";
 import { ActaConformidad, AprobarOrden, ProductoDesplegable, ServicioCerrado } from "../../fusion";
+import { marcarCierreVisto } from "./CierreServicio";
 import { HamburguesaCliente, MenuCliente } from "../../menus";
 import type { Orden, Persona } from "../../types";
 import { Aviso, Avatar, Boton, C, Campana, Cargando, Etiqueta, Pantalla, Tarjeta, Texto, Titulo } from "../../ui";
@@ -126,8 +127,14 @@ export default function Rastreo({ id, inicio }: { id: number; inicio?: boolean }
   const [estrellas, setEstrellas] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
 
+  const previo = useRef<string | null>(null);
   const cargar = useCallback(async () => {
-    try { const r = await api<Orden>(`/ordenes/${id}`); setO(r); setEstrellas(r.calificacion ?? 0); } catch (e: any) { setError(e.message); }
+    try {
+      const r = await api<Orden>(`/ordenes/${id}`); setO(r); setEstrellas(r.calificacion ?? 0);
+      // si el servicio se cierra mientras lo mira, se abre la pantalla de cierre para calificar y dejar la reseña
+      if (previo.current && previo.current !== "completado" && r.estado === "completado") { marcarCierreVisto(r.id); nav.push("cierre", { id: r.id }); }
+      previo.current = r.estado;
+    } catch (e: any) { setError(e.message); }
   }, [id]);
   useEffect(() => { cargar(); const t = setInterval(cargar, 20000); return () => clearInterval(t); }, [cargar]);
 
@@ -263,7 +270,17 @@ export default function Rastreo({ id, inicio }: { id: number; inicio?: boolean }
         </View>
       ) : null}
 
-      {o.estado === "completado" ? <><ServicioCerrado o={o} /><Tarjeta>{resena}</Tarjeta></> : null}
+      {o.estado === "completado" ? (
+        <>
+          <ServicioCerrado o={o} />
+          <Tarjeta>
+            <Texto negrita size={16}>{o.calificacion ? `Calificaste a ${o.tecnico?.nombre?.split(" ")[0] ?? "tu profesional"} con ${o.calificacion} ★` : `¿Cómo fue el servicio? Califica a ${o.tecnico?.nombre?.split(" ")[0] ?? "tu profesional"}`}</Texto>
+            {o.comentario ? <Texto gris size={13.5}>«{o.comentario}»</Texto> : null}
+            <Boton titulo={o.calificacion ? (o.comentario ? "Editar mi reseña" : "Escribir mi reseña") : "Calificar y dejar mi reseña"} tipo={o.calificacion ? "secundario" : "naranja"} icono="star"
+              onPress={() => nav.push("cierre", { id: o.id })} />
+          </Tarjeta>
+        </>
+      ) : null}
 
       <Aviso texto={error} />
       {puedeCambiar && !o.pausa?.activa && !o.reprogramar?.puede && o.reprogramar?.motivo ? <Aviso tono="info" texto={o.reprogramar.motivo} /> : null}

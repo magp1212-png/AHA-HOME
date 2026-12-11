@@ -379,6 +379,7 @@ class Orden(Base):
     propina_en: Mapped[dt.datetime | None] = mapped_column(DateTime)
     propina_entregada_en: Mapped[dt.datetime | None] = mapped_column(DateTime)  # en efectivo en mano, o transferida por AHA HOME
     comentario: Mapped[str] = mapped_column(Text, default="")
+    calificacion_etiquetas: Mapped[list | None] = mapped_column(JSON)  # lo que marcó el cliente en la pantalla de cierre (Puntual, Cuidadoso…)
     # Seguimiento de la reseña en el Centro de soporte (1.3.9): las de 1 a 3 estrellas piden contactar al cliente
     resena_atendida: Mapped[bool] = mapped_column(Boolean, default=False)
     resena_nota: Mapped[str] = mapped_column(String(300), default="")

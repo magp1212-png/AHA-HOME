@@ -101,7 +101,7 @@ def resenas(dias: int = 90, user: User = Depends(equipo_resenas), db: Session = 
         t = tecs.get(o.tecnico_id)
         lista.append({"orden_id": o.id, "orden": o.codigo, "fecha": _iso(o.completado_en or o.creado), "cliente": o.cliente_nombre, "cliente_id": o.cliente_id,
                       "tecnico": nombres.get(t.user_id) if t else "—", "tecnico_id": t.id if t else None, "tienda": tiendas.get(o.tienda_id, "—"),
-                      "estrellas": o.calificacion, "comentario": o.comentario or "", "baja": o.calificacion <= 3,
+                      "estrellas": o.calificacion, "comentario": o.comentario or "", "etiquetas": o.calificacion_etiquetas or [], "baja": o.calificacion <= 3,
                       "atendida": o.resena_atendida, "nota": o.resena_nota})
     notas = [x["estrellas"] for x in lista]
     por = defaultdict(list)

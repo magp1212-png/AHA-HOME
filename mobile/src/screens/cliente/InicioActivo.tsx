@@ -282,7 +282,7 @@ export default function InicioActivo({ o, onRefrescar }: { o: Orden | null; onRe
         </View>
 
         {accion && o ? (
-          <Pressable accessibilityRole="button" onPress={() => nav.push("rastreo", { id: o.id })}
+          <Pressable accessibilityRole="button" onPress={() => nav.push(o.estado === "completado" ? "cierre" : "rastreo", { id: o.id })}
             style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.naranja, borderRadius: 18, padding: 14 }}>
             <Ionicons name="alert-circle" size={24} color={C.blanco} />
             <Text style={{ flex: 1, color: C.blanco, fontWeight: "800", fontSize: 14.5 }}>{accion}</Text>

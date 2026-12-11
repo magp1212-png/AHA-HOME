@@ -3967,6 +3967,7 @@
         <small class="total">${x.tecnico_id ? `<a class="enlace" href="#profesional-${x.tecnico_id}">${esc(x.tecnico)}</a>` : esc(x.tecnico)} · ${esc(x.tienda)} · ${fmt("", x.fecha)}</small></div>
         ${x.baja ? `<span class="est ${x.atendida ? "ok" : "mal"}">${x.atendida ? "Atendida" : "Por atender"}</span>` : ""}</div>
       ${x.comentario ? `<p class="sp-texto">«${esc(x.comentario)}»</p>` : `<p class="sp-texto total">Sin comentario.</p>`}
+      ${x.etiquetas?.length ? `<div class="bn-chips">${x.etiquetas.map((t) => `<span class="est ${x.estrellas <= 3 ? "mal" : "ok"}">${esc(t)}</span>`).join("")}</div>` : ""}
       ${x.nota ? `<div class="sp-nota">📝 ${esc(x.nota)}</div>` : ""}
       ${x.baja && !x.atendida ? `<div class="sp-acc"><input class="finp" maxlength="280" placeholder="Qué se hizo: llamamos al cliente, se reprogramó…" data-nota><button class="btn pri chico" data-seg>Registrar seguimiento</button>
         ${x.cliente_id ? `<a class="btn sec chico" href="#cliente-${x.cliente_id}">Ver cliente</a>` : ""}</div>` : ""}</div>`;
@@ -4372,11 +4373,11 @@
           x.base_bs, x.iva_bs, x.total_bs, x.descuento_bs, x.neto_bs, x.comision_bs, x.profesional_bs, x.metodo])));
     } else {
       const r = await api(`/finanzas/exportar-odoo?${q}`);
-      box.innerHTML = `<div class="tabla"><div class="barra"><b style="flex:1">${r.filas.length} línea(s) de factura</b><span class="total">una fila por concepto · precios con IVA incluido</span></div><div class="fo-scroll"><table><thead><tr><th>Referencia <span class="total">· factura y fecha</span></th>
+      box.innerHTML = `<div class="tabla"><div class="barra"><b style="flex:1">${r.filas.length} línea(s) de factura</b><span class="total">solo órdenes completadas (por día de cierre) · una fila por concepto · precios con IVA incluido</span></div><div class="fo-scroll"><table><thead><tr><th>Referencia <span class="total">· factura y fecha</span></th>
         <th>Cliente <span class="total">· cédula o RIF</span></th><th>Producto</th><th>Descripción</th><th class="num">Precio con IVA</th><th>Impuesto</th><th class="num">Comisión AHA</th><th class="num">Profesional</th><th>Proveedor (ref.)</th></tr></thead>
         <tbody>${r.filas.map((x) => `<tr class="${x.primera ? "fo-nueva" : ""}"><td><span class="nombre">${esc(x.referencia)}</span><div class="total">${esc(x.factura || "sin n.º fiscal")} · ${esc(x.fecha)}</div></td><td>${esc(x.cliente_ref)} · ${esc(x.cliente)}<div class="total">${x.cliente_vat ? esc(x.cliente_vat) : `<span style="color:#E5484D">falta la cédula o RIF</span>`}</div></td>
           <td><code>${esc(x.producto)}</code></td><td>${esc(x.descripcion)}</td><td class="num">${usd(x.precio_con_iva)}</td><td>${esc(x.impuesto)}</td><td class="num">${usd(x.comision_aha)}</td><td class="num">${usd(x.parte_profesional)}</td><td>${esc(x.profesional_ref || "—")}</td></tr>`).join("")
-          || `<tr><td colspan="9" class="total">No hay facturas en este período.</td></tr>`}</tbody></table></div></div>`;
+          || `<tr><td colspan="9" class="total">No hay órdenes completadas en este período. Las órdenes en proceso, canceladas o con entrega fallida no se envían a Odoo.</td></tr>`}</tbody></table></div></div>`;
       $("#lcsv").onclick = () => descargarCSV(`aha-home-odoo-facturas-${S.finDesde}-a-${S.finHasta}.csv`, [["name", "ref", "invoice_date", "partner_id/ref", "partner_id/name", "partner_id/vat", "invoice_line_ids/product_id/default_code",
         "invoice_line_ids/name", "invoice_line_ids/quantity", "invoice_line_ids/price_unit", "invoice_line_ids/tax_ids", "currency_id", "x_tasa_bcv", "x_comision_aha", "x_parte_profesional", "x_profesional_ref"]]
         .concat(r.filas.map((x) => [x.primera ? x.factura : "", x.primera ? x.referencia : "", x.primera ? x.fecha : "", x.primera ? x.cliente_ref : "", x.primera ? x.cliente : "", x.primera ? x.cliente_vat : "",

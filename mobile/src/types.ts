@@ -57,7 +57,7 @@ export type Orden = {
   eventos?: { estado: string; texto: string | null; nota: string; fecha: string | null }[];
   creado?: string | null; creado_por?: string | null; cobrado_por?: string | null; instalador?: Persona | null;
   compra?: { factura: string | null; numero_factura: string; fecha_compra: string | null };
-  comentario?: string | null; retirado_en?: string | null; completado_en?: string | null;
+  comentario?: string | null; calificacion_etiquetas?: string[]; retirado_en?: string | null; completado_en?: string | null;
 };
 
 export type CuentaPago = { banco: string; tipo: string; numero: string; titular: string; cedula: string; pago_movil_telefono: string;

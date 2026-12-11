@@ -23,6 +23,7 @@ import InicioCliente from "./src/screens/cliente/InicioCliente";
 import MisEquipos from "./src/screens/cliente/MisEquipos";
 import ChatOrden from "./src/screens/Chat";
 import Rastreo from "./src/screens/cliente/Rastreo";
+import CierreServicio from "./src/screens/cliente/CierreServicio";
 import Reprogramar from "./src/screens/cliente/Reprogramar";
 import Inicio from "./src/screens/Inicio";
 import MiCuenta from "./src/screens/MiCuenta";
@@ -81,6 +82,7 @@ function Router() {
           case "misEquipos": return <MisEquipos />;
           case "chat": return <ChatOrden id={p.id} />;
           case "rastreo": return <Rastreo id={p.id} />;
+          case "cierre": return <CierreServicio id={p.id} />;
           case "reprogramar": return <Reprogramar id={p.id} />;
           case "caja": return <CajaInicio />;
           case "nuevaOrden": return <NuevaOrden />;

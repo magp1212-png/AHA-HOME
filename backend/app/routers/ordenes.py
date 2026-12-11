@@ -399,9 +399,27 @@ def reprogramar(orden_id: int, body: Reprogramar, user: User = Depends(require("
     return svc.vista(o, user.rol)
 
 
+# lo que el cliente puede marcar en la pantalla de cierre, además de las estrellas y su reseña
+ETIQUETAS_BUENAS = ("Puntual", "Cuidadoso con mi casa", "Dejó todo limpio", "Amable", "Explicó el funcionamiento", "Trabajo impecable")
+ETIQUETAS_MEJORA = ("Llegó tarde", "Dejó sucio", "Poco cuidadoso", "No explicó", "Trato poco amable", "El equipo quedó mal instalado")
+
+
 class Calificar(BaseModel):
     estrellas: int = Field(ge=1, le=5)
     comentario: str = Field(default="", max_length=1000)
+    etiquetas: list[str] | None = Field(default=None, max_length=12)  # None = sin cambio (la app de versiones anteriores no lo envía)
+
+    @field_validator("etiquetas")
+    @classmethod
+    def _e(cls, v):
+        if v is not None and any(x not in ETIQUETAS_BUENAS + ETIQUETAS_MEJORA for x in v):
+            raise ValueError("etiqueta desconocida")
+        return v
+
+
+@router.get("/calificacion/opciones")
+def opciones_calificacion(user: User = Depends(current_user)):
+    return {"buenas": list(ETIQUETAS_BUENAS), "mejorar": list(ETIQUETAS_MEJORA)}
 
 
 @router.post("/ordenes/{orden_id}/calificar")
@@ -409,10 +427,17 @@ def calificar(orden_id: int, body: Calificar, user: User = Depends(require("clie
     o = obtener(db, orden_id, user)
     # se califica en la pantalla de cierre, junto al código (con la cuadrilla en casa) o después de completado
     svc.exigir_estado(o, "en_progreso", "completado")
-    nueva = o.calificacion is None
-    o.calificacion, o.comentario = body.estrellas, body.comentario.strip()
-    if nueva and body.estrellas <= 3:  # reseña baja: el Centro de soporte la ve y contacta al cliente
+    antes = o.calificacion
+    o.calificacion = body.estrellas
+    # con solo las estrellas (al tocarlas junto al código) no se borra la reseña ya escrita
+    if body.comentario.strip() or body.etiquetas is not None:
+        o.comentario = body.comentario.strip()
+    if body.etiquetas is not None:
+        o.calificacion_etiquetas = list(dict.fromkeys(body.etiquetas))
+    # reseña baja (nueva, o que bajó de 4-5 a 1-3): el Centro de soporte la ve y contacta al cliente
+    if body.estrellas <= 3 and (antes is None or antes > 3):
         from ..avisos_soporte import avisar_soporte
+        o.resena_atendida = False
         avisar_soporte(db, f"Reseña de {body.estrellas} ★ en {o.codigo}", f"{o.cliente_nombre}: {o.comentario or 'sin comentario'}"[:200], o.id, o.tienda_id)
     db.commit()
     return svc.vista(o, user.rol)

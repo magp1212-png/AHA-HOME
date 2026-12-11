@@ -421,7 +421,7 @@ def vista(orden: Orden, rol: str) -> dict:
         "checklist_requerido": list(requeridos(orden)[0]), "fotos_requeridas": list(requeridos(orden)[1]),
         "retirado_en": _iso(orden.retirado_en), "completado_en": _iso(orden.completado_en),
         "checklist": orden.checklist or {}, "fotos": orden.fotos or {},
-        "calificacion": orden.calificacion, "comentario": orden.comentario,
+        "calificacion": orden.calificacion, "comentario": orden.comentario, "calificacion_etiquetas": orden.calificacion_etiquetas or [],
         "inspeccion": {"requerida": orden.requiere_inspeccion, "fecha": orden.inspeccion_fecha, "franja": orden.inspeccion_franja,
                        "costo": dinero(_insp(orden)), "pagada_en_tienda": orden.inspeccion_centavos > 0},
         "residuos": {"retirar": orden.retirar_residuos is not False, "aplica": orden.tipo_servicio != "traslado",
