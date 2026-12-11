@@ -32,6 +32,8 @@ CATALOGO: dict[str, dict] = {
 }
 EJEMPLOS = {"codigo": "ORD-2612-000123", "fecha": "2026-12-05", "franja": "8:00 a 12:00", "equipo": "Carlos y Luis", "total": "85,00",
             "detalle": "Instalación · Aire 12.000 BTU · 2026-12-05 8:00 a 12:00 · Av. Urdaneta", "tienda": "Damasco San Martín", "grupo": "Grupo A"}
+# Tipo de cada aviso en la bandeja de la app (el título se puede editar, así que no se deduce de él)
+TIPO = {"presupuesto_listo": "alerta", "listo_instalar": "alerta", "bienvenida_profesional": "cuenta"}
 VAR = re.compile(r"\{(\w+)\}")
 
 
@@ -55,4 +57,4 @@ def aviso(db: Session, user_id: int | None, clave: str, orden_id: int | None = N
     if not user_id:
         return
     titulo, texto = textos(db, clave)
-    notificar(db, user_id, rellenar(titulo, v)[:120], rellenar(texto, v)[:400], orden_id)
+    notificar(db, user_id, rellenar(titulo, v)[:120], rellenar(texto, v)[:400], orden_id, tipo=TIPO.get(clave, "orden"))

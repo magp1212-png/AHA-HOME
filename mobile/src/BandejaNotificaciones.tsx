@@ -9,7 +9,9 @@ import { api } from "./api";
 import { alCambiarAvisos, avisosCambiaron, registrarBandeja } from "./avisosBus";
 import { Aviso, C, Cargando, Texto } from "./ui";
 
-export type Notif = { id: number; titulo: string; texto: string; orden_id: number | null; leida: boolean; fecha: string };
+export type TipoNotif = "orden" | "pago" | "alerta" | "promo" | "cuenta" | "equipo";
+export type Notif = { id: number; titulo: string; texto: string; orden_id: number | null; leida: boolean; fecha: string;
+  orden_codigo?: string | null; tipo?: TipoNotif; destacada?: boolean; codigo?: string };
 
 const hace = (f: string) => {
   const m = Math.round((Date.now() - new Date(f).getTime()) / 60000);
@@ -62,7 +64,13 @@ export function useNotificaciones() {
     api(`/notificaciones/${n.id}/leer`, { body: {} }).then(avisosCambiaron).catch(() => {});
     setLista((l) => l?.map((x) => (x.id === n.id ? { ...x, leida: true } : x)) ?? null);
   }
-  return { lista, error, cargar, leerTodas, leer };
+  /** Archiva (o recupera, con «Deshacer») un aviso. Archivar también lo marca como leído. */
+  function archivar(n: Notif, archivada = true) {
+    setLista((l) => (archivada ? l?.filter((x) => x.id !== n.id) ?? null
+      : l ? [...l.filter((x) => x.id !== n.id), n].sort((a, b) => b.id - a.id) : null));
+    api(`/notificaciones/${n.id}/archivar`, { body: { archivada } }).then(avisosCambiaron).catch((e: any) => { setError(e.message); cargar(); });
+  }
+  return { lista, error, cargar, leerTodas, leer, archivar, setLista };
 }
 
 /** Bandeja lateral de la estación de caja. Mientras está montada, la campana y «Notificaciones» del menú la abren. */

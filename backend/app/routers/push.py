@@ -97,7 +97,7 @@ def enviar(db: Session, c: CampanaPush) -> None:
     sonido = publicada(db)["push"]["sonido"]
     texto, mensajes = cuerpo(c), []
     for u in gente:
-        db.add(Notificacion(user_id=u.id, titulo=c.titulo[:120], texto=texto[:400]))
+        db.add(Notificacion(user_id=u.id, titulo=c.titulo[:120], texto=texto[:400], tipo="promo"))
         if u.push_token:
             mensajes.append(_mensaje(u.push_token, c.titulo, texto, data, sonido))
     c.personas, c.telefonos, c.estado, c.enviada_en = len(gente), len(mensajes), "enviada", ahora()

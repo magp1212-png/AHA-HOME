@@ -481,6 +481,10 @@ class Notificacion(Base):
     orden_id: Mapped[int | None] = mapped_column(ForeignKey("ordenes.id"))
     leida: Mapped[bool] = mapped_column(Boolean, default=False)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    # Tipo para el ícono y los filtros de la bandeja de la app: orden, pago, alerta, promo, cuenta o equipo.
+    # Vacío en los avisos viejos: se deduce del título al leerlos (notificar.clasificar).
+    tipo: Mapped[str] = mapped_column(String(12), default="")
+    archivada: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 # Expediente que se arma en la oficina al registrar al técnico o ayudante

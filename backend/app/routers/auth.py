@@ -344,9 +344,35 @@ def cambiar_contrasena(body: CambioClave, user: User = Depends(current_user), db
 
 @router.get("/notificaciones")
 def notificaciones(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    ns = db.scalars(select(Notificacion).where(Notificacion.user_id == user.id).order_by(Notificacion.id.desc()).limit(50)).all()
-    return [{"id": n.id, "titulo": n.titulo, "texto": n.texto, "orden_id": n.orden_id, "leida": n.leida,
-             "fecha": n.creado.isoformat() + "Z"} for n in ns]
+    from ..notificar import clasificar, destacar
+    ns = db.scalars(select(Notificacion).where(Notificacion.user_id == user.id, Notificacion.archivada.is_not(True))
+                    .order_by(Notificacion.id.desc()).limit(50)).all()
+    ids = {n.orden_id for n in ns if n.orden_id}
+    cod_orden = dict(db.execute(select(Orden.id, Orden.codigo).where(Orden.id.in_(ids))).all()) if ids else {}
+    salida = []
+    for n in ns:
+        dest, codigo = destacar(n.titulo, n.texto)
+        salida.append({"id": n.id, "titulo": n.titulo, "texto": n.texto, "orden_id": n.orden_id, "orden_codigo": cod_orden.get(n.orden_id),
+                       "leida": n.leida, "tipo": n.tipo or clasificar(n.titulo, n.texto), "destacada": dest, "codigo": codigo,
+                       "fecha": n.creado.isoformat() + "Z"})
+    return salida
+
+
+class ArchivarIn(BaseModel):
+    archivada: bool = True
+
+
+@router.post("/notificaciones/{nid}/archivar")
+def archivar(nid: int, body: ArchivarIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """La app archiva un aviso deslizándolo (y lo recupera con «Deshacer»). Archivar también lo marca como leído."""
+    n = db.get(Notificacion, nid)
+    if not n or n.user_id != user.id:
+        raise HTTPException(404, "Aviso no encontrado")
+    n.archivada = body.archivada
+    if body.archivada:
+        n.leida = True
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/notificaciones/{nid}/leer")
@@ -355,6 +381,17 @@ def leer_una(nid: int, user: User = Depends(current_user), db: Session = Depends
     if not n or n.user_id != user.id:
         raise HTTPException(404, "Aviso no encontrado")
     n.leida = True
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/notificaciones/{nid}/no-leida")
+def no_leida(nid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """«Deshacer» en la app después de marcar como leído."""
+    n = db.get(Notificacion, nid)
+    if not n or n.user_id != user.id:
+        raise HTTPException(404, "Aviso no encontrado")
+    n.leida = False
     db.commit()
     return {"ok": True}
 
