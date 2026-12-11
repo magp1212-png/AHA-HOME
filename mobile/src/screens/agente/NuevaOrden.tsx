@@ -277,8 +277,13 @@ export default function NuevaOrden({ alCrear }: { alCrear?: (o: Orden) => void }
       <>
         <Texto negrita size={14}>Total a cobrar</Texto>
         <MontoDual usd={total} tasa={tasa} size={24} negrita moneda={moneda} />
-        <Texto negrita size={13}>Métodos en {moneda === "Bs" ? "bolívares" : "dólares"}</Texto>
-        <Fila wrap>{metodos.filter((m) => monedaDe(m.id) === moneda).map((m) => <Opcion key={m.id} texto={m.texto} activo={metodo === m.id} onPress={() => elegirMetodo(m.id)} />)}</Fila>
+        {/* los nueve métodos siempre a la vista, en dos grupos; al elegir uno, la moneda del cobro cambia sola */}
+        {(["Bs", "USD"] as const).map((mo) => (
+          <View key={mo} style={{ gap: 6 }}>
+            <Texto negrita size={13}>{mo === "Bs" ? "En bolívares" : "En dólares"}</Texto>
+            <Fila wrap>{metodos.filter((m) => monedaDe(m.id) === mo).map((m) => <Opcion key={m.id} texto={m.texto} activo={metodo === m.id} onPress={() => elegirMetodo(m.id)} />)}</Fila>
+          </View>
+        ))}
         {metodo ? <Aviso tono="info" texto={`Se cobra en ${monedaDe(metodo) === "Bs" ? "bolívares" : "dólares"}: ${cobroTexto}`} /> : null}
         <Campo etiqueta="Referencia, lote o número de aprobación" value={ref} onChangeText={setRef} />
       </>
