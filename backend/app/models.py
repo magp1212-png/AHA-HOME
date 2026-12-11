@@ -810,7 +810,7 @@ class CampanaPush(Base):
     destino: Mapped[str] = mapped_column(String(10), default="avisos")  # avisos | inicio | enlace (qué abre al tocarla)
     enlace: Mapped[str] = mapped_column(String(300), default="")
     programada_para: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)  # UTC
-    estado: Mapped[str] = mapped_column(String(12), default="programada")  # programada | enviada | cancelada
+    estado: Mapped[str] = mapped_column(String(12), default="programada")  # por_aprobar | programada | enviada | cancelada | rechazada
     personas: Mapped[int] = mapped_column(Integer, default=0)   # a cuántas personas les quedó en la bandeja
     telefonos: Mapped[int] = mapped_column(Integer, default=0)  # cuántos teléfonos con avisos activados
     errores: Mapped[int] = mapped_column(Integer, default=0)    # teléfonos que Expo rechazó (app desinstalada, etc.)
@@ -907,6 +907,13 @@ class InterfazVersion(Base):
     nota: Mapped[str] = mapped_column(String(120), default="")
     creado_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: ahora())
+    # Aprobación (1.3.9): Marketing envía el borrador; el CEO o quien tenga «aprobar_diseno» lo aprueba o lo rechaza.
+    revision: Mapped[str] = mapped_column(String(12), default="")  # "" | pendiente | aprobada (aprobada = espera su hora)
+    programada_para: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)  # UTC; vacío = al aprobar
+    enviado_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+    enviado_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    revisado_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+    motivo: Mapped[str] = mapped_column(String(200), default="")  # por qué se rechazó la última vez
 
 
 class ArchivoFoto(Base):

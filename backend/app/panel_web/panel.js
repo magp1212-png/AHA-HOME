@@ -2573,17 +2573,25 @@
     S.disVista = S.disVista || "portada"; S.disSec = S.disSec || "marca";
     const D = S.dis.borrador;
     const sec = (k, t) => `<button class="${S.disSec === k ? "on" : ""}" data-ds="${k}">${t}</button>`;
-    main.innerHTML += `<div class="dis-estado ${S.dis.hay_cambios ? "pend" : ""}">
+    const R = S.dis.revision || {}, ap = S.dis.puede_aprobar, hora = (x) => x ? new Date(x).toLocaleString("es-VE", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+    // Flujo de aprobación (1.3.9): Marketing prepara y envía; el CEO (o quien él designe) aprueba, devuelve o programa
+    const revBar = R.estado === "pendiente" ? `<div class="dis-rev pend"><span class="dr-ic">⏳</span><div><b>${esc(R.enviado_por || "Marketing")} envió «${esc(R.nota)}» para aprobar</b><small>${R.programada_para ? "Pide publicarlo el " + hora(R.programada_para) : "Pide publicarlo al aprobarlo"} · enviado ${fmt("", R.enviado_en)}</small></div>
+        ${ap ? `<input class="finp" id="drmot" placeholder="Qué cambiar, si lo devuelves"><button class="btn sec" id="drno">Devolver</button><button class="btn pri" id="drsi">✓ Aprobar${R.programada_para ? " y programar" : " y publicar"}</button>` : `<span class="total">Esperando al CEO</span>`}</div>`
+      : R.estado === "aprobada" ? `<div class="dis-rev ok"><span class="dr-ic">🗓</span><div><b>Programado: «${esc(R.nota)}» sale en la app el ${hora(R.programada_para)}</b><small>Aprobó ${esc(R.revisado_por || "")}. Si cambias el borrador, hay que volver a aprobarlo.</small></div>${ap ? `<button class="btn sec" id="drcan">Cancelar programación</button>` : ""}</div>`
+      : R.motivo ? `<div class="dis-rev mal"><span class="dr-ic">↩</span><div><b>Te lo devolvieron con cambios</b><small>${esc(R.revisado_por || "")}: ${esc(R.motivo)}</small></div></div>` : "";
+    main.innerHTML += revBar + `<div class="dis-estado ${S.dis.hay_cambios ? "pend" : ""}">
         <div><b>${S.dis.hay_cambios ? "● Tienes cambios sin publicar" : "✓ La app muestra la versión publicada"}</b><span class="total"> · ${S.dis.version ? "Versión publicada #" + S.dis.version : "La app usa el diseño de fábrica"}. Los cambios llegan a la app al publicarlos, sin publicar una app nueva.</span>${S.dis.tema_hoy ? `<div class="tm-hoy">${(DECOR[S.dis.tema_hoy.decoracion] || DECOR.ninguna)[1]} Hoy la app muestra el tema <b>${esc(S.dis.tema_hoy.nombre)}</b> (hasta el ${fechaCorta(S.dis.tema_hoy.cada_ano ? S.dis.tema_hoy.hasta.slice(5) : S.dis.tema_hoy.hasta)})</div>` : ""}</div>
-        <div class="fin-acc"><button class="btn sec" id="dgu">Guardar borrador</button>${S.dis.hay_cambios ? `<button class="btn sec" id="dde">Descartar cambios</button>` : ""}<button class="btn pri" id="dpu" ${S.dis.hay_cambios ? "" : "disabled"}>Publicar en la app</button></div></div>
+        <div class="fin-acc"><button class="btn sec" id="dgu">Guardar borrador</button>${S.dis.hay_cambios ? `<button class="btn sec" id="dde">Descartar cambios</button>` : ""}<button class="btn pri" id="dpu" ${S.dis.hay_cambios && R.estado !== "pendiente" ? "" : "disabled"}>${ap ? "Publicar o programar…" : "Enviar a aprobación…"}</button></div></div>
       <div class="dis">
         <div class="dis-edit">
-          <div class="tabs">${sec("marca", "Marca y colores")}${sec("portada", "Portada")}${sec("menus", "Menús")}${sec("inicio", "Inicio")}${sec("temas", "Temas de temporada")}${sec("push", "Notificaciones push")}${sec("aviso", "Aviso")}${sec("historial", "Historial")}</div>
+          <div class="tabs">${sec("marca", "Marca y colores")}${sec("portada", "Portada")}${sec("menus", "Menús")}${sec("inicio", "Inicio")}${sec("temas", "Temas de temporada")}${sec("push", "Notificaciones push")}${sec("aviso", "Aviso")}${sec("calendario", "📅 Calendario")}${sec("plantillas", "✨ Plantillas")}${sec("historial", "Historial")}</div>
           <div id="dform"></div>
         </div>
         <div class="dis-prev"><div class="tabs chica">${VISTAS.map(([k, t]) => `<button class="${S.disVista === k ? "on" : ""}" data-dv="${k}">${t}</button>`).join("")}</div>
           <div class="telefono"><div class="tel-isla"></div><div class="tel-pantalla" id="dprev"></div></div>
-          <div class="total" style="text-align:center;margin-top:8px">Vista previa del borrador · se actualiza mientras escribes</div><div class="total" id="dprevtema" style="text-align:center;margin-top:4px"></div></div>
+          <div class="total" style="text-align:center;margin-top:8px">Vista previa del borrador · se actualiza mientras escribes</div><div class="total" id="dprevtema" style="text-align:center;margin-top:4px"></div>
+          <button class="btn sec" id="dtres" style="margin:10px auto 0;display:block">📱📱📱 Ver cliente, profesional y caja a la vez</button>
+          <div id="dcontraste"></div></div>
       </div>`;
     main.querySelectorAll("[data-ds]").forEach((b) => (b.onclick = () => { S.disSec = b.dataset.ds; if (b.dataset.ds === "menus" && !["cliente", "cliente_lateral", "tecnico"].includes(S.disVista)) S.disVista = "cliente"; if (b.dataset.ds === "portada") S.disVista = "portada"; if (b.dataset.ds === "push") S.disVista = "push"; else if (S.disVista === "push") S.disVista = "cliente"; pintar(true); }));
     main.querySelectorAll("[data-dv]").forEach((b) => (b.onclick = () => { S.disVista = b.dataset.dv; vistaPrevia(D); main.querySelectorAll("[data-dv]").forEach((x) => x.classList.toggle("on", x === b)); }));
@@ -2591,19 +2599,63 @@
     $("#dgu").onclick = async () => { await guardar(); pintar(true); };
     const de = $("#dde"); if (de) de.onclick = async () => { S.dis = await api("/admin/interfaz/descartar", { body: {} }); pintar(true); };
     $("#dpu").onclick = () => publicarDiseno(guardar);
+    $("#dtres").onclick = () => tresApps(D);
+    if ($("#drsi")) { $("#drsi").onclick = async () => { await guardar(); S.dis = await api("/admin/interfaz/aprobar", { body: {} }); toastPush("Aprobado"); pintar(true); };
+      $("#drno").onclick = async () => { const motivo = $("#drmot").value.trim(); if (!motivo) { $("#drmot").focus(); $("#drmot").placeholder = "Escribe qué hay que cambiar"; return; } S.dis = await api("/admin/interfaz/rechazar", { body: { motivo } }); pintar(true); }; }
+    if ($("#drcan")) $("#drcan").onclick = async () => { S.dis = await api("/admin/interfaz/rechazar", { body: { motivo: "Se canceló la publicación programada" } }); pintar(true); };
     formDiseno(D, () => { S.dis.hay_cambios = true; $("#dpu").disabled = false; $(".dis-estado").classList.add("pend"); $(".dis-estado b").textContent = "● Tienes cambios sin publicar"; vistaPrevia(D); });
     vistaPrevia(D);
   }
   function publicarDiseno(guardar) {
     document.querySelector(".cajon")?.remove();
+    const ap = S.dis.puede_aprobar, hoy = S.dis.hoy || hoyLocal();
     const c = document.createElement("div"); c.className = "cajon";
     c.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><span class="total">Diseño de la app</span><button class="btn sec" id="cer">✕</button></div>
-      <h2 style="margin-top:8px">Publicar en la app</h2><div class="total">La próxima vez que cada persona abra la app verá el diseño nuevo. Queda en el historial y puedes volver atrás cuando quieras.</div>
-      <label class="flab">¿Qué cambiaste? (para el historial)</label><input id="dnota" class="finp" placeholder="Ej. Aviso de feriado y menú más corto">
-      <div style="margin-top:18px;display:flex;gap:8px"><button class="btn pri" id="dok">Publicar ahora</button><button class="btn sec" id="dno">Cancelar</button></div><p class="error" id="derr"></p>`;
+      <h2 style="margin-top:8px">${ap ? "Publicar en la app" : "Enviar a aprobación"}</h2>
+      <div class="total">${ap ? "La próxima vez que cada persona abra la app verá el diseño nuevo. Queda en el historial y puedes volver atrás cuando quieras." : "El CEO (o la persona que él designó) lo revisa: si lo aprueba sale en la app en la fecha que pidas; si no, te lo devuelve con lo que hay que cambiar."}</div>
+      <label class="flab">¿Qué cambiaste? (para el historial)</label><input id="dnota" class="finp" placeholder="Ej. Tema de Navidad y aviso de feriado">
+      <label class="flab">¿Cuándo sale en la app?</label>
+      <div class="fin-acc"><label class="chipsel"><input type="radio" name="dcu" value="ya" checked> ${ap ? "Ahora mismo" : "Apenas lo aprueben"}</label><label class="chipsel"><input type="radio" name="dcu" value="prog"> En una fecha y hora</label></div>
+      <div id="dprog" class="fila2" hidden><input type="date" class="finp" id="dfe" min="${hoy}" value="${hoy}"><input type="time" class="finp" id="dho" value="08:00"></div>
+      <div class="total" id="dprogt" hidden>Se publica sola a esa hora (hora de Caracas). Ideal para que el tema de temporada salga justo el día.</div>
+      <div style="margin-top:18px;display:flex;gap:8px"><button class="btn pri" id="dok">${ap ? "Publicar" : "Enviar a aprobación"}</button><button class="btn sec" id="dno">Cancelar</button></div><p class="error" id="derr"></p>`;
     document.body.appendChild(c);
+    c.querySelectorAll('[name="dcu"]').forEach((r) => (r.onchange = () => { const prog = c.querySelector('[name="dcu"]:checked').value === "prog"; $("#dprog").hidden = $("#dprogt").hidden = !prog;
+      $("#dok").textContent = ap ? (prog ? "Programar" : "Publicar") : "Enviar a aprobación"; }));
     $("#cer").onclick = $("#dno").onclick = () => c.remove();
-    $("#dok").onclick = async () => { try { await guardar(); S.dis = await api("/admin/interfaz/publicar", { body: { nota: $("#dnota").value } }); c.remove(); pintar(true); } catch (e) { $("#derr").textContent = e.message; } };
+    $("#dok").onclick = async () => {
+      const prog = c.querySelector('[name="dcu"]:checked').value === "prog", cuando = prog ? `${$("#dfe").value}T${$("#dho").value}` : "";
+      try { await guardar(); S.dis = await api(ap ? "/admin/interfaz/publicar" : "/admin/interfaz/enviar", { body: { nota: $("#dnota").value, cuando } }); c.remove();
+        toastPush(ap ? (prog ? "Programado" : "Publicado en la app") : "Enviado: te avisamos cuando lo aprueben"); pintar(true); } catch (e) { $("#derr").textContent = e.message; }
+    };
+  }
+  // ---------- Contraste de colores (1.3.9): que los textos se lean bien con los colores elegidos ----------
+  function luminancia(hex) {
+    const v = String(hex || "#000000").replace("#", ""); const ch = [0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  }
+  const contraste = (a, b) => { const [x, y] = [luminancia(a), luminancia(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  function contrasteHTML(c, titulo) {
+    const pares = [["Texto blanco sobre el azul principal", "#FFFFFF", c.marino, "encabezados y botones azules"], ["Azul sobre el acento lima", c.marino, c.lima, "botones lima y etiquetas"],
+      ["Texto blanco sobre el naranja", "#FFFFFF", c.naranja, "botones de acción"], ["Azul sobre el fondo", c.marino, c.fondo, "títulos de las pantallas"], ["Texto blanco sobre tarjetas oscuras", "#FFFFFF", c.oscuro, "tarjetas del profesional"]];
+    const filas = pares.map(([t, fg, bg, uso]) => { const r = contraste(fg, bg), [cl, tx] = r >= 4.5 ? ["ok", "Se lee bien"] : r >= 3 ? ["pend", "Solo para letras grandes"] : ["mal", "Poco legible"];
+      return `<div class="ct-f"><span class="ct-m" style="background:${bg};color:${fg}">Aa</span><div><b>${t}</b><small>${uso}</small></div><span class="est ${cl}">${tx} · ${r.toFixed(1)}:1</span></div>`; });
+    const malos = pares.filter(([, fg, bg]) => contraste(fg, bg) < 3).length;
+    return `<div class="contraste"><div class="ct-cab"><b>Contraste${titulo ? " · " + esc(titulo) : ""}</b><span class="total">${malos ? `⚠ ${malos} combinación(es) difícil(es) de leer` : "✓ Todo se lee bien"}</span></div>${filas.join("")}
+      <div class="total" style="margin-top:6px">Se mide como lo pide la norma de accesibilidad WCAG: 4,5:1 o más para textos normales y 3:1 para letras grandes.</div></div>`;
+  }
+  // ---------- Las tres apps a la vez: cliente, profesional y caja con el borrador ----------
+  function tresApps(D) {
+    document.querySelector(".tres-velo")?.remove();
+    const v = document.createElement("div"); v.className = "tres-velo";
+    v.innerHTML = `<div class="tres"><div class="tres-cab"><b>Así se verá en las tres apps</b><span class="total">Borrador${S.disTemaVer ? " · con el tema que estás viendo" : ""}</span><button class="btn sec" id="trx">✕ Cerrar</button></div>
+      <div class="tres-tels">${[["cliente", "App del cliente"], ["tecnico", "App del profesional"], ["caja", "Estación de caja"]].map(([k, t]) => `<div><div class="telefono"><div class="tel-isla"></div><div class="tel-pantalla" id="tres-${k}"></div></div><div class="tres-t">${t}</div></div>`).join("")}</div></div>`;
+    document.body.appendChild(v);
+    ["cliente", "tecnico", "caja"].forEach((k) => vistaPrevia(D, k, $("#tres-" + k)));
+    const cerrar = () => { v.remove(); document.removeEventListener("keydown", esc_); };
+    const esc_ = (e) => { if (e.key === "Escape") cerrar(); };
+    document.addEventListener("keydown", esc_);
+    $("#trx").onclick = cerrar; v.onclick = (e) => { if (e.target === v) cerrar(); };
   }
   // emojis completos (banderas y emojis con variante no se parten)
   const grafemas = (t) => (window.Intl?.Segmenter ? [...new Intl.Segmenter("es", { granularity: "grapheme" }).segment(t)].map((x) => x.segment) : [...t]).filter((x) => x.trim() && x !== "\uFE0F");
@@ -2711,7 +2763,7 @@
   const TIPOS_PUSH = [["aha", "📣", "Mensaje de AHA HOME"], ["aliado", "🤝", "Publicidad de aliado"], ["promo", "🎟️", "Código promocional"], ["otro", "✉️", "Otro"]];
   const tipoPush = (k) => TIPOS_PUSH.find((x) => x[0] === k) || TIPOS_PUSH[3];
   const cuerpoPush = (B) => { let t = B.texto; if (B.tipo === "promo" && B.codigo) { t += ` Código: ${B.codigo.toUpperCase()}`; if (B.vence) t += ` (válido hasta el ${fmt("", B.vence)})`; t += "."; } return t; };
-  const ESTADO_PUSH = { programada: ["pend", "Programada"], enviada: ["ok", "Enviada"], cancelada: ["", "Cancelada"] };
+  const ESTADO_PUSH = { por_aprobar: ["pend", "Por aprobar"], programada: ["pend", "Programada"], enviada: ["ok", "Enviada"], cancelada: ["", "Cancelada"], rechazada: ["mal", "Devuelta"] };
   const nPers = (n) => `${n} ${n === 1 ? "persona" : "personas"}`, nTel = (n) => `${n} ${n === 1 ? "teléfono" : "teléfonos"}`;
   const ahoraCaracas = () => new Date(Date.now() - 4 * 3600e3).toISOString();
   function borradorPush() {
@@ -2723,7 +2775,7 @@
     D.push = D.push || JSON.parse(JSON.stringify(S.dis.defecto.push));
     if (!S.push) { f.innerHTML = `<div class="total">Cargando…</div>`; try { S.push = await api("/admin/push"); } catch (e) { f.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; } }
     const sub = (k, t) => `<button class="${S.pushSub === k ? "on" : ""}" data-ps="${k}">${t}</button>`;
-    const cab = `<div class="tabs chica" style="margin-bottom:10px">${sub("enviar", "Enviar")}${sub("enviadas", "Enviadas y programadas")}${sub("avisos", "Avisos automáticos")}${sub("ajustes", "Horario y sonido")}</div>`;
+    const cab = `<div class="tabs chica" style="margin-bottom:10px">${sub("enviar", "Enviar")}${sub("enviadas", "Enviadas y programadas" + ((S.push?.campanas || []).filter((c) => c.estado === "por_aprobar").length ? ` <span class="cuenta">${S.push.campanas.filter((c) => c.estado === "por_aprobar").length} por aprobar</span>` : ""))}${sub("avisos", "Avisos automáticos")}${sub("ajustes", "Horario y sonido")}</div>`;
     const repintar = () => { formPush(D, cambio, f); vistaPrevia(D); };
     if (S.pushSub === "enviar") pushEnviar(D, f, cab, repintar);
     else if (S.pushSub === "enviadas") pushEnviadas(f, cab, repintar);
@@ -2771,11 +2823,11 @@
       if (B.tipo === "aliado" && !B.aliado_id) return err("Elige el aliado.");
       if (B.tipo === "promo" && !B.codigo.trim()) return err("Escribe el código promocional.");
       const quien = PARA_PUSH.find(([k]) => k === B.para)[1].toLowerCase();
-      if (!confirm(B.programar ? `¿Programar para el ${fmt("", B.fecha)} a las ${B.hora}, a ${al.personas} ${quien}?` : `¿Enviar ahora a ${al.personas} ${quien}? (${al.telefonos} la reciben en el teléfono)`)) return;
+      if (!S.dis?.puede_aprobar ? !confirm("¿Enviarla a aprobación? Sale cuando el CEO (o quien él designe) la apruebe.") : !confirm(B.programar ? `¿Programar para el ${fmt("", B.fecha)} a las ${B.hora}, a ${al.personas} ${quien}?` : `¿Enviar ahora a ${al.personas} ${quien}? (${al.telefonos} la reciben en el teléfono)`)) return;
       try {
         S.push = await api("/admin/push/campanas", { body: { tipo: B.tipo, aliado_id: B.tipo === "aliado" ? B.aliado_id : null, codigo: B.tipo === "promo" ? B.codigo : "", vence: B.tipo === "promo" ? B.vence : "", titulo: B.titulo, texto: B.texto, para: B.para, destino: B.destino, enlace: B.enlace, cuando: B.programar ? `${B.fecha}T${B.hora}` : "" } });
         const c = S.push.campanas[0]; S.pushB = null; S.pushSub = "enviadas"; repintar();
-        toastPush(c.estado === "enviada" ? `✓ Enviada a ${nPers(c.personas)} (${nTel(c.telefonos)})` : `✓ Programada${c.nota ? " · " + c.nota : ""}`);
+        toastPush(c.estado === "por_aprobar" ? "✓ Enviada a aprobación: sale cuando el CEO la apruebe" : c.estado === "enviada" ? `✓ Enviada a ${nPers(c.personas)} (${nTel(c.telefonos)})` : `✓ Programada${c.nota ? " · " + c.nota : ""}`);
       } catch (e) { err(e.message); }
     };
     $("#ppr").onclick = async () => {
@@ -2793,13 +2845,15 @@
       return `<div class="tm-item"><div style="flex:1;min-width:0"><span class="total">${tipoPush(c.tipo)[1]} ${tipoPush(c.tipo)[2]}${c.aliado ? " · " + esc(c.aliado) : ""}</span><b>${esc(c.titulo)}</b><span class="total">${esc(c.cuerpo || c.texto)}</span>
         <div style="display:flex;gap:6px;margin-top:5px;align-items:center;flex-wrap:wrap"><span class="est ${cl}">${tx}</span><span class="total">${PARA_PUSH.find(([k]) => k === c.para)?.[1]} · ${c.estado === "enviada" ? fmt("", c.enviada_en) + ` · 👥 ${c.personas} · 📱 ${c.telefonos} · 👆 ${c.abiertas} abiertas${c.errores ? ` · ${c.errores} no llegaron` : ""}` : fmt("", c.programada_para)} · ${esc(c.por)}</span></div>
         ${c.nota && c.estado === "programada" ? `<span class="total">🌙 ${esc(c.nota)}</span>` : ""}</div>
-        <div style="display:flex;flex-direction:column;gap:6px"><button class="btn sec" data-pv="${c.id}" title="Ver en la vista previa">👁</button><button class="btn sec" data-pc="${c.id}" title="Usar como base para una nueva">Copiar</button>${c.estado === "programada" ? `<button class="btn sec" data-px="${c.id}" style="color:#E5484D">Cancelar</button>` : ""}</div></div>`; }).join("")}</div>`
+        <div style="display:flex;flex-direction:column;gap:6px"><button class="btn sec" data-pv="${c.id}" title="Ver en la vista previa">👁</button><button class="btn sec" data-pc="${c.id}" title="Usar como base para una nueva">Copiar</button>${c.estado === "por_aprobar" && S.dis?.puede_aprobar ? `<button class="btn pri" data-pap="${c.id}">✓ Aprobar</button><button class="btn sec" data-prc="${c.id}">Devolver</button>` : ""}${c.estado === "rechazada" && c.nota ? `<span class="total">↩ ${esc(c.nota)}</span>` : ""}${["programada", "por_aprobar"].includes(c.estado) ? `<button class="btn sec" data-px="${c.id}" style="color:#E5484D">Cancelar</button>` : ""}</div></div>`; }).join("")}</div>`
       : `<div class="fin-vacio">Todavía no se ha enviado ninguna notificación desde el panel.</div>`) +
       `<div class="total" style="margin-top:10px">«No llegaron»: teléfonos donde ya no está la app o se quitaron los avisos. Igual les queda en la campana al entrar.</div>`;
     const por = (id) => cs.find((c) => c.id === Number(id));
     f.querySelectorAll("[data-pf]").forEach((x) => (x.onclick = () => { S.pushFil = x.dataset.pf; repintar(); }));
     f.querySelectorAll("[data-pv]").forEach((x) => (x.onclick = () => { S.pushVer = por(x.dataset.pv); S.disVista = "push"; vistaPrevia(null); }));
     f.querySelectorAll("[data-pc]").forEach((x) => (x.onclick = () => { const c = por(x.dataset.pc); S.pushB = null; Object.assign(borradorPush(), { tipo: c.tipo, aliado_id: c.aliado_id, codigo: c.codigo, vence: c.vence, titulo: c.titulo, texto: c.texto, para: c.para, destino: c.destino, enlace: c.enlace }); S.pushSub = "enviar"; S.pushVer = null; repintar(); }));
+    f.querySelectorAll("[data-pap]").forEach((x) => (x.onclick = async () => { S.push = await api(`/admin/push/campanas/${x.dataset.pap}/aprobar`, { body: {} }); toastPush("Aprobada: queda programada"); repintar(); }));
+    f.querySelectorAll("[data-prc]").forEach((x) => (x.onclick = async () => { const motivo = prompt("¿Qué hay que cambiar? (se lo enviamos a quien la preparó)"); if (!motivo) return; S.push = await api(`/admin/push/campanas/${x.dataset.prc}/rechazar`, { body: { motivo } }); repintar(); }));
     f.querySelectorAll("[data-px]").forEach((x) => (x.onclick = async () => { if (!confirm("¿Cancelar esta notificación programada?")) return; S.push = await api(`/admin/push/campanas/${x.dataset.px}/cancelar`, { body: {} }); repintar(); }));
   }
   const rellenarPush = (t, ej) => String(t || "").replace(/\{(\w+)\}/g, (m, k) => (k in ej ? ej[k] : m));
@@ -2914,6 +2968,10 @@
       formTemas(D, cambio, f);
     } else if (S.disSec === "push") {
       formPush(D, cambio, f);
+    } else if (S.disSec === "calendario") {
+      formCalendario(f);
+    } else if (S.disSec === "plantillas") {
+      formPlantillas(f);
     } else if (S.disSec === "aviso") {
       const A = D.aviso;
       f.innerHTML = `<label class="flab" style="display:flex;gap:10px;align-items:center"><span class="sw"><input type="checkbox" id="aact" ${A.activo ? "checked" : ""}><i></i></span> Mostrar un aviso arriba del inicio</label>
@@ -2933,8 +2991,52 @@
     }
     f.querySelectorAll("[data-r]").forEach((x) => (x.oninput = () => { const k = x.dataset.r.split("."); let o = D; while (k.length > 1) o = o[k.shift()]; o[k[0]] = x.value; if (x.dataset.r.startsWith("portada")) S.disVista = "portada"; cambio(); }));
   }
-  function vistaPrevia(D) {
-    const v = S.disVista, el = $("#dprev"); if (!el) return;
+  // ---------- Calendario de campañas (1.3.9): temas, banners, notificaciones y diseño programado en una línea de tiempo ----------
+  const CAL_TIPO = { tema: ["🎨", "Tema de temporada", "cal-tema"], banner: ["🖼", "Banner", "cal-banner"], push: ["🔔", "Notificación push", "cal-push"], diseno: ["🗓", "Diseño programado", "cal-diseno"] };
+  async function formCalendario(f) {
+    const hoy = S.dis?.hoy || hoyLocal();
+    S.calMes = S.calMes || hoy.slice(0, 7);
+    f.innerHTML = `<div class="fin-vacio">Cargando el calendario…</div>`;
+    const r = await api(`/admin/calendario?mes=${S.calMes}`);
+    const [y, m] = S.calMes.split("-").map(Number), dias = new Date(y, m, 0).getDate();
+    const nombreMes = new Date(y, m - 1, 1).toLocaleDateString("es-VE", { month: "long", year: "numeric" });
+    const mover = (d) => { const x = new Date(y, m - 1 + d, 1); S.calMes = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`; formCalendario(f); };
+    const col = (fecha) => Math.min(dias, Math.max(1, fecha < r.desde ? 1 : fecha > r.hasta ? dias : Number(fecha.slice(8))));
+    const cabDias = Array.from({ length: dias }, (_, i) => { const d = new Date(y, m - 1, i + 1), f2 = iso(d); return `<span class="${f2 === hoy ? "hoy" : ""} ${[0, 6].includes(d.getDay()) ? "fin" : ""}">${i + 1}</span>`; }).join("");
+    const fila = (x) => { const [ic, , cl] = CAL_TIPO[x.tipo], a = col(x.desde), b = col(x.hasta);
+      return `<div class="cal-f"><div class="cal-n" title="${esc(x.titulo)}"><span>${ic}</span>${esc(x.titulo)}</div><div class="cal-pista" style="--d:${dias}">
+        <i class="cal-barra ${cl} e-${String(x.estado).replace(/\s/g, "_")}" style="grid-column:${a} / ${b + 1}" title="${esc(x.titulo)} · ${esc(x.estado)}${x.hora ? " · " + x.hora : ""}">${x.hora ? x.hora + " · " : ""}${esc(x.estado)}</i></div></div>`; };
+    f.innerHTML = `<div class="cal-cab"><button class="btn sec" id="calp">‹</button><b>${nombreMes[0].toUpperCase() + nombreMes.slice(1)}</b><button class="btn sec" id="caln">›</button><button class="enlace" id="calh">Hoy</button></div>
+      <div class="cal-ley">${Object.values(CAL_TIPO).map(([ic, t, cl]) => `<span><i class="${cl}"></i>${ic} ${t}</span>`).join("")}</div>
+      ${r.avisos.length ? `<div class="cal-avisos">${r.avisos.map((a) => `<div>⚠ ${esc(a)}</div>`).join("")}</div>` : ""}
+      <div class="cal"><div class="cal-f cal-dias"><div class="cal-n"></div><div class="cal-pista" style="--d:${dias}">${cabDias}</div></div>
+        ${r.items.length ? r.items.map(fila).join("") : `<div class="fin-vacio">Nada programado este mes. Usa ✨ Plantillas para armar una campaña en un paso.</div>`}</div>
+      <div class="total" style="margin-top:8px">Barras con borde punteado: todavía en borrador o por aprobar. Los temas «cada año» se muestran en las fechas de este año.</div>`;
+    $("#calp").onclick = () => mover(-1); $("#caln").onclick = () => mover(1); $("#calh").onclick = () => { S.calMes = hoy.slice(0, 7); formCalendario(f); };
+  }
+  // ---------- Plantillas de campaña (1.3.9): tema + banner + notificación push en un solo paso ----------
+  async function formPlantillas(f) {
+    f.innerHTML = `<div class="fin-vacio">Cargando…</div>`;
+    const ps = await api("/admin/plantillas");
+    f.innerHTML = `<div class="total" style="margin-bottom:10px">Cada plantilla prepara la campaña completa: el <b>tema de temporada</b> (colores, adornos y saludo) en el borrador, el <b>banner</b> con sus fechas (apagado, para que lo revises en Banners y aliados) y la <b>notificación push</b> del primer día, por aprobar.</div>
+      <div class="plt">${ps.map((p) => `<div class="plt-c"><div class="plt-t"><span class="plt-ic" style="background:${p.tema.colores.marino || "var(--acento)"}">${p.icono}</span><div><b>${esc(p.nombre)}</b><small>${esc(p.tema.saludo)}</small></div></div>
+        <div class="plt-col">${Object.values(p.tema.colores).map((c) => `<i style="background:${c}"></i>`).join("") || `<span class="total">Usa los colores de la marca</span>`}</div>
+        <div class="plt-i"><span>🖼</span><div><b>${esc(p.banner.titulo)}</b><small>${esc(p.banner.texto)}</small></div></div>
+        <div class="plt-i"><span>🔔</span><div><b>${esc(p.push.titulo)}</b><small>${esc(p.push.texto)} · ${p.push.hora}</small></div></div>
+        <div class="fila2"><label><span class="total">Desde</span><input type="date" class="finp" data-pd="${p.clave}" value="${p.desde}"></label><label><span class="total">Hasta</span><input type="date" class="finp" data-ph="${p.clave}" value="${p.hasta}"></label></div>
+        <select class="sel" data-pp="${p.clave}"><option value="cliente">Para los clientes</option><option value="todos">Para clientes y profesionales</option><option value="tecnico">Para los profesionales</option></select>
+        <button class="btn pri" data-pu="${p.clave}">✨ Usar esta plantilla</button></div>`).join("")}</div>`;
+    f.querySelectorAll("[data-pu]").forEach((b) => (b.onclick = async () => {
+      const k = b.dataset.pu; b.disabled = true;
+      try {
+        const r = await api("/admin/plantillas/aplicar", { body: { clave: k, desde: f.querySelector(`[data-pd="${k}"]`).value, hasta: f.querySelector(`[data-ph="${k}"]`).value, para: f.querySelector(`[data-pp="${k}"]`).value } });
+        S.dis = await api("/admin/interfaz"); S.push = null; S.disTemaVer = r.tema; S.disSec = "calendario"; S.calMes = r.desde.slice(0, 7);
+        toastPush("Campaña lista: " + r.pendiente); pintar(true);
+      } catch (e) { b.disabled = false; alert(e.message); }
+    }));
+  }
+  function vistaPrevia(D, vista, destino) {
+    const v = vista || S.disVista, el = destino || $("#dprev"); if (!el) return;
     // con 👁 en Temas, la vista previa muestra la app como se verá durante ese tema
     const tv = S.disTemaVer ? (D.temas || []).find((t) => t.id === S.disTemaVer) : null;
     const c = tv && tv.usar_colores ? { ...D.marca.colores, ...tv.colores } : D.marca.colores;
@@ -2946,7 +3048,10 @@
     const saludo = (rol) => { const t = temaDe(rol); return t && t.saludo ? `<div class="tp-tema" style="background:${c.marino}"><span>${grafemas((DECOR[t.decoracion] || DECOR.ninguna)[1] || "🎉")[0]}</span><div><i style="color:${c.lima}">${esc(t.nombre.toUpperCase())}</i><b>${esc(t.saludo)}</b></div></div>` : ""; };
     const hoyP = S.dis.hoy || hoyLocal();
     const bnDe = (rol, tipo) => (S.disBanners || []).filter((b) => b.activo && b.tipo === tipo && (b.para === rol || b.para === "todos") && (!b.desde || b.desde <= hoyP) && (!b.hasta || b.hasta >= hoyP));
-    document.querySelectorAll("[data-dv]").forEach((x) => x.classList.toggle("on", x.dataset.dv === v));
+    if (!destino) {
+      document.querySelectorAll("[data-dv]").forEach((x) => x.classList.toggle("on", x.dataset.dv === v));
+      const ct = $("#dcontraste"); if (ct && D) ct.innerHTML = contrasteHTML(c, tv ? tv.nombre : "");
+    }
     el.style.setProperty("--m", c.marino); el.style.setProperty("--l", c.lima); el.style.setProperty("--n", c.naranja); el.style.setProperty("--f", c.fondo);
     const logo = (px) => `<svg width="${px}" height="${px}" viewBox="0 0 100 100"><use href="#logo"/></svg>`;
     const aviso = (rol) => D.aviso.activo && D.aviso.texto && D.aviso.para.includes(rol) ? `<div class="tp-aviso ${D.aviso.tono}">${esc(D.aviso.texto)}</div>` : "";
@@ -3023,6 +3128,9 @@
     if (t.includes("emergencia") || t.startsWith("mensaje de soporte")) return o("mensajeria");
     if (t.startsWith("incidencia")) return o("reportes", { q: cod || "Incidencia" });
     if (t.startsWith("resena de")) return o("resenas");
+    if (/^(diseno de la app por aprobar|diseno aprobado|diseno devuelto)/.test(t)) return puede("diseno") ? { ir: "diseno" } : { ir: "inicio" };
+    if (/^notificacion push (por aprobar|aprobada|devuelta)/.test(t)) { S.disSec = "push"; S.pushSub = "enviadas"; S.push = null; return puede("diseno") ? { ir: "diseno" } : { ir: "inicio" }; }
+    if (t.startsWith("foto de perfil por aprobar")) return o("tecnicos", { q: String(n.texto || "").split(" subió")[0] });
     if (t.includes("por dar de alta")) return o("verificaciones_tecnicos", { q: nombre });
     if (t.startsWith("ayudante por registrar") || t.startsWith("ayudante retirado")) return o("tecnicos");
     if (t.startsWith("documento vencido") || t.startsWith("documento por vencer")) return o("tecnicos", { q: nombre });

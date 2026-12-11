@@ -81,6 +81,7 @@ PERMISOS = [
     ("finanzas", "Editar", "Finanzas: ingresos, reclamos, cobros y pagos pendientes, facturas y liquidaciones"),
     ("contabilidad", "Editar", "Contabilidad: gastos, conciliación, cierre de caja, bancos y tipos de pago"),
     ("diseno", "Editar", "Diseño de la app: colores, textos, menús y avisos"),
+    ("aprobar_diseno", "Editar", "Aprobar y publicar el diseño de la app y las notificaciones push que prepara Marketing"),
     ("editar_profesionales", "Editar", "Agregar y editar técnicos, conductores y ayudantes"),
     ("editar_clientes", "Editar", "Agregar y editar clientes"),
     ("editar_ordenes", "Editar", "Editar órdenes y asignar a mano técnicos y conductores"),

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from .. import asignacion
 from ..db import get_db
-from ..deps import exigir_permiso, require
+from ..deps import exigir_permiso, permisos_de, require
 from ..models import InterfazVersion, User, ahora
 
 router = APIRouter(tags=["diseño"])
@@ -201,7 +201,7 @@ def _vista(db: Session) -> dict:
     datos_bor = limpiar(bor.datos) if bor else datos_pub
     return {"publicada": datos_pub, "borrador": datos_bor, "hay_cambios": datos_bor != datos_pub, "defecto": DEFECTO,
             "version": pub.id if pub else 0, "hoy": asignacion.hoy().isoformat(), "tema_hoy": tema_de_hoy(datos_pub), "decoraciones": list(DECORACIONES),
-            "avisos_push": _catalogo(),
+            "avisos_push": _catalogo(), "revision": _revision(db, bor), "puede_aprobar": None,
             "historial": [{"id": h.id, "estado": h.estado, "nota": h.nota, "en": h.creado.isoformat() + "Z", "por": nombres.get(h.creado_por, "—")} for h in hist]}
 
 
@@ -213,7 +213,45 @@ def _catalogo() -> list[dict]:
 
 @router.get("/admin/interfaz")
 def ver(user: User = Depends(disenador), db: Session = Depends(get_db)):
-    return _vista(db)
+    return _vista_de(db, user)
+
+
+def puede_aprobar(user: User) -> bool:
+    return "aprobar_diseno" in permisos_de(user)
+
+
+def _vista_de(db: Session, user: User) -> dict:
+    v = _vista(db)
+    v["puede_aprobar"] = puede_aprobar(user)
+    return v
+
+
+def _revision(db: Session, bor: InterfazVersion | None) -> dict | None:
+    """Estado del borrador en el flujo de aprobación (lo muestra el panel arriba del editor)."""
+    if not bor:
+        return None
+    quien = lambda uid: (db.get(User, uid).nombre if uid and db.get(User, uid) else "")
+    return {"estado": bor.revision or "", "programada_para": bor.programada_para.isoformat() + "Z" if bor.programada_para else None,
+            "nota": bor.nota, "enviado_por": quien(bor.enviado_por), "enviado_en": bor.enviado_en.isoformat() + "Z" if bor.enviado_en else None,
+            "revisado_por": quien(bor.revisado_por), "motivo": bor.motivo}
+
+
+def aprobadores(db: Session) -> list[User]:
+    """El CEO y quien tenga «Aprobar y publicar el diseño de la app» (lo designa el CEO en Usuarios y permisos)."""
+    return [u for u in db.scalars(select(User).where(User.activo.is_(True), User.rol.in_(("superadmin", "marketing")))) if puede_aprobar(u)]
+
+
+def _hora_caracas(cuando: str) -> dt.datetime | None:
+    """«AAAA-MM-DDTHH:MM» en hora de Caracas → UTC. Vacío = ahora (al aprobar)."""
+    if not cuando:
+        return None
+    try:
+        utc = dt.datetime.fromisoformat(cuando) + dt.timedelta(hours=4)
+    except ValueError:
+        raise HTTPException(422, "Fecha y hora no válidas")
+    if utc < ahora() - dt.timedelta(minutes=2):
+        raise HTTPException(422, "Esa hora ya pasó")
+    return utc
 
 
 class Borrador(BaseModel):
@@ -227,26 +265,111 @@ def guardar_borrador(body: Borrador, user: User = Depends(disenador), db: Sessio
     if not bor:
         bor = InterfazVersion(estado="borrador", creado_por=user.id)
         db.add(bor)
-    bor.datos, bor.creado, bor.creado_por = limpiar(body.datos), ahora(), user.id
+    nuevos = limpiar(body.datos)
+    if bor.revision and nuevos != limpiar(bor.datos):  # si cambia lo que se envió a aprobar, hay que volver a enviarlo
+        bor.revision, bor.programada_para = "", None
+    bor.datos, bor.creado, bor.creado_por = nuevos, ahora(), user.id
     db.commit()
-    return _vista(db)
+    return _vista_de(db, user)
 
 
 class Publicar(BaseModel):
     nota: str = Field(default="", max_length=120)
+    cuando: str = ""  # AAAA-MM-DDTHH:MM en hora de Caracas; vacío = ahora
+
+
+def _publicar(db: Session, bor: InterfazVersion, nota: str, por: int | None) -> None:
+    pub = _ultima(db, "publicada")
+    if pub:
+        pub.estado = "archivada"
+    bor.estado, bor.nota, bor.creado = "publicada", nota or bor.nota or "Cambios de diseño", ahora()
+    bor.creado_por = por or bor.creado_por
+    bor.revision, bor.programada_para = "", None
 
 
 @router.post("/admin/interfaz/publicar")
 def publicar(body: Publicar, user: User = Depends(disenador), db: Session = Depends(get_db)):
+    """Publicar (o programar) directamente: solo quien aprueba. Marketing lo envía a aprobación."""
+    if not puede_aprobar(user):
+        raise HTTPException(403, "Envíalo a aprobación: lo publica el CEO o la persona que él designe")
     bor = _ultima(db, "borrador")
     if not bor:
         raise HTTPException(409, "No hay cambios en el borrador")
-    pub = _ultima(db, "publicada")
-    if pub:
-        pub.estado = "archivada"
-    bor.estado, bor.nota, bor.creado, bor.creado_por = "publicada", body.nota.strip() or "Cambios de diseño", ahora(), user.id
+    cuando = _hora_caracas(body.cuando)
+    if cuando and cuando > ahora():
+        bor.revision, bor.programada_para, bor.revisado_por, bor.nota = "aprobada", cuando, user.id, body.nota.strip() or "Cambios de diseño"
+    else:
+        _publicar(db, bor, body.nota.strip(), user.id)
     db.commit()
-    return _vista(db)
+    return _vista_de(db, user)
+
+
+@router.post("/admin/interfaz/enviar")
+def enviar_a_aprobacion(body: Publicar, user: User = Depends(disenador), db: Session = Depends(get_db)):
+    """Marketing prepara el borrador y lo envía: al aprobarlo se publica (o espera la fecha y hora que pidió)."""
+    from ..notificar import notificar
+    bor = _ultima(db, "borrador")
+    if not bor:
+        raise HTTPException(409, "No hay cambios en el borrador")
+    bor.revision, bor.programada_para, bor.nota = "pendiente", _hora_caracas(body.cuando), body.nota.strip() or "Cambios de diseño"
+    bor.enviado_por, bor.enviado_en, bor.motivo = user.id, ahora(), ""
+    for a in aprobadores(db):
+        if a.id != user.id:
+            notificar(db, a.id, "Diseño de la app por aprobar", f"{user.nombre} envió: {bor.nota}", tipo="alerta")
+    db.commit()
+    return _vista_de(db, user)
+
+
+class Revision(BaseModel):
+    motivo: str = Field(default="", max_length=200)
+
+
+@router.post("/admin/interfaz/aprobar")
+def aprobar(body: Revision, user: User = Depends(disenador), db: Session = Depends(get_db)):
+    from ..notificar import notificar
+    if not puede_aprobar(user):
+        raise HTTPException(403, "No tienes permiso para: Aprobar y publicar el diseño de la app. Pídeselo al CEO.")
+    bor = _ultima(db, "borrador")
+    if not bor or bor.revision != "pendiente":
+        raise HTTPException(409, "No hay un diseño esperando aprobación")
+    bor.revisado_por = user.id
+    if bor.programada_para and bor.programada_para > ahora():
+        bor.revision = "aprobada"
+        texto = f"Se publica el {(bor.programada_para - dt.timedelta(hours=4)):%d/%m a las %H:%M}."
+    else:
+        _publicar(db, bor, "", None)
+        texto = "Ya está en la app."
+    if bor.enviado_por and bor.enviado_por != user.id:
+        notificar(db, bor.enviado_por, "Diseño aprobado", f"{user.nombre} aprobó «{bor.nota}». {texto}", tipo="cuenta")
+    db.commit()
+    return _vista_de(db, user)
+
+
+@router.post("/admin/interfaz/rechazar")
+def rechazar(body: Revision, user: User = Depends(disenador), db: Session = Depends(get_db)):
+    from ..notificar import notificar
+    if not puede_aprobar(user):
+        raise HTTPException(403, "No tienes permiso para: Aprobar y publicar el diseño de la app. Pídeselo al CEO.")
+    bor = _ultima(db, "borrador")
+    if not bor or bor.revision not in ("pendiente", "aprobada"):
+        raise HTTPException(409, "No hay un diseño esperando aprobación")
+    if not body.motivo.strip():
+        raise HTTPException(422, "Escribe qué hay que cambiar")
+    bor.revision, bor.programada_para, bor.revisado_por, bor.motivo = "", None, user.id, body.motivo.strip()
+    if bor.enviado_por and bor.enviado_por != user.id:
+        notificar(db, bor.enviado_por, "Diseño devuelto con cambios", f"{user.nombre}: {bor.motivo}", tipo="alerta")
+    db.commit()
+    return _vista_de(db, user)
+
+
+def publicar_programados(db: Session) -> int:
+    """Lo llama el servidor cada 30 segundos: publica el diseño aprobado cuando llega su fecha y hora."""
+    bor = _ultima(db, "borrador")
+    if bor and bor.revision == "aprobada" and bor.programada_para and bor.programada_para <= ahora():
+        _publicar(db, bor, "", None)
+        db.commit()
+        return 1
+    return 0
 
 
 @router.post("/admin/interfaz/descartar")
@@ -255,7 +378,7 @@ def descartar(user: User = Depends(disenador), db: Session = Depends(get_db)):
     if bor:
         db.delete(bor)
         db.commit()
-    return _vista(db)
+    return _vista_de(db, user)
 
 
 @router.post("/admin/interfaz/restaurar/{vid}")
