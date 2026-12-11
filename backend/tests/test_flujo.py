@@ -378,7 +378,8 @@ def test_varios_articulos_instalacion_pagada_en_caja(client):
 
 
 def test_metodos_de_pago(client):
-    assert [m["id"] for m in client.get("/metodos-pago").json()] == ["pago_movil", "efectivo_bs", "efectivo_usd", "zelle", "punto_de_venta"]
+    assert [m["id"] for m in client.get("/metodos-pago").json()] == ["pago_movil", "transferencia_nacional", "punto_de_venta", "efectivo_bs",
+                                                                       "efectivo_usd", "zelle", "transferencia_internacional", "tarjeta_internacional", "visa"]
     agente = login(client, "agente@ahahome.test")
     assert client.post("/ordenes", json=ORDEN | {"pago": {"metodo": "punto_de_venta", "referencia": "lote 0042"}}, headers=agente).status_code == 200
     assert client.post("/ordenes", json=ORDEN | {"pago": {"metodo": "cheque"}}, headers=agente).status_code == 422
@@ -1404,7 +1405,7 @@ def test_libro_pendientes_y_cierre_de_caja(client):
     # cierre de caja: sin cobros hoy, contar 0 cuadra; contar de más pide nota
     t = client.get("/admin/tiendas", headers=sa).json()[0]["id"]
     c = client.get(f"/finanzas/cierre?tienda_id={t}&dia={hoy}", headers=sa).json()
-    assert len(c["metodos"]) == 5 and c["cerrado"] is None
+    assert len(c["metodos"]) == 9 and c["cerrado"] is None
     sistema = {m["metodo"]: float(m["sistema"]) for m in c["metodos"]}
     mal = {k: v + 10 for k, v in sistema.items()}
     assert client.post("/finanzas/cierres", json={"tienda_id": t, "dia": hoy, "contado": mal}, headers=sa).status_code == 422
@@ -2173,3 +2174,15 @@ def test_recorrido_y_ruta_del_traslado(client, monkeypatch):
         ruta_url = "/supervisor/cerebro/red" if h is ceo else "/supervisor/mapa-vivo"
         c = next(x for x in client.get(ruta_url, headers=h).json()["ordenes"] if x["id"] == o["id"])["camino"]
         assert len(c["recorrido"]) == 4 and c["ruta"]["va_por"] == "Autopista Francisco Fajardo" and c["tecnico"]
+
+
+def test_metodos_nuevos_1_3_9(client):
+    """Zelle, tarjeta internacional, Visa y las transferencias: la nacional se cobra en bolívares, las demás en dólares."""
+    m = {x["id"]: x["texto"] for x in client.get("/metodos-pago").json()}
+    assert m["transferencia_nacional"] == "Transferencia nacional" and m["visa"] == "Visa" and m["tarjeta_internacional"] == "Tarjeta internacional"
+    from app.models import moneda_de
+    assert moneda_de("transferencia_nacional") == "Bs"
+    assert {moneda_de(k) for k in ("transferencia_internacional", "tarjeta_internacional", "visa", "zelle")} == {"USD"}
+    agente = login(client, "agente@ahahome.test")
+    r = client.post("/ordenes", json=ORDEN | {"pago": {"metodo": "visa", "referencia": "aprob 7781"}}, headers=agente)
+    assert r.status_code == 200, r.text

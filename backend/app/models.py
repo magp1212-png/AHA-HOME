@@ -47,12 +47,13 @@ GRUPOS = ("A", "B", "C", "RETEN")
 TIPOS_EQUIPO = ("nevera", "lavadora", "secadora", "aire_acondicionado", "cocina", "televisor", "otro")
 TIPO_EQUIPO_TEXTO = {"nevera": "Nevera", "lavadora": "Lavadora", "secadora": "Secadora", "aire_acondicionado": "Aire acondicionado",
                      "cocina": "Cocina", "televisor": "Televisor", "otro": "Otro artículo"}
-METODOS_PAGO = ("pago_movil", "efectivo_bs", "efectivo_usd", "zelle", "punto_de_venta")
+METODOS_PAGO = ("pago_movil", "transferencia_nacional", "punto_de_venta", "efectivo_bs", "efectivo_usd", "zelle", "transferencia_internacional",
+                "tarjeta_internacional", "visa")
 # Métodos que se cobran en bolívares (a la tasa oficial del BCV del día); el resto, en dólares.
 TIPOS_INMUEBLE = ("casa", "edificio", "oficina")
 TIPO_INMUEBLE_TEXTO = {"casa": "Casa", "edificio": "Edificio", "oficina": "Oficina"}
 
-METODOS_BS = ("pago_movil", "efectivo_bs", "punto_de_venta")
+METODOS_BS = ("pago_movil", "transferencia_nacional", "efectivo_bs", "punto_de_venta")
 
 
 def moneda_de(metodo: str | None) -> str:
@@ -60,7 +61,9 @@ def moneda_de(metodo: str | None) -> str:
 
 
 METODO_PAGO_TEXTO = {"pago_movil": "Pago móvil", "efectivo_bs": "Efectivo en bolívares", "efectivo_usd": "Efectivo en dólares",
-                     "zelle": "Zelle", "punto_de_venta": "Punto de venta"}
+                     "zelle": "Zelle", "punto_de_venta": "Punto de venta", "transferencia_nacional": "Transferencia nacional",
+                     "transferencia_internacional": "Transferencia internacional", "tarjeta_internacional": "Tarjeta internacional",
+                     "visa": "Visa"}
 
 # Línea de tiempo que ve el cliente (spec, pantalla 4)
 ESTADOS = ("solicitud_enviada", "tecnico_asignado", "cita_confirmada", "en_ruta", "en_progreso", "completado")

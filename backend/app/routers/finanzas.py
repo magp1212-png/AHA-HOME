@@ -19,9 +19,11 @@ _EQUIPO = require("supervisor")
 # Tipos de pago con los que arranca el sistema (el superadmin agrega los que falten)
 MEDIOS_BASE = [
     ("Pago móvil", "banco_nacional", "Bs", "pago_movil"),
-    ("Transferencia bancaria nacional", "banco_nacional", "Bs", None),
+    ("Transferencia bancaria nacional", "banco_nacional", "Bs", "transferencia_nacional"),
     ("Punto de venta", "banco_nacional", "Bs", "punto_de_venta"),
-    ("Transferencia bancaria internacional", "banco_internacional", "USD", None),
+    ("Transferencia bancaria internacional", "banco_internacional", "USD", "transferencia_internacional"),
+    ("Tarjeta internacional", "banco_internacional", "USD", "tarjeta_internacional"),
+    ("Visa", "banco_internacional", "USD", "visa"),
     ("Zelle", "zelle", "USD", "zelle"),
     ("Efectivo en dólares (cash)", "efectivo", "USD", "efectivo_usd"),
     ("Efectivo en bolívares", "efectivo", "Bs", "efectivo_bs"),
@@ -39,11 +41,21 @@ def editar(user: User = Depends(_EQUIPO)) -> User:
 
 
 def sembrar_medios(db: Session) -> None:
-    if db.scalar(select(MedioPago.id).limit(1)):
-        return
+    """Crea los tipos de pago del sistema que falten (también los nuevos de cada versión en una base que ya tenía los suyos)."""
+    medios = db.scalars(select(MedioPago)).all()
+    claves = {m.clave_caja for m in medios if m.clave_caja}
+    cambio = False
     for nombre, cat, mon, clave in MEDIOS_BASE:
-        db.add(MedioPago(nombre=nombre, categoria=cat, moneda=mon, clave_caja=clave))
-    db.commit()
+        if clave in claves:
+            continue
+        mismo = next((m for m in medios if m.nombre == nombre and not m.clave_caja), None)
+        if mismo:  # ya existía sin clave (las transferencias de antes): se enlaza con el método de la caja
+            mismo.clave_caja = clave
+        else:
+            db.add(MedioPago(nombre=nombre, categoria=cat, moneda=mon, clave_caja=clave))
+        cambio = True
+    if cambio:
+        db.commit()
 
 
 def _d(c: int) -> str:

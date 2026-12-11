@@ -13,14 +13,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import (CATEGORIAS_GASTO, CATEGORIAS_INGRESO, CATEGORIAS_MEDIO, METODO_PAGO_TEXTO, CierreCaja, Conciliacion, CuentaFinanciera,
+from ..models import (METODOS_PAGO, CATEGORIAS_GASTO, CATEGORIAS_INGRESO, CATEGORIAS_MEDIO, METODO_PAGO_TEXTO, CierreCaja, Conciliacion, CuentaFinanciera,
                       MedioPago, MovimientoFinanciero, Orden, Presupuesto, Tecnico, Tienda, User, ahora, dia_caracas, moneda_de)
 from .finanzas import _d, _tasa, _validar_pago, editar, sembrar_medios, ver
 
 router = APIRouter(prefix="/finanzas", tags=["finanzas"])
 
-METODOS_CAJA = [("pago_movil", "Pago móvil", "Bs"), ("efectivo_bs", "Efectivo en bolívares", "Bs"), ("efectivo_usd", "Efectivo en dólares", "USD"),
-                ("zelle", "Zelle", "USD"), ("punto_de_venta", "Punto de venta", "Bs")]
+METODOS_CAJA = [(k, METODO_PAGO_TEXTO[k], moneda_de(k)) for k in METODOS_PAGO]
 
 
 def _nombre_tec(o: Orden) -> str:
