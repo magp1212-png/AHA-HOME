@@ -344,9 +344,10 @@ def cambiar_contrasena(body: CambioClave, user: User = Depends(current_user), db
 
 @router.get("/notificaciones")
 def notificaciones(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    from ..notificar import clasificar, destacar
+    from ..notificar import clasificar, destacar, relevante
     ns = db.scalars(select(Notificacion).where(Notificacion.user_id == user.id, Notificacion.archivada.is_not(True))
                     .order_by(Notificacion.id.desc()).limit(50)).all()
+    ns = [n for n in ns if relevante(user.rol, n.titulo, n.texto or "", n.tipo or "")]
     ids = {n.orden_id for n in ns if n.orden_id}
     cod_orden = dict(db.execute(select(Orden.id, Orden.codigo).where(Orden.id.in_(ids))).all()) if ids else {}
     salida = []

@@ -17,7 +17,7 @@ const tiene = (n: Notif, ...palabras: string[]) => {
 };
 
 /** Bandeja de avisos: lo mismo que llega por push, guardado para verlo después.
- *  El cliente y el profesional ven la bandeja nueva (filtros, días, gestos); la caja en el teléfono, la lista de siempre. */
+ *  El cliente, el profesional y la caja ven la bandeja nueva (filtros, días, gestos y botones dentro del aviso). */
 export default function Notificaciones() {
   const nav = useNav();
   const { perfil } = useSession();
@@ -26,7 +26,8 @@ export default function Notificaciones() {
   useEffect(() => { cargar(); }, [cargar]);
   const r = perfil?.rol;
   const esPro = r === "tecnico" || r === "ayudante";
-  const esApp = r === "cliente" || esPro;
+  const esCaja = r === "agente";
+  const esApp = r === "cliente" || esPro || esCaja;
 
   function abrir(n: Notif) {
     leer(n);
@@ -46,6 +47,7 @@ export default function Notificaciones() {
       if (tiene(n, "completado", "califica")) return [{ texto: "Calificar", ir, tono: "no" as const }];
       return n.destacada ? [] : [{ texto: "Ver orden", ir, tono: "no" as const }];
     }
+    if (esCaja) return [{ texto: "Ver orden", ir: () => { leer(n); nav.push("ordenCaja", { id }); }, tono: (n.leida ? "no" : "si") as "si" | "no" }];
     const ir = () => { leer(n); nav.push("ordenesTecnico"); };
     if (tiene(n, "presupuesto")) return [{ texto: "Ver presupuesto", ir: () => { leer(n); nav.push("presupuesto", { id }); }, tono: "si" as const }];
     if (tiene(n, "listo para instalar", "salir a instalar")) return [{ texto: "Salir a instalar", ir, tono: "lima" as const }];
@@ -78,7 +80,7 @@ export default function Notificaciones() {
         abajo={r === "cliente" ? <MenuCliente activo="inicio" /> : esPro ? <MenuTecnico activo="inicio" /> : undefined}>
         <Aviso texto={error} />
         {lista === null ? <Cargando />
-          : esApp ? <BandejaApp rol={esPro ? "profesional" : "cliente"} lista={lista} setLista={setLista} acciones={acciones} onArchivar={archivar} onToast={toast.mostrar} />
+          : esApp ? <BandejaApp rol={esCaja ? "caja" : esPro ? "profesional" : "cliente"} lista={lista} setLista={setLista} acciones={acciones} onArchivar={archivar} onToast={toast.mostrar} />
             : <ListaNotificaciones lista={lista} onAbrir={abrir} onLeerTodas={leerTodas} />}
       </Pantalla>
       {toast.vista}

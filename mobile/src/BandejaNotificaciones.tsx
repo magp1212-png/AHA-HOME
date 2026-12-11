@@ -7,6 +7,7 @@ import { Animated, Easing, Modal, Platform, Pressable, ScrollView, Text, View } 
 
 import { api } from "./api";
 import { alCambiarAvisos, avisosCambiaron, registrarBandeja } from "./avisosBus";
+import { BandejaApp, useToast } from "./BandejaApp";
 import { Aviso, C, Cargando, Texto } from "./ui";
 
 export type TipoNotif = "orden" | "pago" | "alerta" | "promo" | "cuenta" | "equipo";
@@ -76,8 +77,9 @@ export function useNotificaciones() {
 /** Bandeja lateral de la estación de caja. Mientras está montada, la campana y «Notificaciones» del menú la abren. */
 export function BandejaNotificaciones({ onAbrirOrden }: { onAbrirOrden?: (id: number) => void }) {
   const [visible, setVisible] = useState(false);
-  const { lista, error, cargar, leerTodas, leer } = useNotificaciones();
-  const ANCHO = 420;
+  const { lista, error, cargar, leerTodas, leer, archivar, setLista } = useNotificaciones();
+  const toast = useToast(20);
+  const ANCHO = 440;
   const x = useRef(new Animated.Value(ANCHO)).current;
 
   useEffect(() => {
@@ -108,9 +110,16 @@ export function BandejaNotificaciones({ onAbrirOrden }: { onAbrirOrden?: (id: nu
 
   const fondo = x.interpolate({ inputRange: [0, ANCHO], outputRange: [1, 0] });
   const sinLeer = (lista ?? []).filter((n) => !n.leida).length;
-  function abrir(n: Notif) {
-    leer(n);
-    if (n.orden_id && onAbrirOrden) cerrar(() => onAbrirOrden(n.orden_id!));
+  // Botón dentro de cada aviso de la caja: abre la orden
+  const acciones = (n: Notif) => (n.orden_id && onAbrirOrden
+    ? [{ texto: "Ver orden", tono: (n.leida ? "no" : "si") as "si" | "no", ir: () => { leer(n); cerrar(() => onAbrirOrden(n.orden_id!)); } }] : []);
+  async function leerTodo() {
+    const antes = (lista ?? []).filter((n) => !n.leida).map((n) => n.id);
+    if (!antes.length) return;
+    await leerTodas();
+    toast.mostrar("Todo marcado como leído", () => {
+      Promise.all(antes.map((id) => api(`/notificaciones/${id}/no-leida`, { body: {} }).catch(() => {}))).then(() => { cargar(); avisosCambiaron(); });
+    });
   }
 
   return (
@@ -128,15 +137,23 @@ export function BandejaNotificaciones({ onAbrirOrden }: { onAbrirOrden?: (id: nu
               <Text style={{ fontSize: 19, fontWeight: "900", color: C.texto }}>Notificaciones</Text>
               <Text style={{ fontSize: 12.5, color: C.gris }}>{sinLeer ? `${sinLeer} sin leer` : "Estás al día"}</Text>
             </View>
+            {sinLeer ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Marcar todas como leídas" onPress={leerTodo}
+                style={({ hovered }: any) => ({ flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 99, paddingHorizontal: 11, paddingVertical: 7, backgroundColor: hovered ? C.limaSuave : C.fondo })}>
+                <Ionicons name="checkmark-done" size={16} color={C.marino} />
+                <Text style={{ color: C.marino, fontWeight: "800", fontSize: 12.5 }}>Leer todo</Text>
+              </Pressable>
+            ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" onPress={() => cerrar()}
               style={({ hovered }: any) => ({ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: hovered ? C.fondo : "transparent" })}>
               <Ionicons name="close" size={24} color={C.texto} />
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 80 }}>
             <Aviso texto={error} />
-            {lista === null ? <Cargando /> : <ListaNotificaciones lista={lista} onAbrir={abrir} onLeerTodas={leerTodas} />}
+            {lista === null ? <Cargando /> : <BandejaApp rol="caja" lista={lista} setLista={setLista} acciones={acciones} onArchivar={archivar} onToast={toast.mostrar} />}
           </ScrollView>
+          {toast.vista}
         </Animated.View>
       </View>
     </Modal>

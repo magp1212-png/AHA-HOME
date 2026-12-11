@@ -63,8 +63,27 @@ def destacar(titulo: str, texto: str) -> tuple[bool, str]:
     return ("listo para instalar" in t or "salir a instalar" in t), ""
 
 
+# La caja solo recibe lo que tiene que ver con sus clientes, los profesionales y las órdenes de su tienda:
+# nada de versiones o actualizaciones de la app, avisos del Departamento de sistemas ni promociones (1.3.9).
+_NO_CAJA_RE = re.compile(r"^sistemas\b|\bversion(es)?\b|\bv?\d+\.\d+\.\d+\b")
+_NO_CAJA = ("actualizacion de la app", "actualiza la app", "actualiza tu app", "nueva app", "app nueva", "se actualizo",
+            "novedades de la app")
+
+
+def relevante(rol: str | None, titulo: str, texto: str = "", tipo: str = "") -> bool:
+    if rol != "agente":
+        return True
+    if tipo == "promo":
+        return False
+    t = _plano(titulo) + " " + _plano(texto)
+    return not (_NO_CAJA_RE.search(t) or any(p in t for p in _NO_CAJA))
+
+
 def notificar(db: Session, user_id: int | None, titulo: str, texto: str, orden_id: int | None = None, tipo: str = "") -> None:
     if not user_id:
+        return
+    _u = db.get(User, user_id)
+    if _u and not relevante(_u.rol, titulo, texto, tipo):
         return
     db.add(Notificacion(user_id=user_id, titulo=titulo, texto=texto, orden_id=orden_id, tipo=tipo if tipo in TIPOS else clasificar(titulo, texto)))
     user = db.get(User, user_id)

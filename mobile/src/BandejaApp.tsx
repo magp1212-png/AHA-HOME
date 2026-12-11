@@ -1,4 +1,4 @@
-// Bandeja de notificaciones del teléfono (app del cliente y del profesional), diseño 1.3.9:
+// Bandeja de notificaciones (app del cliente, del profesional y de la caja), diseño 1.3.9:
 // filtros por tipo con su contador, avisos agrupados por día, ícono y color por tipo, avisos destacados en azul marino
 // (código de cierre en dígitos grandes, «Listo para instalar»), botones dentro del aviso y gestos: deslizar a la derecha
 // marca como leído y a la izquierda archiva, con «Deshacer».
@@ -8,15 +8,16 @@ import { Animated, PanResponder, Platform, Pressable, ScrollView, Text, View } f
 
 import { api } from "./api";
 import { avisosCambiaron } from "./avisosBus";
-import { type Notif, type TipoNotif } from "./BandejaNotificaciones";
+import type { Notif, TipoNotif } from "./BandejaNotificaciones";
 import { C, type Icono } from "./ui";
 
-export type Rol = "cliente" | "profesional";
+export type Rol = "cliente" | "profesional" | "caja";
 type Accion = { texto: string; ir: () => void; tono?: "si" | "no" | "lima" };
 
 const FILTROS: Record<Rol, [string, string][]> = {
   cliente: [["todas", "Todas"], ["orden", "Mis servicios"], ["pago", "Pagos"], ["promo", "Promociones"], ["cuenta", "Cuenta"]],
   profesional: [["todas", "Todas"], ["orden", "Órdenes"], ["pago", "Ganancias"], ["equipo", "Equipo"], ["cuenta", "Cuenta"]],
+  caja: [["todas", "Todas"], ["orden", "Órdenes"], ["pago", "Cobros"], ["alerta", "Alertas"], ["equipo", "Profesionales"]],
 };
 
 /** Ícono y colores de cada tipo (los mismos de la propuesta aprobada). */
@@ -177,7 +178,7 @@ export function BandejaApp({ rol, lista, setLista, acciones, onArchivar, onToast
           </View>
           <Text style={{ fontSize: 16, fontWeight: "800", color: C.texto, marginBottom: 4 }}>Estás al día</Text>
           <Text style={{ color: C.gris, textAlign: "center" }}>
-            {filtro !== "todas" ? "No tienes avisos de este tipo." : rol === "cliente" ? "Cuando haya novedades de tus servicios te avisaremos aquí." : "Cuando tengas órdenes o novedades te avisaremos aquí."}
+            {filtro !== "todas" ? "No tienes avisos de este tipo." : rol === "cliente" ? "Cuando haya novedades de tus servicios te avisaremos aquí." : rol === "caja" ? "Aquí llegan las novedades de las órdenes de tu tienda: clientes, profesionales y retiros." : "Cuando tengas órdenes o novedades te avisaremos aquí."}
           </Text>
         </View>
       ) : (
@@ -202,7 +203,7 @@ export function BandejaApp({ rol, lista, setLista, acciones, onArchivar, onToast
 }
 
 /** Aviso flotante con «Deshacer». */
-export function useToast() {
+export function useToast(abajo = 96) {
   const [t, setT] = useState<{ texto: string; deshacer?: () => void } | null>(null);
   const timer = useRef<any>(null);
   function mostrar(texto: string, deshacer?: () => void) {
@@ -211,7 +212,7 @@ export function useToast() {
     timer.current = setTimeout(() => setT(null), 3500);
   }
   const vista = t ? (
-    <View pointerEvents="box-none" style={{ position: "absolute", left: 14, right: 14, bottom: 96, alignItems: "center" }}>
+    <View pointerEvents="box-none" style={{ position: "absolute", left: 14, right: 14, bottom: abajo, alignItems: "center" }}>
       <View style={{ width: "100%", maxWidth: 480, backgroundColor: C.marinoOscuro, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         <Text style={{ color: C.blanco, fontSize: 13.5, flex: 1 }}>{t.texto}</Text>
         {t.deshacer ? <Pressable accessibilityRole="button" onPress={() => { t.deshacer?.(); setT(null); }}>

@@ -3036,24 +3036,73 @@
     const fin = () => { if (hecho) return; hecho = true; m.classList.remove("saliendo"); if (v) v.classList.remove("saliendo"); m.hidden = true; };
     m.addEventListener("animationend", fin, { once: true }); setTimeout(fin, 450);
   }
+  // Bandeja 1.3.9 (la misma de la app): filtros por tipo con su contador, avisos agrupados por día, ícono y color por tipo,
+  // destacados arriba, botones dentro del aviso (Abrir · Leída · Archivar) y «Deshacer» después de leer o archivar.
+  const CAM_FIL = [["todas", "Todas"], ["sin", "Sin leer"], ["orden", "Órdenes"], ["pago", "Cobros"], ["alerta", "Alertas"], ["equipo", "Personal"], ["cuenta", "Cuenta"]];
+  const CAM_TIPO = { orden: ["🚚", "t-orden"], pago: ["💳", "t-pago"], alerta: ["⚠", "t-alerta"], promo: ["🏷", "t-promo"], cuenta: ["🔒", "t-cuenta"], equipo: ["👥", "t-equipo"] };
+  const CAM_GRUPOS = ["Hoy", "Ayer", "Esta semana", "Anteriores"];
+  const camDia = (f) => { const a = new Date(), b = new Date(f); const d = Math.round((new Date(a.getFullYear(), a.getMonth(), a.getDate()) - new Date(b.getFullYear(), b.getMonth(), b.getDate())) / 864e5); return d <= 0 ? 0 : d === 1 ? 1 : d < 7 ? 2 : 3; };
+  function camCuando(f) {
+    const d = new Date(f), m = Math.round((Date.now() - d) / 6e4), g = camDia(f), h = d.toLocaleTimeString("es-VE", { hour: "numeric", minute: "2-digit" });
+    return g === 0 ? (m < 1 ? "ahora" : m < 60 ? `hace ${m} min` : `hace ${Math.round(m / 60)} h`) : g === 1 ? `ayer ${h}` : g === 2 ? d.toLocaleDateString("es-VE", { weekday: "long" }) + " " + h : d.toLocaleDateString("es-VE", { day: "numeric", month: "short" });
+  }
+  function camDeshacer(texto, volver) {
+    S.camToast = { texto, volver }; clearTimeout(S.camToastT);
+    S.camToastT = setTimeout(() => { S.camToast = null; $("#camm")?.querySelector(".cm-toast")?.remove(); }, 6000);
+    camPintarToast();
+  }
+  // El «Deshacer» queda a la vista aunque la bandeja se vuelva a pintar (se refresca sola cada 15 s)
+  function camPintarToast() {
+    const m = $("#camm"), d = S.camToast; if (!m || !d) return; m.querySelector(".cm-toast")?.remove();
+    const t = document.createElement("div"); t.className = "cm-toast"; t.innerHTML = `<span>${esc(d.texto)}</span><button class="enlace">Deshacer</button>`;
+    t.querySelector("button").onclick = async (e) => { e.stopPropagation(); S.camToast = null; t.remove(); await d.volver(); revisarCampana(true); };
+    m.appendChild(t);
+  }
   function pintarCampana() {
-    const m = $("#camm"), ns = S.notis || [], tab = S.camTab || "nuevas";
-    const nuevas = ns.filter((n) => !n.leida), leidas = ns.filter((n) => n.leida), lista = tab === "nuevas" ? nuevas : leidas, pend = pendientesCampana();
-    const item = (n) => `<div class="cm-i ${n.leida ? "" : "nueva"} ${claseNoti(n.titulo)}" data-n="${n.id}"><span class="bz-ic">${icoNoti(n.titulo)}</span>
-        <div><b>${esc(n.titulo)}</b><small>${esc(n.texto)}</small><em>${fmt("", n.fecha)}</em></div></div>`;
-    m.innerHTML = `<div class="cm-cab"><b>Notificaciones</b><span class="cm-acc">${nuevas.length ? `<button class="enlace" id="cmtodas">Marcar todas como leídas</button>` : ""}<button class="cm-cerrar" id="cmx" title="Cerrar" aria-label="Cerrar notificaciones">✕</button></span></div>
-      <div class="cm-tabs"><button class="${tab === "nuevas" ? "on" : ""}" data-ct="nuevas">Nuevas (${nuevas.length + pend.reduce((t, x) => t + x.n, 0)})</button><button class="${tab === "leidas" ? "on" : ""}" data-ct="leidas">Leídas</button></div>
-      <div class="cm-lista">${tab === "nuevas" && pend.length ? `<div class="cm-sec">PENDIENTES POR ATENDER</div>` + pend.map((x) => `<a class="cm-i nueva" href="#${x.r}"><span class="bz-ic">${x.i}</span><div><b>${x.t}</b><small>${x.n} pendiente(s) · toca para ir</small></div></a>`).join("") : ""}
-        ${lista.length ? (tab === "nuevas" ? `<div class="cm-sec">AVISOS</div>` : "") + lista.slice(0, 25).map(item).join("")
-          : tab === "nuevas" && pend.length ? "" : `<div class="fin-vacio">${tab === "nuevas" ? "Estás al día: no hay avisos nuevos." : "Todavía no hay avisos leídos."}</div>`}</div>
+    const m = $("#camm"), ns = S.notis || [], fil = S.camFil || "todas", pend = pendientesCampana();
+    const tipo = (n) => n.tipo || "orden", nuevas = ns.filter((n) => !n.leida);
+    const cuenta = (k) => k === "todas" ? nuevas.length : k === "sin" ? nuevas.length : nuevas.filter((n) => tipo(n) === k).length;
+    const chips = CAM_FIL.filter(([k]) => ["todas", "sin"].includes(k) || ns.some((n) => tipo(n) === k));
+    const lista = ns.filter((n) => fil === "todas" ? true : fil === "sin" ? !n.leida : tipo(n) === fil);
+    lista.sort((x, y) => new Date(y.fecha) - new Date(x.fecha));
+    const dest = lista.filter((n) => n.destacada && !n.leida), resto = lista.filter((n) => !(n.destacada && !n.leida));
+    const item = (n) => { const [ic, cl] = CAM_TIPO[tipo(n)] || CAM_TIPO.orden;
+      return `<div class="cm-i ${n.leida ? "" : "nueva"} ${n.destacada && !n.leida ? "dest" : ""}" data-n="${n.id}" tabindex="0">
+        <span class="cm-ic ${cl}">${ic}</span>
+        <div class="cm-cu"><div class="cm-t"><b>${esc(n.titulo)}</b><em>${camCuando(n.fecha)}</em></div><small>${esc(n.texto)}</small>
+          ${n.codigo ? `<div class="cm-cod">${esc(n.codigo)}</div>` : ""}
+          <div class="cm-bt"><button class="cm-b si" data-ab="${n.id}">${n.orden_codigo ? "Ver " + esc(n.orden_codigo) : "Abrir"}</button>
+            ${n.leida ? `<button class="cm-b" data-nl="${n.id}">Marcar no leída</button>` : `<button class="cm-b" data-le="${n.id}">✓ Leída</button>`}
+            <button class="cm-b" data-ar="${n.id}">Archivar</button></div></div></div>`; };
+    let cuerpo = "";
+    if (fil === "todas" && pend.length) cuerpo += `<div class="cm-sec">PENDIENTES POR ATENDER</div>` + pend.map((x) => `<a class="cm-i nueva pend" href="#${x.r}"><span class="cm-ic t-alerta">${x.i}</span><div class="cm-cu"><div class="cm-t"><b>${x.t}</b></div><small>${x.n} pendiente(s) · toca para ir</small></div></a>`).join("");
+    if (dest.length) cuerpo += `<div class="cm-sec">DESTACADOS</div>` + dest.map(item).join("");
+    CAM_GRUPOS.forEach((g, gi) => { const del = resto.filter((n) => camDia(n.fecha) === gi).slice(0, 40); if (del.length) cuerpo += `<div class="cm-sec">${g.toUpperCase()}</div>` + del.map(item).join(""); });
+    if (!lista.length && !(fil === "todas" && pend.length)) cuerpo += `<div class="cm-vacio"><div>🔔</div><b>${fil === "sin" ? "Estás al día" : "Nada por aquí"}</b><small>${fil === "sin" ? "No tienes avisos sin leer." : "Cuando llegue un aviso de este tipo lo verás aquí."}</small></div>`;
+    m.innerHTML = `<div class="cm-cab"><b>Notificaciones</b><span class="cm-acc">${nuevas.length ? `<button class="enlace" id="cmtodas">Leer todo</button>` : ""}<button class="cm-cerrar" id="cmx" title="Cerrar" aria-label="Cerrar notificaciones">✕</button></span></div>
+      <div class="cm-chips">${chips.map(([k, t]) => { const c = cuenta(k); return `<button class="${fil === k ? "on" : ""}" data-cf="${k}">${t}${c && k !== "todas" ? `<span>${c}</span>` : ""}</button>`; }).join("")}</div>
+      <div class="cm-lista">${cuerpo}</div>
       ${puede("ventas") ? `<a class="cm-pie" href="#ventas">Ver todo en Ventas ›</a>` : ""}`;
-    m.querySelectorAll("[data-ct]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); S.camTab = b.dataset.ct; pintarCampana(); }));
+    const nota = (id) => (S.notis || []).find((y) => String(y.id) === String(id)) || {};
+    const local = (id, cambio) => { Object.assign(nota(id), cambio); if (cambio.archivada) S.notis = S.notis.filter((y) => String(y.id) !== String(id)); };
+    const abrir = async (id) => { const n = nota(id); await api(`/notificaciones/${id}/leer`, { body: {} }).catch(() => {}); cerrarCampana(); irA(destinoNoti(n)); revisarCampana(true); };
+    m.querySelectorAll("[data-cf]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); S.camFil = b.dataset.cf; pintarCampana(); }));
     m.querySelectorAll("a.cm-i").forEach((a) => (a.onclick = () => cerrarCampana()));
     $("#cmx").onclick = (e) => { e.stopPropagation(); cerrarCampana(); };
-    const t = $("#cmtodas"); if (t) t.onclick = async (e) => { e.stopPropagation(); await api("/notificaciones/leer", { body: {} }); revisarCampana(true); };
-    m.querySelectorAll("[data-n]").forEach((x) => (x.onclick = async () => {
-      const n = (S.notis || []).find((y) => String(y.id) === x.dataset.n) || {};
-      await api(`/notificaciones/${x.dataset.n}/leer`, { body: {} }).catch(() => {}); cerrarCampana(); irA(destinoNoti(n)); revisarCampana(true); }));
+    const t = $("#cmtodas"); if (t) t.onclick = async (e) => { e.stopPropagation(); const ids = nuevas.map((n) => n.id);
+      await api("/notificaciones/leer", { body: {} }); ids.forEach((id) => local(id, { leida: true })); pintarCampana(); revisarCampana(false);
+      camDeshacer(`${ids.length} aviso(s) marcados como leídos`, () => Promise.all(ids.map((id) => api(`/notificaciones/${id}/no-leida`, { body: {} }).catch(() => {})))); };
+    m.querySelectorAll("[data-n]").forEach((x) => { x.onclick = (e) => { if (!e.target.closest("button")) abrir(x.dataset.n); }; x.onkeydown = (e) => { if (e.key === "Enter") abrir(x.dataset.n); }; });
+    m.querySelectorAll("[data-ab]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); abrir(b.dataset.ab); }));
+    m.querySelectorAll("[data-le]").forEach((b) => (b.onclick = async (e) => { e.stopPropagation(); const id = b.dataset.le;
+      await api(`/notificaciones/${id}/leer`, { body: {} }).catch(() => {}); local(id, { leida: true }); pintarCampana(); revisarCampana(false);
+      camDeshacer("Marcado como leído", () => api(`/notificaciones/${id}/no-leida`, { body: {} })); }));
+    m.querySelectorAll("[data-nl]").forEach((b) => (b.onclick = async (e) => { e.stopPropagation(); const id = b.dataset.nl;
+      await api(`/notificaciones/${id}/no-leida`, { body: {} }).catch(() => {}); local(id, { leida: false }); pintarCampana(); revisarCampana(false); }));
+    m.querySelectorAll("[data-ar]").forEach((b) => (b.onclick = async (e) => { e.stopPropagation(); const id = b.dataset.ar;
+      await api(`/notificaciones/${id}/archivar`, { body: { archivada: true } }).catch(() => {}); local(id, { archivada: true }); pintarCampana(); revisarCampana(false);
+      camDeshacer("Aviso archivado", () => api(`/notificaciones/${id}/archivar`, { body: { archivada: false } })); }));
+    camPintarToast();
   }
   document.addEventListener("click", (e) => { const m = document.getElementById("camm"); if (m && !m.hidden && !e.target.closest(".campana, .cam-menu")) cerrarCampana(); });
   document.addEventListener("keydown", (e) => { const m = document.getElementById("camm"); if (e.key === "Escape" && m && !m.hidden) cerrarCampana(); });
