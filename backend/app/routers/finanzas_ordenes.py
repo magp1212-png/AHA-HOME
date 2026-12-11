@@ -11,7 +11,7 @@ from .. import finanzas_orden as fo
 from ..db import get_db
 from ..deps import permisos_de
 from ..models import CuentaFinanciera, MedioPago, MovimientoFinanciero, Orden, User, ahora, dia_caracas
-from .finanzas import _tasa, _validar_pago, editar, sembrar_medios, ver
+from .finanzas import _tasa, _validar_pago, editar, editar_conta, sembrar_medios, ver, ver_alguno, ver_conta
 
 router = APIRouter(prefix="/finanzas", tags=["finanzas"])
 
@@ -191,7 +191,7 @@ def lista_ordenes(desde: str | None = None, hasta: str | None = None, user: User
 
 
 @router.get("/exportar-odoo")
-def exportar_odoo(desde: str | None = None, hasta: str | None = None, user: User = Depends(ver), db: Session = Depends(get_db)):
+def exportar_odoo(desde: str | None = None, hasta: str | None = None, user: User = Depends(ver_alguno), db: Session = Depends(get_db)):
     """Líneas de factura listas para importar en Odoo (Contabilidad › Facturas de cliente › Importar).
     Una fila por concepto; el número fiscal queda vacío mientras no se defina quién lo emite."""
     desde, hasta = _rango(desde, hasta)

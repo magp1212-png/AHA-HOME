@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import (METODOS_PAGO, CATEGORIAS_GASTO, CATEGORIAS_INGRESO, CATEGORIAS_MEDIO, METODO_PAGO_TEXTO, CierreCaja, Conciliacion, CuentaFinanciera,
                       MedioPago, MovimientoFinanciero, Orden, Presupuesto, Tecnico, Tienda, User, ahora, dia_caracas, moneda_de)
-from .finanzas import _d, _tasa, _validar_pago, editar, sembrar_medios, ver
+from .finanzas import _d, _tasa, _validar_pago, editar, editar_conta, sembrar_medios, ver, ver_alguno, ver_conta
 
 router = APIRouter(prefix="/finanzas", tags=["finanzas"])
 
@@ -112,7 +112,7 @@ def _rango(desde: str | None, hasta: str | None, dias: int = 30) -> tuple[str, s
 
 
 @router.get("/libro")
-def ver_libro(desde: str | None = None, hasta: str | None = None, user: User = Depends(ver), db: Session = Depends(get_db)):
+def ver_libro(desde: str | None = None, hasta: str | None = None, user: User = Depends(ver_alguno), db: Session = Depends(get_db)):
     sembrar_medios(db)
     desde, hasta = _rango(desde, hasta)
     filas = [f for f in libro(db) if desde <= f["fecha"] <= hasta]
@@ -126,7 +126,7 @@ class Conciliar(BaseModel):
 
 
 @router.post("/conciliar")
-def conciliar(body: Conciliar, user: User = Depends(editar), db: Session = Depends(get_db)):
+def conciliar(body: Conciliar, user: User = Depends(editar_conta), db: Session = Depends(get_db)):
     if body.clave.startswith("v"):
         m = db.get(MovimientoFinanciero, int(body.clave[1:]))
         if not m:
@@ -330,7 +330,7 @@ def _vista_cierre(db: Session, c: CierreCaja) -> dict:
 
 
 @router.get("/cierre")
-def ver_cierre(tienda_id: int, dia: str | None = None, user: User = Depends(ver), db: Session = Depends(get_db)):
+def ver_cierre(tienda_id: int, dia: str | None = None, user: User = Depends(ver_conta), db: Session = Depends(get_db)):
     dia = dia or dia_caracas()
     cerrado = db.scalar(select(CierreCaja).where(CierreCaja.tienda_id == tienda_id, CierreCaja.dia == dia, CierreCaja.abierto.is_(False)))
     return {"dia": dia, "tienda_id": tienda_id, "metodos": [x | {"sistema": _d(x["sistema"])} for x in _sistema(db, tienda_id, dia)],
@@ -346,7 +346,7 @@ class Cierre(BaseModel):
 
 
 @router.post("/cierres")
-def cerrar_caja(body: Cierre, user: User = Depends(editar), db: Session = Depends(get_db)):
+def cerrar_caja(body: Cierre, user: User = Depends(editar_conta), db: Session = Depends(get_db)):
     if not db.get(Tienda, body.tienda_id):
         raise HTTPException(404, "Tienda no encontrada")
     dia = body.dia.isoformat()
@@ -370,12 +370,12 @@ def cerrar_caja(body: Cierre, user: User = Depends(editar), db: Session = Depend
 
 
 @router.get("/cierres")
-def cierres(user: User = Depends(ver), db: Session = Depends(get_db)):
+def cierres(user: User = Depends(ver_conta), db: Session = Depends(get_db)):
     return [_vista_cierre(db, c) for c in db.scalars(select(CierreCaja).order_by(CierreCaja.dia.desc(), CierreCaja.id.desc()).limit(60))]
 
 
 @router.post("/cierres/{cid}/reabrir")
-def reabrir(cid: int, user: User = Depends(editar), db: Session = Depends(get_db)):
+def reabrir(cid: int, user: User = Depends(editar_conta), db: Session = Depends(get_db)):
     c = db.get(CierreCaja, cid)
     if not c:
         raise HTTPException(404, "Cierre no encontrado")

@@ -71,10 +71,10 @@
 
   function anotarConsulta(main) {
     // Historial de actividad: qué pantalla se abrió (una vez por pantalla o pestaña)
-    const t = main.querySelector("h1")?.textContent || "", clave = S.ruta + "|" + (S.ruta === "finanzas" ? S.finTab : S.ruta === "historial" ? S.hTab : "");
+    const t = main.querySelector("h1")?.textContent || "", clave = S.ruta + "|" + (S.ruta === "finanzas" || S.ruta === "contabilidad" ? S.finTab : S.ruta === "historial" ? S.hTab : "");
     if (!t || clave === S.consultaVista || S.ruta === "sinpermisos") return;
     S.consultaVista = clave;
-    const texto = S.ruta === "finanzas" ? `Abrió Finanzas: ${(FIN_TABS.find((x) => x[0] === S.finTab) || [, "resumen"])[1].toLowerCase()}` : `Abrió ${t}`;
+    const texto = S.ruta === "finanzas" || S.ruta === "contabilidad" ? `Abrió ${S.ruta === "finanzas" ? "Finanzas" : "Contabilidad"}: ${(FIN_TABS.find((x) => x[0] === S.finTab) || [, "resumen"])[1].toLowerCase()}` : `Abrió ${t}`;
     api("/panel-api/actividad", { body: { tipo: "consulta", texto, ms: Math.round(performance.now() - (S.t0 || performance.now())) } }).catch(() => {});
   }
 
@@ -94,9 +94,10 @@
     { g: "Centro de soporte", i: "◎", hijos: [["mensajeria", "Mensajería"], ["reportes", "Reportes", "rep"], ["resenas", "Reseñas"]] },
     { k: "anuncios", t: "Banners y aliados", i: "▤" },
     { sec: "VENTAS Y FINANZAS" },
-    { g: "Departamento de ventas", i: "📈", hijos: [["ventas", "Panel de ventas"], ["asignaciones", "Asignaciones por aprobar", "asig"], ["dotacion", "Zonas y personal"]] },
-    { k: "marketing", t: "Marketing y mercadeo", i: "📣" },
-    { g: "Finanzas", i: "💼", hijos: [["finanzas", "Finanzas y contabilidad"], ["transacciones", "Transacciones"], ["liquidaciones", "Liquidaciones"]] },
+    { g: "Departamento de ventas", i: "📈", hijos: [["ventas", "Panel de ventas"], ["mercadeo", "Mercadeo"], ["asignaciones", "Asignaciones por aprobar", "asig"], ["dotacion", "Zonas y personal"]] },
+    { k: "marketing", t: "Marketing", i: "📣" },
+    { g: "Finanzas", i: "💼", hijos: [["finanzas", "Finanzas"], ["transacciones", "Transacciones"], ["liquidaciones", "Liquidaciones"]] },
+    { k: "contabilidad", t: "Contabilidad", i: "🧮" },
     { sec: "NEGOCIO" },
     { k: "tasa", t: "Tasa BCV", i: "💱" },
     { k: "precios", t: "Tabulación de precios", i: "🏷" },
@@ -116,12 +117,12 @@
     mensajeria: ["Centro de soporte", "Mensajería"], liquidaciones: ["Finanzas", "Liquidaciones"], verificaciones: ["Técnicos", "Verificaciones"], verificaciones_tecnicos: ["Técnicos instaladores", "Verificaciones"], transportistas: ["Conductores", "Conductores y ayudantes"],
     verificaciones_transportistas: ["Conductores", "Verificaciones"], reportes: ["Centro de soporte", "Reportes"],
     resenas: ["Centro de soporte", "Reseñas"], auditoria: ["Administración", "Auditoría del equipo"], usuarios: ["Administración", "Usuarios y permisos"], correos: ["Administración", "Correos corporativos"], historial: ["Administración", "Historial de actividad"], sistemas: ["Administración", "Departamento de sistemas"],
-    finanzas: ["Finanzas", "Finanzas y contabilidad"], diseno: ["Diseño", "Diseño de la app"], ventas: ["Ventas", "Departamento de ventas"], marketing: ["Ventas", "Marketing y mercadeo"], tasa: ["Negocio", "Tasa oficial BCV"], tarifas: ["Negocio", "Tarifas de instalación"], precios: ["Negocio", "Tabulación de precios"], catalogo: ["Negocio", "Catálogo de productos"], qrs: ["Negocio", "QR de las tiendas"] };
+    finanzas: ["Finanzas", "Finanzas"], contabilidad: ["Contabilidad", "Contabilidad"], diseno: ["Diseño", "Diseño de la app"], ventas: ["Ventas", "Departamento de ventas"], marketing: ["Marketing", "Marketing"], mercadeo: ["Ventas", "Mercadeo"], tasa: ["Negocio", "Tasa oficial BCV"], tarifas: ["Negocio", "Tarifas de instalación"], precios: ["Negocio", "Tabulación de precios"], catalogo: ["Negocio", "Catálogo de productos"], qrs: ["Negocio", "QR de las tiendas"] };
 
   // Permiso que necesita cada pantalla (el CEO lo asigna a cada usuario)
   const PERM_RUTA = { inicio: "ver_tablero", clientes: "ver_clientes", empresas: "ver_empresas", tecnicos: "ver_tecnicos", verificaciones: "ver_tecnicos", transportistas: "ver_tecnicos", verificaciones_tecnicos: "ver_tecnicos", verificaciones_transportistas: "ver_tecnicos",
     ordenes: "ver_ordenes", asignaciones: "ver_ventas", dotacion: "ver_ventas", transacciones: "ver_finanzas", liquidaciones: "ver_finanzas", mensajeria: "ver_soporte", reportes: "ver_soporte", resenas: "ver_soporte",
-    anuncios: "banners", finanzas: "ver_finanzas", diseno: "diseno", ventas: "ver_ventas", marketing: "ver_marketing", tasa: "ver_tablero", precios: "ver_tablero", catalogo: "precios", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
+    anuncios: "banners", finanzas: "ver_finanzas", contabilidad: "ver_contabilidad", diseno: "diseno", ventas: "ver_ventas", marketing: "ver_marketing", mercadeo: "ver_mercadeo", tasa: "ver_tablero", precios: "ver_tablero", catalogo: "precios", qrs: "qr_tiendas", administradores: "ver_personal", control: "ver_personal", caja: "ver_personal" };
   const puede = (k) => S.yo?.es_ceo || !PERM_RUTA[k] || (S.yo?.permisos || []).includes(PERM_RUTA[k]);
   const puedeHacer = (p) => S.yo?.es_ceo || (S.yo?.permisos || []).includes(p);
 
@@ -846,7 +847,7 @@
     const dinero = d ? bloque("Cobros en la caja", `<div class="emp-ks">${kpi("Cobrado", "$" + d.cobrado, `${d.cobros} cobro(s)`)}${kpi("Últimos 30 días", "$" + d.cobrado_30)}${kpi("Ticket promedio", "$" + d.ticket)}</div>`
       + (d.metodos.length ? `<div class="pf-sub">Por forma de pago</div>` + d.metodos.map((m) => `<div class="emp-met"><span>${esc(m.metodo)}</span><i><b style="width:${m.pct}%"></b></i><span>$${m.monto} · ${m.pct} %</span></div>`).join("") : "")
       + (e.cierres ? `<div class="pf-sub">Cierres de caja</div>` + (e.cierres.map((c) => fila(fmt("", c.dia) + (c.nota ? `<br><small class="total">${esc(c.nota)}</small>` : ""), chip(c.abierto ? "pend" : c.cuadra ? "ok" : "mal", c.abierto ? "Reabierto" : c.cuadra ? "Cuadró" : "No cuadró"))).join("") || vacio("Sin cierres de caja todavía.")) : "")
-      + `<a class="total" href="#finanzas" id="emp-fin">Abrir Finanzas › Cierre de caja ›</a>`, "solo lo cobrado en la caja de esta tienda") : "";
+      + `<a class="total" href="#contabilidad" id="emp-fin">Abrir Contabilidad › Cierre de caja ›</a>`, "solo lo cobrado en la caja de esta tienda") : "";
     const ordenes = bloque("Órdenes recientes", e.ordenes.map((o) => `<a class="fila" href="#${puede("ordenes") ? "gestion-" + o.id : puede("finanzas") ? "orden-" + o.id : "ordenes"}" data-oc="${esc(o.codigo)}" style="color:inherit"><span><b>${esc(o.codigo)}</b> · ${esc(o.servicio)}<br><small class="total">${esc(o.cliente)} · ${fmt("", o.fecha)} ${esc(o.franja || "")} · ${esc(o.profesional)}</small></span>${chip(tonoOrden(o.clave), o.estado)}</a>`).join("")
       || vacio("Todavía no tiene órdenes."), r.ordenes > e.ordenes.length ? `${e.ordenes.length} de ${r.ordenes} · <a href="#ordenes" id="emp-todas">ver todas</a>` : `${e.ordenes.length}`);
     const resenas = bloque("Reseñas de sus servicios", e.resenas.map((x) => fila(`${"★".repeat(x.estrellas)}${"☆".repeat(5 - x.estrellas)} <b>${esc(x.orden)}</b> · ${esc(x.profesional)}${x.comentario ? `<br><small class="total">«${esc(x.comentario)}»</small>` : ""}`, `<span class="total">${fmt("", x.fecha)}</span>`)).join("") || vacio("Todavía no hay reseñas."));
@@ -2165,9 +2166,13 @@
 
   // ---------- Centro de mando: usuarios del personal, claves y limitaciones ----------
   // ---------- Finanzas y contabilidad ----------
-  const FIN_TABS = [["resumen", "Resumen", "Finanzas y contabilidad"], ["movimientos", "Movimientos", "Movimientos"], ["pagos", "Pagos recibidos", "Pagos recibidos"],
-    ["gastos", "Gastos", "Gastos"], ["reclamos", "Reclamos", "Reclamos"], ["pendientes", "Por cobrar y pagar", "Por cobrar y por pagar"], ["cierre", "Cierre de caja", "Cierre de caja"],
+  // 1.3.9: Finanzas (el dinero del negocio: resultados, cobros, reclamos y deudas) y Contabilidad (el registro: libro, gastos,
+  // conciliación, cierre de caja, bancos y tipos de pago) son módulos separados, cada uno con su permiso
+  const FIN_TABS = [["resumen", "Resumen", "Finanzas"], ["pagos", "Pagos recibidos", "Pagos recibidos"], ["reclamos", "Reclamos", "Reclamos"], ["pendientes", "Por cobrar y pagar", "Por cobrar y por pagar"],
+    ["movimientos", "Movimientos", "Movimientos"], ["gastos", "Gastos", "Gastos"], ["cierre", "Cierre de caja", "Cierre de caja"],
     ["cuentas", "Bancos y cuentas", "Bancos y cuentas"], ["medios", "Tipos de pago", "Tipos de pago"]];
+  const CONTA_TABS = ["movimientos", "gastos", "cierre", "cuentas", "medios"];
+  const modFin = (k) => (CONTA_TABS.includes(k) ? "contabilidad" : "finanzas");
   const FIN_TEXTO = {
     movimientos: "Libro único de ingresos y gastos, con filtros y conciliación.",
     pagos: "Todo lo que entró: los cobros de la caja, los presupuestos y las penalidades llegan solos; los demás ingresos se registran con «＋ Ingreso».",
@@ -2257,14 +2262,16 @@
     pop.querySelector("#per-si").onclick = listo; pop.querySelector("#per-no").onclick = cerrar;
   }
 
-  async function finanzas(main) {
-    S.finTab = S.finTab || "resumen";
+  async function finanzas(main, modo = "finanzas") {
+    const TABS = FIN_TABS.filter(([k]) => modFin(k) === modo);
+    if (!TABS.some(([k]) => k === S.finTab)) S.finTab = TABS[0][0];
     if (!S.finHasta) { S.finPre = "30"; S.finHasta = hoyLocal(); S.finDesde = restaDias(S.finHasta, 29); }
     const cat = await api("/finanzas/catalogo");
-    const edita = cat.puede_editar, tab = FIN_TABS.find((x) => x[0] === S.finTab) || FIN_TABS[0];
-    main.querySelector(".migas").innerHTML = `Finanzas › <b>${esc(tab[2])}</b>`; main.querySelector("h1").textContent = tab[2];
-    main.innerHTML += `<div class="fin-barra"><div class="tabs">${FIN_TABS.map(([k, t]) => `<button class="${S.finTab === k ? "on" : ""}" data-ft="${k}">${t}</button>`).join("")}</div></div>
-      ${edita ? `<div class="fin-acc"><button class="btn sec" data-nuevo="ingreso">＋ Ingreso</button><button class="btn sec" data-nuevo="reclamo">＋ Reclamo</button><button class="btn pri" data-nuevo="gasto">＋ Registrar gasto</button></div>` : ""}<div id="fin"></div>`;
+    const edita = modo === "finanzas" ? cat.puede_editar : cat.puede_editar_conta, tab = TABS.find((x) => x[0] === S.finTab) || TABS[0];
+    const modTxt = modo === "finanzas" ? "Finanzas" : "Contabilidad";
+    main.querySelector(".migas").innerHTML = `${modTxt} › <b>${esc(tab[2])}</b>`; main.querySelector("h1").textContent = tab[2];
+    main.innerHTML += `<div class="fin-barra"><div class="tabs">${TABS.map(([k, t]) => `<button class="${S.finTab === k ? "on" : ""}" data-ft="${k}">${t}</button>`).join("")}</div></div>
+      ${edita ? `<div class="fin-acc"><button class="btn sec" data-nuevo="ingreso">＋ Ingreso</button>${modo === "finanzas" ? `<button class="btn pri" data-nuevo="reclamo">＋ Reclamo</button>` : `<button class="btn pri" data-nuevo="gasto">＋ Registrar gasto</button>`}</div>` : ""}<div id="fin"></div>`;
     main.querySelectorAll("[data-ft]").forEach((b) => (b.onclick = () => { S.finTab = b.dataset.ft; S.finPag = 1; S.finFil = {}; pintar(true); }));
     main.querySelectorAll("[data-nuevo]").forEach((b) => (b.onclick = () => (b.dataset.nuevo === "reclamo" ? fichaReclamo(cat, null) : fichaMovimiento(cat, b.dataset.nuevo))));
     const fin = $("#fin");
@@ -2323,7 +2330,8 @@
         ${r.por_metodo.length ? r.por_metodo.map((m) => `<div class="fm-fila"><div><span>${esc(m.metodo)} (${m.cobros})</span>${m.bs ? `<small>Bs ${m2(m.bs)}</small>` : ""}</div><b>$${m2(m.usd)}</b></div>`).join("") : `<div class="fin-vacio">Nada en este período.</div>`}</div>
       <p class="total fin-nota">Solo cuenta lo confirmado. Las propinas no son ingreso ni gasto de AHA HOME: pertenecen a los técnicos. Los montos en bolívares usan la tasa BCV guardada en cada cobro.</p>`;
     enlazarPeriodo(fin);
-    fin.querySelectorAll("[data-ir]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); S.finTab = a.dataset.ir; pintar(true); }));
+    fin.querySelectorAll("[data-ir]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); S.finTab = a.dataset.ir; S.finPag = 1; S.finFil = {};
+      if (modFin(a.dataset.ir) === S.ruta) pintar(true); else location.hash = modFin(a.dataset.ir); }));
     fin.querySelectorAll("[data-rec]").forEach((d) => (d.onclick = () => fichaReclamo(cat, recl.find((x) => x.id === Number(d.dataset.rec)))));
     $("#fexp").onclick = async () => { const l = await api(`/finanzas/libro?desde=${S.finDesde}&hasta=${S.finHasta}`); descargarLibro(l.filas, "finanzas"); };
   }
@@ -3151,19 +3159,23 @@
   }
 
   // ---------- Marketing y mercadeo: captación, ventas, campañas, satisfacción y franquicias ----------
-  const MK_TABS = [["captacion", "Captación"], ["ventas", "Ventas"], ["campanas", "Campañas"], ["satisfaccion", "Satisfacción"], ["franquicias", "Franquicias"], ["roi", "CAC y ROI"], ["trazabilidad", "Trazabilidad"]];
-  async function marketingPag(main) {
-    S.mk = S.mk || { tab: "captacion", tienda: "", franquicia: "", zona: "" };
+  // 1.3.9: Marketing (atraer y conservar clientes) y Mercadeo (lo que se vende y dónde, para el personal de ventas) van separados
+  const MK_TABS = [["captacion", "Captación"], ["campanas", "Campañas"], ["satisfaccion", "Satisfacción"], ["roi", "CAC y ROI"], ["trazabilidad", "Trazabilidad"]];
+  const MC_TABS = [["ventas", "Ventas"], ["franquicias", "Franquicias y tiendas"]];
+  async function marketingPag(main, modo = "marketing") {
+    const TABS = modo === "mercadeo" ? MC_TABS : MK_TABS;
+    S.mk = S.mk || { tienda: "", franquicia: "", zona: "" };
     const f = S.mk; periodoInicial();
+    f.tab = (f["tab_" + modo] = TABS.some(([k]) => k === f["tab_" + modo]) ? f["tab_" + modo] : TABS[0][0]);
     const q = new URLSearchParams({ desde: S.finDesde, hasta: S.finHasta }); if (f.tienda) q.set("tienda_id", f.tienda); if (f.franquicia) q.set("franquicia_id", f.franquicia); if (f.zona) q.set("zona", f.zona);
     const r = await api("/marketing/resumen?" + q);
     const o = r.opciones, sel = (id, v, ops, todo) => `<select class="sel" id="${id}"><option value="">${todo}</option>${ops.map(([k, t]) => `<option value="${k}" ${String(k) === String(v) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
-    main.innerHTML += `<div class="fin-barra mk-barra"><div class="tabs">${MK_TABS.map(([k, t]) => `<button class="${f.tab === k ? "on" : ""}" data-mt="${k}">${t}</button>`).join("")}</div>
+    main.innerHTML += `<div class="fin-barra mk-barra"><div class="tabs">${TABS.map(([k, t]) => `<button class="${f.tab === k ? "on" : ""}" data-mt="${k}">${t}</button>`).join("")}</div>
       <div class="mk-filtros">${sel("mfr", f.franquicia, o.franquicias.map((x) => [x.id, x.nombre]), "Todas las franquicias")}
       ${sel("mti", f.tienda, o.tiendas.filter((t) => !f.franquicia || String(t.franquicia_id) === String(f.franquicia)).map((x) => [x.id, x.nombre]), "Todas las tiendas")}
       ${sel("mzo", f.zona, o.zonas.map((z) => [z, z]), "Todas las zonas")}</div></div>${finPeriodo()}<div id="mk"></div>`;
     enlazarPeriodo(main);
-    main.querySelectorAll("[data-mt]").forEach((b) => (b.onclick = () => { f.tab = b.dataset.mt; pintar(true); }));
+    main.querySelectorAll("[data-mt]").forEach((b) => (b.onclick = () => { f["tab_" + modo] = b.dataset.mt; pintar(true); }));
     $("#mfr").onchange = (e) => { f.franquicia = e.target.value; f.tienda = ""; pintar(true); };
     $("#mti").onchange = (e) => { f.tienda = e.target.value; pintar(true); };
     $("#mzo").onchange = (e) => { f.zona = e.target.value; pintar(true); };
@@ -3490,7 +3502,7 @@
           if (m.k) { if (m.ceo ? S.yo?.es_ceo : m.sis ? S.yo?.es_ceo || S.yo?.rol === "sistemas" : puede(m.k)) l.push([m.k, m.t, (TITULOS[m.k] || [""])[0], m.i]); }
           else m.hijos.filter(([k]) => puede(k)).forEach(([k, t]) => l.push([k, t, m.g, m.i]));
         }
-        if (puede("finanzas")) FIN_TABS.forEach(([k, t]) => l.push(["finanzas", t, "Finanzas y contabilidad", "💼", k]));
+        FIN_TABS.forEach(([k, t]) => { const m = modFin(k); if (puede(m)) l.push([m, t, m === "finanzas" ? "Finanzas" : "Contabilidad", m === "finanzas" ? "💼" : "🧮", k]); });
         return l;
       };
       const cerrarRg = () => { rg.style.display = "none"; bg.value = ""; bg.blur(); };
@@ -3527,10 +3539,12 @@
       if (S.ruta === "sinpermisos") main.innerHTML += `<p class="total">Tu cuenta todavía no tiene permisos. Pídeselos al CEO.</p>`;
       else if (S.ruta === "usuarios") await usuarios(main);
       else if (S.ruta === "correos") await correos(main);
-      else if (S.ruta === "finanzas") await finanzas(main);
+      else if (S.ruta === "finanzas") await finanzas(main, "finanzas");
+      else if (S.ruta === "contabilidad") await finanzas(main, "contabilidad");
       else if (S.ruta === "diseno") await diseno(main);
       else if (S.ruta === "ventas") await ventasPag(main);
-      else if (S.ruta === "marketing") await marketingPag(main);
+      else if (S.ruta === "marketing") await marketingPag(main, "marketing");
+      else if (S.ruta === "mercadeo") await marketingPag(main, "mercadeo");
       else if (S.ruta === "inicio") await inicio(main);
       else if (S.ruta === "anuncios") await anuncios(main);
       else if (S.ruta === "auditoria") await auditoria(main);

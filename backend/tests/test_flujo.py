@@ -1311,7 +1311,7 @@ def test_diseno_de_la_app_desde_el_panel(client):
 def test_departamento_de_ventas(client):
     ceo = login(client, "ceo@ahahome.test")
     v = client.post("/ceo/usuarios", json={"nombre": "Laura Ventas", "email": "ventas@aha-go.com", "rol": "ventas"}, headers=ceo).json()
-    assert v["permisos"] == ["ver_ventas", "ver_marketing"]
+    assert v["permisos"] == ["ver_ventas", "ver_mercadeo", "ver_marketing"]
     ven = {"Authorization": "Bearer " + client.post("/auth/login", json={"usuario": "ventas@aha-go.com", "password": v["clave"]}).json()["token"]}
     agente = login(client, "agente@ahahome.test")
     o = nueva(client, agente)

@@ -441,7 +441,7 @@ def buscar(q: str, user: User = Depends(panel), db: Session = Depends(get_db)):
         for m in hasta5(movs, lambda m: coincide(m.descripcion, m.referencia, m.orden_codigo, m.beneficiario, m.categoria, m.tipo, f"{m.monto_usd_centavos / 100:.2f}")):
             add("movimientos", "Ingreso" if m.tipo == "ingreso" else "Gasto", m.descripcion or m.categoria,
                 " · ".join(x for x in (m.fecha, f"US$ {m.monto_usd_centavos / 100:.2f}", f"Ref. {m.referencia}" if m.referencia else "", m.beneficiario, m.estado) if x),
-                "finanzas", m.referencia or m.orden_codigo or m.descripcion, m.id, fin="movimientos")
+                "contabilidad", m.referencia or m.orden_codigo or m.descripcion, m.id, fin="movimientos")
         recl = db.scalars(select(ReclamoFinanciero).order_by(ReclamoFinanciero.id.desc()).limit(1000))
         for r in hasta5(recl, lambda r: coincide(r.cliente, r.orden_codigo, r.motivo, r.resolucion, r.estado)):
             add("reclamos", "Reclamo", r.cliente, " · ".join(x for x in (r.orden_codigo, r.motivo[:60], r.estado) if x), "finanzas", None, r.id, fin="reclamos")

@@ -61,11 +61,13 @@ PERMISOS = [
     ("ver_empresas", "Ver", "Empresas aliadas"),
     ("ver_tecnicos", "Ver", "Técnicos y verificaciones"),
     ("ver_ordenes", "Ver", "Órdenes"),
-    ("ver_finanzas", "Ver", "Finanzas, transacciones y liquidaciones"),
+    ("ver_finanzas", "Ver", "Finanzas: resumen, pagos recibidos, reclamos, por cobrar y pagar, transacciones y liquidaciones"),
+    ("ver_contabilidad", "Ver", "Contabilidad: movimientos, gastos, cierre de caja, bancos y cuentas, y tipos de pago"),
     ("ver_soporte", "Ver", "Mensajería, reportes y reseñas"),
     ("ver_personal", "Ver", "Personal interno"),
     ("ver_ventas", "Ver", "Ventas: servicios nuevos, cancelados y reprogramados"),
-    ("ver_marketing", "Ver", "Marketing y mercadeo: captación, campañas, satisfacción y franquicias"),
+    ("ver_marketing", "Ver", "Marketing: captación, campañas, satisfacción, CAC y ROI, y trazabilidad"),
+    ("ver_mercadeo", "Ver", "Mercadeo: ventas por servicio, artículo y horario, y franquicias y tiendas"),
     ("tasa", "Editar", "Cargar la tasa BCV"),
     ("precios", "Editar", "Tabulación de precios e inspección"),
     ("qr_tiendas", "Editar", "Generar el QR de las tiendas"),
@@ -74,7 +76,8 @@ PERMISOS = [
     ("pagar_materiales", "Editar", "Pagar materiales a los técnicos"),
     ("altas_tecnicos", "Editar", "Expedientes y altas de técnicos"),
     ("activar_cuentas", "Editar", "Activar o desactivar cuentas"),
-    ("finanzas", "Editar", "Finanzas: pagos, gastos, reclamos, bancos y tipos de pago"),
+    ("finanzas", "Editar", "Finanzas: ingresos, reclamos, cobros y pagos pendientes, facturas y liquidaciones"),
+    ("contabilidad", "Editar", "Contabilidad: gastos, conciliación, cierre de caja, bancos y tipos de pago"),
     ("diseno", "Editar", "Diseño de la app: colores, textos, menús y avisos"),
     ("editar_profesionales", "Editar", "Agregar y editar técnicos, conductores y ayudantes"),
     ("editar_clientes", "Editar", "Agregar y editar clientes"),
@@ -91,7 +94,7 @@ PERMISOS_POR_ROL = {
     "supervisor": _VER + ["altas_tecnicos", "editar_profesionales", "editar_clientes", "editar_ordenes"],  # el centro de control también es el soporte
     "tecnico_supervisor": ["ver_tecnicos", "ver_ordenes", "altas_tecnicos"],
     "agente": [],
-    "ventas": ["ver_ventas", "ver_marketing"],
+    "ventas": ["ver_ventas", "ver_mercadeo", "ver_marketing"],
     "sistemas": [],  # el Departamento de sistemas no ve dinero ni clientes: solo su módulo
 }
 
