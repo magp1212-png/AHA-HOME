@@ -40,6 +40,7 @@ def tiendas(db: Session = Depends(get_db)):
 class ArticuloIn(BaseModel):
     tipo: str = "otro"
     precio_id: int | None = None  # artículo exacto de la tabulación de precios del superadmin
+    producto_id: int | None = None  # producto elegido del catálogo: de ahí sale la foto del artículo
     descripcion: str = Field(default="", max_length=120)  # ej. "Juego de comedor 6 puestos"
     marca: str = Field(default="", max_length=60)
     modelo: str = Field(default="", max_length=80)
@@ -121,6 +122,16 @@ def tarifas(db: Session = Depends(get_db)):
 ACCESOS = ("si", "no", "limitado")
 
 
+def foto_de_catalogo(db: Session, articulos: list[ArticuloIn]) -> str | None:
+    """La caja no toma fotos: la orden lleva la foto del primer producto del catálogo que la tenga (la sube el panel)."""
+    from ..models import Producto
+    for a in articulos:
+        p = db.get(Producto, a.producto_id) if a.producto_id else None
+        if p and p.foto:
+            return p.foto
+    return None
+
+
 class NuevaOrden(BaseModel):
     cliente_nombre: str = Field(min_length=2, max_length=120)
     cliente_telefono: str = Field(min_length=7, max_length=30)
@@ -134,7 +145,7 @@ class NuevaOrden(BaseModel):
     piso: int | None = Field(default=None, ge=0, le=80)        # obligatorio en edificio u oficina
     ascensor: bool | None = None                               # obligatorio en edificio u oficina
     acceso_camion: str = ""                                    # si | no | limitado (obligatorio si hay traslado)
-    foto_articulo: str | None = Field(default=None, max_length=200)
+    foto_articulo: str | None = Field(default=None, max_length=200)  # ya no se usa: la foto sale del catálogo (se ignora la de apps viejas)
     articulos: list[ArticuloIn] = Field(min_length=1, max_length=30)
     solo_instalacion: bool = False  # el cliente ya tiene los artículos en casa: no hay traslado
     retirar_residuos: bool = True     # opcional: el cliente puede quedarse con el empaque por la garantía
@@ -239,7 +250,7 @@ def crear(body: NuevaOrden, user: User = Depends(require("agente", "supervisor")
     o.piso = body.piso if body.tipo_inmueble in ("edificio", "oficina") else None
     o.ascensor = body.ascensor if body.tipo_inmueble in ("edificio", "oficina") else None
     o.acceso_camion = body.acceso_camion if body.acceso_camion in ACCESOS else ""
-    o.foto_articulo = body.foto_articulo
+    o.foto_articulo = foto_de_catalogo(db, body.articulos)
     if body.lat is not None and body.lng is not None:
         o.ubicacion_fuente, o.ubicacion_confirmada = "caja", True
     else:
@@ -301,6 +312,9 @@ def qr_png(orden_id: int, user: User = Depends(require("agente", "tecnico_superv
     o = obtener(db, orden_id, user)
     if o.tipo_servicio == "instalacion":
         raise HTTPException(404, "Las órdenes de solo instalación no pasan por el almacén")
+    from .. import config
+    if not config.RETIRO_QR_ORDEN:  # en papelera: el retiro es con el QR de la tienda
+        raise HTTPException(404, "El retiro se hace con el QR de la tienda y el OK de la caja")
     img = qrcode.make(f"AHAHOME:{o.qr_token}", box_size=10, border=2)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -385,9 +399,27 @@ def reprogramar(orden_id: int, body: Reprogramar, user: User = Depends(require("
     return svc.vista(o, user.rol)
 
 
+# lo que el cliente puede marcar en la pantalla de cierre, además de las estrellas y su reseña
+ETIQUETAS_BUENAS = ("Puntual", "Cuidadoso con mi casa", "Dejó todo limpio", "Amable", "Explicó el funcionamiento", "Trabajo impecable")
+ETIQUETAS_MEJORA = ("Llegó tarde", "Dejó sucio", "Poco cuidadoso", "No explicó", "Trato poco amable", "El equipo quedó mal instalado")
+
+
 class Calificar(BaseModel):
     estrellas: int = Field(ge=1, le=5)
     comentario: str = Field(default="", max_length=1000)
+    etiquetas: list[str] | None = Field(default=None, max_length=12)  # None = sin cambio (la app de versiones anteriores no lo envía)
+
+    @field_validator("etiquetas")
+    @classmethod
+    def _e(cls, v):
+        if v is not None and any(x not in ETIQUETAS_BUENAS + ETIQUETAS_MEJORA for x in v):
+            raise ValueError("etiqueta desconocida")
+        return v
+
+
+@router.get("/calificacion/opciones")
+def opciones_calificacion(user: User = Depends(current_user)):
+    return {"buenas": list(ETIQUETAS_BUENAS), "mejorar": list(ETIQUETAS_MEJORA)}
 
 
 @router.post("/ordenes/{orden_id}/calificar")
@@ -395,7 +427,18 @@ def calificar(orden_id: int, body: Calificar, user: User = Depends(require("clie
     o = obtener(db, orden_id, user)
     # se califica en la pantalla de cierre, junto al código (con la cuadrilla en casa) o después de completado
     svc.exigir_estado(o, "en_progreso", "completado")
-    o.calificacion, o.comentario = body.estrellas, body.comentario.strip()
+    antes = o.calificacion
+    o.calificacion = body.estrellas
+    # con solo las estrellas (al tocarlas junto al código) no se borra la reseña ya escrita
+    if body.comentario.strip() or body.etiquetas is not None:
+        o.comentario = body.comentario.strip()
+    if body.etiquetas is not None:
+        o.calificacion_etiquetas = list(dict.fromkeys(body.etiquetas))
+    # reseña baja (nueva, o que bajó de 4-5 a 1-3): el Centro de soporte la ve y contacta al cliente
+    if body.estrellas <= 3 and (antes is None or antes > 3):
+        from ..avisos_soporte import avisar_soporte
+        o.resena_atendida = False
+        avisar_soporte(db, f"Reseña de {body.estrellas} ★ en {o.codigo}", f"{o.cliente_nombre}: {o.comentario or 'sin comentario'}"[:200], o.id, o.tienda_id)
     db.commit()
     return svc.vista(o, user.rol)
 
@@ -428,7 +471,7 @@ class DatosOrden(BaseModel):
     piso: int | None = Field(default=None, ge=0, le=80)
     ascensor: bool | None = None
     acceso_camion: str | None = None
-    foto_articulo: str | None = Field(default=None, max_length=200)
+    foto_articulo: str | None = Field(default=None, max_length=200)  # se ignora: la foto sale del catálogo
 
 
 @router.put("/ordenes/{orden_id}/datos")
@@ -443,7 +486,7 @@ def completar_datos(orden_id: int, body: DatosOrden, user: User = Depends(requir
         if body.tipo_inmueble not in TIPOS_INMUEBLE:
             raise HTTPException(422, "Indica si el servicio es en casa, edificio u oficina")
         o.tipo_inmueble = body.tipo_inmueble
-    for campo in ("piso", "ascensor", "foto_articulo"):
+    for campo in ("piso", "ascensor"):
         if getattr(body, campo) is not None:
             setattr(o, campo, getattr(body, campo))
     if body.acceso_camion is not None:

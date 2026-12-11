@@ -103,3 +103,18 @@ def test_factura_valida_cedula_o_rif(client):
     r = client.put(f"/finanzas/ordenes/{o['id']}/factura", json={"documento": "j-40123456-7", "numero": "00001234", "control": "00-0099"}, headers=ceo)
     assert r.status_code == 200, r.text
     assert r.json()["factura"]["numero"] == "00001234" and r.json()["cliente"]["documento"] == "J-40123456-7"
+
+
+def test_odoo_recibe_solo_ordenes_completadas(client):
+    """A Odoo llegan solo y exclusivamente las órdenes completadas: ni las que siguen en proceso ni las canceladas."""
+    hecha, ceo = _orden_con_precio(client)
+    en_proceso, _ = _orden_con_precio(client)
+    cancelada, _ = _orden_con_precio(client)
+    _completar(hecha["id"])
+    with SessionLocal() as db:
+        db.get(Orden, en_proceso["id"]).estado = "en_progreso"
+        db.get(Orden, cancelada["id"]).estado = "cancelado"
+        db.commit()
+    hoy = dia_caracas()
+    refs = {x["referencia"] for x in client.get(f"/finanzas/exportar-odoo?desde={hoy}&hasta={hoy}", headers=ceo).json()["filas"]}
+    assert hecha["codigo"] in refs and en_proceso["codigo"] not in refs and cancelada["codigo"] not in refs

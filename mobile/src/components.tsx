@@ -16,7 +16,7 @@ export function useMetodosPago() {
 
 // ---- Dos monedas ----
 export type Tasa = { bs_por_usd: string | null; fecha: string | null; fuente: string };
-export const METODOS_BS = ["pago_movil", "efectivo_bs", "punto_de_venta"];
+export const METODOS_BS = ["pago_movil", "transferencia_nacional", "efectivo_bs", "punto_de_venta"];
 export const monedaDe = (metodo?: string | null) => (!metodo ? "" : METODOS_BS.includes(metodo) ? "Bs" : "USD");
 /** Formato venezolano: 1.234,56 */
 export const fmtBs = (n: number) => n.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

@@ -18,7 +18,7 @@ def test_buscador_encuentra_movimientos_por_referencia_y_precios(client):
     _mov(referencia="REF-ÑANDU-7781", descripcion="Tornillería", beneficiario="Ferretería El Clavo")
     rs = client.get("/panel-api/buscar?q=nandu 7781", headers=ceo).json()  # sin acento y en minúsculas
     mov = [x for x in rs if x["tabla"] == "movimientos"]
-    assert mov and mov[0]["ir"] == "finanzas" and mov[0]["fin"] == "movimientos" and mov[0]["q"] == "REF-ÑANDU-7781"
+    assert mov and mov[0]["ir"] == "contabilidad" and mov[0]["fin"] == "movimientos" and mov[0]["q"] == "REF-ÑANDU-7781"
     precio = client.get("/precios", headers=ceo).json()["items"][0]["nombre"]
     rs = client.get(f"/panel-api/buscar?q={precio}", headers=ceo).json()
     assert any(x["tabla"] == "precios" and x["ir"] == "precios" for x in rs)

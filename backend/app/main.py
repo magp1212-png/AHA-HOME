@@ -13,7 +13,7 @@ from sqlalchemy import text
 from . import config, sistemas  # sistemas primero: mide cuánto tarda en arrancar
 from .db import Base, engine
 from .routers import sistemas as sistemas_rutas
-from .routers import admin, archivos, auth, banners, chat, empresas, registros, legal, ordenes, ceo, profesionales, clientes, conformidad, panel, push, penalidad, precios, finanzas, finanzas_libro, finanzas_ordenes, qr_tiendas, historial, interfaz, ventas, presupuestos, retiro_tienda, soporte, supervisor, tasa, tecnico, escaneo_cliente, estacion_caja, catalogo, marketing
+from .routers import admin, archivos, auth, banners, chat, empresas, registros, legal, ordenes, ceo, profesionales, clientes, conformidad, panel, push, penalidad, precios, finanzas, finanzas_libro, finanzas_ordenes, qr_tiendas, historial, interfaz, ventas, presupuestos, retiro_tienda, soporte, supervisor, tasa, tecnico, escaneo_cliente, estacion_caja, catalogo, marketing, soporte_panel, campanas
 
 log = logging.getLogger("ahahome")
 app = FastAPI(title="AHA HOME API", version=config.APP_VERSION)
@@ -105,7 +105,7 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-for r in (auth.router, ordenes.router, tecnico.router, supervisor.router, admin.router, archivos.router, legal.router, presupuestos.router, penalidad.router, chat.router, banners.router, tasa.router, retiro_tienda.router, conformidad.router, soporte.router, ceo.router, panel.router, precios.router, finanzas.router, finanzas_libro.router, finanzas_ordenes.router, qr_tiendas.router, historial.router, sistemas_rutas.router, interfaz.router, ventas.router, profesionales.router, clientes.router, empresas.router, registros.router, push.router, escaneo_cliente.router, estacion_caja.router, catalogo.router, marketing.router):
+for r in (auth.router, ordenes.router, tecnico.router, supervisor.router, admin.router, archivos.router, legal.router, presupuestos.router, penalidad.router, chat.router, banners.router, tasa.router, retiro_tienda.router, conformidad.router, soporte.router, ceo.router, panel.router, precios.router, finanzas.router, finanzas_libro.router, finanzas_ordenes.router, qr_tiendas.router, historial.router, sistemas_rutas.router, interfaz.router, ventas.router, profesionales.router, clientes.router, empresas.router, registros.router, push.router, escaneo_cliente.router, estacion_caja.router, catalogo.router, marketing.router, soporte_panel.router, campanas.router):
     app.include_router(r)
 
 
@@ -144,6 +144,12 @@ def crear_tablas() -> None:
     with _S() as _db:
         if _sembrar_franquicias(_db):
             log.info("tiendas asignadas a su franquicia")
+        from .migrar_permisos import migrar as _migrar_permisos
+        if (_n := _migrar_permisos(_db)):
+            log.info("permisos 1.3.9: %s cuentas con los permisos nuevos de Mercadeo y Contabilidad", _n)
+        from .migrar_permisos import migrar_departamentos as _migrar_dep
+        if (_n := _migrar_dep(_db)):
+            log.info("permisos 1.3.9: %s cuentas ajustadas a los departamentos", _n)
     if "tecnicos.conduce" in nuevas:
         # Los profesionales que ya existían hacen traslado e instalación en el piloto: quedan con ambas actividades
         # (la oficina lo ajusta en su perfil si alguno solo conduce o solo instala).
@@ -183,6 +189,12 @@ def _campanas_periodicas() -> None:
                 n = enviar_pendientes(db)
                 if n:
                     log.info("notificaciones push programadas enviadas: %s", n)
+                from .routers.interfaz import publicar_programados
+                if publicar_programados(db):
+                    log.info("diseño de la app programado: publicado")
+                from .routers.banners import revisar_vencimientos
+                if revisar_vencimientos(db):
+                    log.info("avisos de banners por vencer enviados")
         except Exception:
             log.exception("falló el envío de notificaciones push programadas")
         time.sleep(30)

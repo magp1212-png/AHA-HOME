@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .models import ActividadPanel, SesionPanel, User, ahora
 
-ROLES = ("superadmin", "supervisor", "ventas", "sistemas")  # quienes usan el panel
+ROLES = ("superadmin", "supervisor", "ventas", "sistemas", "marketing", "finanzas", "contabilidad")  # quienes usan el panel
 TIPOS = {"ingreso": "Ingreso", "ingreso_fallido": "Ingreso fallido", "consulta": "Consulta", "cambio": "Cambio", "descarga": "Descarga",
          "cierre_sesion": "Cierre de sesión"}
 

@@ -109,8 +109,6 @@ def revisar_orden(orden: Orden) -> list[dict]:
             av.append({"nivel": "falta", "clave": "ascensor", "texto": "Falta confirmar si hay ascensor."})
     if traslado and not orden.acceso_camion:
         av.append({"nivel": "falta", "clave": "acceso", "texto": "Falta saber si el camión puede llegar a la puerta."})
-    if not orden.foto_articulo:
-        av.append({"nivel": "atencion", "clave": "foto", "texto": "No hay foto del artículo."})
     dos = bool(grande and traslado and (orden.piso or 0) >= 3 and orden.ascensor is False)
     if dos:
         av.append({"nivel": "atencion", "clave": "dos", "texto": f"Artículo grande en piso {orden.piso} sin ascensor: van 2 personas."})

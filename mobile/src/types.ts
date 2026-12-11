@@ -6,20 +6,22 @@ export type Perfil = { es_ceo?: boolean; clave_temporal?: boolean; permisos?: st
   id: number; nombre: string; telefono: string | null; email: string | null; rol: Rol; cedula: string | null; tienda_id: number | null;
   foto: string | null; email_verificado: boolean; verificacion_vence: string | null; identidad_verificada?: boolean;
   tecnico?: { id: number; grupo: string | null; tienda: string; zona: string; verificado: boolean; tiene_pin: boolean;
-              onboarding_completo: boolean; es_ayudante: boolean; jefe: string | null };
+              onboarding_completo: boolean; es_ayudante: boolean; jefe: string | null;
+              foto_perfil?: string | null; foto_pendiente?: string | null };
 };
 
 export type Persona = { id?: number; nombre: string; foto?: string | null; rol: "tecnico" | "ayudante"; calificacion?: number | null; calificaciones?: number; cedula?: string | null; telefono?: string | null; grupo?: string | null };
 
 export type Articulo = { id: number; tipo: string; tipo_texto: string; nombre: string; marca: string; modelo: string; serial: string;
-                         instalar: boolean; precio_instalacion: string; estado: string; garantia?: string };
+                         instalar: boolean; precio_instalacion: string; estado: string; garantia?: string;
+                         descripcion?: string; servicio?: string; servicio_texto?: string; precio?: string; precio_por_definir?: boolean };
 
 export type Paso = { estado: string; texto: string; hecho: boolean; actual: boolean; fecha: string | null };
 
 export type Orden = {
   id: number; codigo: string; estado: string; estado_texto: string; tipo_servicio: string; tipo_servicio_texto: string;
   con_retiro_en_tienda: boolean;
-  cliente: { nombre: string; telefono?: string; tipo_inmueble?: string; tipo_inmueble_texto?: string; direccion: string; referencia: string; zona: string; lat: number | null; lng: number | null;
+  cliente: { nombre: string; telefono?: string; documento?: string; tipo_inmueble?: string; tipo_inmueble_texto?: string; direccion: string; referencia: string; zona: string; lat: number | null; lng: number | null;
     piso?: number | null; ascensor?: boolean | null; acceso_camion?: string; acceso_camion_texto?: string;
     ubicacion_fuente?: string; ubicacion_confirmada?: boolean; puede_mover_pin?: boolean };
   requiere_dos?: boolean; foto_articulo?: string | null;
@@ -51,6 +53,11 @@ export type Orden = {
                metodo: string | null; referencia: string } | null;
   pausa: { activa: boolean; desde: string | null; horas: number; limite_horas: number; vencida: boolean };
   propina: { monto: string; metodo: string | null; dada: boolean; entregada_al_tecnico: boolean };
+  // lo que ve la caja y la oficina
+  eventos?: { estado: string; texto: string | null; nota: string; fecha: string | null }[];
+  creado?: string | null; creado_por?: string | null; cobrado_por?: string | null; instalador?: Persona | null;
+  compra?: { factura: string | null; numero_factura: string; fecha_compra: string | null };
+  comentario?: string | null; calificacion_etiquetas?: string[]; retirado_en?: string | null; completado_en?: string | null;
 };
 
 export type CuentaPago = { banco: string; tipo: string; numero: string; titular: string; cedula: string; pago_movil_telefono: string;

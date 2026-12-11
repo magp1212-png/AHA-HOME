@@ -126,7 +126,7 @@ def test_foto_de_perfil_del_cliente(client):
         assert db.query(User).filter(User.email == "maria@ahahome.test").one().foto_registro == "/archivos/selfie-registro.jpg"
     assert client.post("/yo/foto", json={"data": "no-es-base64!!" * 3}, headers=maria).status_code == 422
     tecnico = login_pin(client, "04242000001")
-    assert client.post("/yo/foto", json={"data": FOTO}, headers=tecnico).status_code == 403  # la del profesional es su identidad
+    assert client.post("/yo/foto", json={"data": FOTO}, headers=tecnico).json()["tecnico"]["foto_pendiente"]  # la del profesional queda por aprobar en la oficina (1.3.9)
 
 
 def test_menu_dice_notificaciones():

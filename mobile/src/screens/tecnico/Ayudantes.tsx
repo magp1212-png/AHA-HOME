@@ -23,8 +23,8 @@ export default function Ayudantes() {
   const cargar = useCallback(() => { api<(Persona & { alta: boolean })[]>("/tecnico/ayudantes").then(setLista).catch((e) => setError(e.message)); }, []);
   useEffect(cargar, [cargar]);
 
-  async function tomar() {
-    const r = await tomarFoto();
+  async function tomar(galeria = false) {
+    const r = await tomarFoto({ galeria });
     if (!r) return;
     if ("error" in r) { setError(r.error); return; }
     setCargando(true);
@@ -67,7 +67,10 @@ export default function Ayudantes() {
         <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
           {foto ? <Image source={{ uri: foto.uri }} style={{ width: 72, height: 72, borderRadius: 36 }} /> :
             <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: C.limaSuave }} />}
-          <View style={{ flex: 1 }}><Boton titulo={foto ? "Repetir foto" : "Tomar su foto de perfil"} tipo="secundario" icono="camera" onPress={tomar} /></View>
+          <View style={{ flex: 1, gap: 8 }}>
+            <Boton titulo={foto ? "Tomar otra foto" : "Tomar su foto"} tipo="secundario" icono="camera" onPress={() => tomar(false)} />
+            <Boton titulo="Subir desde mis archivos" tipo="secundario" icono="images-outline" onPress={() => tomar(true)} />
+          </View>
         </View>
         <Campo etiqueta="Nombre completo" value={f.nombre} onChangeText={(v) => setF({ ...f, nombre: v })} />
         <Campo etiqueta="Teléfono" value={f.telefono} onChangeText={(v) => setF({ ...f, telefono: v })} keyboardType="phone-pad" />

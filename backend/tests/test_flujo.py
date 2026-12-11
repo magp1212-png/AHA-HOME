@@ -378,7 +378,8 @@ def test_varios_articulos_instalacion_pagada_en_caja(client):
 
 
 def test_metodos_de_pago(client):
-    assert [m["id"] for m in client.get("/metodos-pago").json()] == ["pago_movil", "efectivo_bs", "efectivo_usd", "zelle", "punto_de_venta"]
+    assert [m["id"] for m in client.get("/metodos-pago").json()] == ["pago_movil", "transferencia_nacional", "punto_de_venta", "efectivo_bs",
+                                                                       "efectivo_usd", "zelle", "transferencia_internacional", "tarjeta_internacional", "visa"]
     agente = login(client, "agente@ahahome.test")
     assert client.post("/ordenes", json=ORDEN | {"pago": {"metodo": "punto_de_venta", "referencia": "lote 0042"}}, headers=agente).status_code == 200
     assert client.post("/ordenes", json=ORDEN | {"pago": {"metodo": "cheque"}}, headers=agente).status_code == 422
@@ -1125,7 +1126,7 @@ def test_ceo_crea_usuarios_con_clave_y_limitaciones(client):
     assert client.post("/yo/contrasena", json={"actual": clave, "nueva": "Propia2026", "repetir": "Propia2026"}, headers=ana).json()["ok"]
     assert client.get("/yo", headers=ana).json()["clave_temporal"] is False
     # el CEO amplía sus permisos, luego la desactiva
-    client.put(f"/ceo/usuarios/{r.json() if False else yo['id']}", json={"permisos": ["ver_tablero", "ver_ordenes", "tasa"]}, headers=ceo)
+    client.put(f"/ceo/usuarios/{r.json() if False else yo['id']}", json={"permisos": ["ver_tablero", "ver_ordenes", "ver_tasa", "tasa"]}, headers=ceo)
     assert client.put("/admin/tasa", json={"bs_por_usd": 300}, headers=ana).status_code == 200
     nueva_clave = client.post(f"/ceo/usuarios/{yo['id']}/clave", headers=ceo).json()["clave"]
     assert client.post("/auth/login", json={"usuario": "ana@aha-go.com", "password": nueva_clave}).status_code == 200
@@ -1269,8 +1270,8 @@ def test_finanzas_contables(client):
     res = client.get("/finanzas/resumen", headers=sa).json()
     assert res["gastos_usd"] == "57.00" and res["reclamos_abiertos"] == 0 and "Reembolsos a clientes" in res["gastos_por_categoria"]
     assert any(c["nombre"] == "Banesco operativa" and c["saldo"] == "4500.00" for c in res["cuentas"])
-    # el centro de control ve pero no registra; la caja no entra
-    assert client.get("/finanzas/resumen", headers=sup).status_code == 200
+    # el centro de control ya no ve el dinero (departamentos 1.3.9); la caja tampoco entra
+    assert client.get("/finanzas/resumen", headers=sup).status_code == 403
     assert client.post("/finanzas/reclamos", json={"cliente": "X Y", "motivo": "abc"}, headers=sup).status_code == 403
     assert client.get("/finanzas/resumen", headers=login(client, "agente@ahahome.test")).status_code == 403
 
@@ -1310,7 +1311,7 @@ def test_diseno_de_la_app_desde_el_panel(client):
 def test_departamento_de_ventas(client):
     ceo = login(client, "ceo@ahahome.test")
     v = client.post("/ceo/usuarios", json={"nombre": "Laura Ventas", "email": "ventas@aha-go.com", "rol": "ventas"}, headers=ceo).json()
-    assert v["permisos"] == ["ver_ventas", "ver_marketing"]
+    assert v["permisos"] == ["ver_ventas", "ver_mercadeo", "ver_clientes", "ver_empresas", "ver_ordenes"]
     ven = {"Authorization": "Bearer " + client.post("/auth/login", json={"usuario": "ventas@aha-go.com", "password": v["clave"]}).json()["token"]}
     agente = login(client, "agente@ahahome.test")
     o = nueva(client, agente)
@@ -1326,9 +1327,9 @@ def test_departamento_de_ventas(client):
     r = client.get("/ventas/resumen", headers=ven).json()
     assert r["nuevos"] >= 2 and r["cancelados"] >= 1 and r["reprogramados"] >= 1
     assert all(m["tipo"] == "cancelado" for m in client.get("/ventas/movimientos?tipo=cancelado", headers=ven).json())
-    # la caja no ve ventas; el centro de control sí; ventas no ve finanzas
+    # la caja no ve ventas; el centro de control tampoco (departamentos 1.3.9); ventas no ve finanzas
     assert client.get("/ventas/resumen", headers=agente).status_code == 403
-    assert client.get("/ventas/resumen", headers=login(client, "supervisor@ahahome.test")).status_code == 200
+    assert client.get("/ventas/resumen", headers=login(client, "supervisor@ahahome.test")).status_code == 403
     assert client.get("/finanzas/resumen", headers=ven).status_code == 403
 
 
@@ -1404,7 +1405,7 @@ def test_libro_pendientes_y_cierre_de_caja(client):
     # cierre de caja: sin cobros hoy, contar 0 cuadra; contar de más pide nota
     t = client.get("/admin/tiendas", headers=sa).json()[0]["id"]
     c = client.get(f"/finanzas/cierre?tienda_id={t}&dia={hoy}", headers=sa).json()
-    assert len(c["metodos"]) == 5 and c["cerrado"] is None
+    assert len(c["metodos"]) == 9 and c["cerrado"] is None
     sistema = {m["metodo"]: float(m["sistema"]) for m in c["metodos"]}
     mal = {k: v + 10 for k, v in sistema.items()}
     assert client.post("/finanzas/cierres", json={"tienda_id": t, "dia": hoy, "contado": mal}, headers=sa).status_code == 422
@@ -1738,14 +1739,14 @@ def test_caja_pide_los_datos_y_el_cerebro_revisa_la_orden(client):
     # Nevera en piso 6 sin ascensor: la revisión pide 2 personas; sin pin, intenta ubicar la dirección por el sector
     o = nueva(client, agente, piso=6, ascensor=False, lat=None, lng=None, direccion="Calle 3, Los Palos Grandes, edificio Ávila")
     claves = {a["clave"] for a in o["cerebro"]["revision"]}
-    assert o["requiere_dos"] and "dos" in claves and "foto" in claves
+    assert o["requiere_dos"] and "dos" in claves and "foto" not in claves  # la caja ya no toma fotos: salen del catálogo
     assert o["cliente"]["ubicacion_fuente"] == "sector" and "pin" in claves and o["cliente"]["lat"] == 10.5
-    # El cliente (o la caja) confirma el pin y la caja completa la foto: la revisión queda solo con lo que el profesional debe saber
+    # El cliente (o la caja) confirma el pin: la revisión queda solo con lo que el profesional debe saber
     o = client.put(f"/ordenes/{o['id']}/ubicacion", json={"lat": 10.5012, "lng": -66.8461}, headers=agente).json()
     assert o["cliente"]["ubicacion_confirmada"] and "pin" not in {a["clave"] for a in o["cerebro"]["revision"]}
     assert client.put(f"/ordenes/{o['id']}/ubicacion", json={"lat": 8.0, "lng": -66.8}, headers=agente).status_code == 422
     o = client.put(f"/ordenes/{o['id']}/datos", json={"foto_articulo": "foto.jpg"}, headers=agente).json()
-    assert {a["clave"] for a in o["cerebro"]["revision"]} == {"dos"}
+    assert {a["clave"] for a in o["cerebro"]["revision"]} == {"dos"} and o["foto_articulo"] is None  # una foto de la caja se ignora
 
 
 def test_el_profesional_confirma_jornada_y_puede_rechazar(client):
@@ -2173,3 +2174,15 @@ def test_recorrido_y_ruta_del_traslado(client, monkeypatch):
         ruta_url = "/supervisor/cerebro/red" if h is ceo else "/supervisor/mapa-vivo"
         c = next(x for x in client.get(ruta_url, headers=h).json()["ordenes"] if x["id"] == o["id"])["camino"]
         assert len(c["recorrido"]) == 4 and c["ruta"]["va_por"] == "Autopista Francisco Fajardo" and c["tecnico"]
+
+
+def test_metodos_nuevos_1_3_9(client):
+    """Zelle, tarjeta internacional, Visa y las transferencias: la nacional se cobra en bolívares, las demás en dólares."""
+    m = {x["id"]: x["texto"] for x in client.get("/metodos-pago").json()}
+    assert m["transferencia_nacional"] == "Transferencia nacional" and m["visa"] == "Visa" and m["tarjeta_internacional"] == "Tarjeta internacional"
+    from app.models import moneda_de
+    assert moneda_de("transferencia_nacional") == "Bs"
+    assert {moneda_de(k) for k in ("transferencia_internacional", "tarjeta_internacional", "visa", "zelle")} == {"USD"}
+    agente = login(client, "agente@ahahome.test")
+    r = client.post("/ordenes", json=ORDEN | {"pago": {"metodo": "visa", "referencia": "aprob 7781"}}, headers=agente)
+    assert r.status_code == 200, r.text
