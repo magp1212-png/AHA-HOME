@@ -1172,35 +1172,61 @@
     return `<div class="bn bn-ali" style="background:${fondo};color:${texto}">${b.etiqueta ? `<i>${esc(b.etiqueta)}</i>` : ""}<b>${esc(b.titulo || "Título del aliado")}</b>${b.texto ? `<small>${esc(b.texto)}</small>` : ""}
       ${b.boton ? `<span class="bn-btn" style="background:${texto};color:${fondo}">${esc(b.boton)}</span>` : ""}<span class="bn-logo2 ${b.imagen ? "con" : ""}">${b.imagen ? `<img src="${esc(b.imagen)}" alt="">` : "LOGO DEL<br>ALIADO"}</span></div>`;
   }
+  const EST_BN = { borrador: ["neutro", "Borrador"], programado: ["pend", "Programado"], activo: ["ok", "En la app"], pausado: ["neutro", "Pausado"], vencido: ["mal", "Vencido"] };
   function estadoBanner(b) {
+    if (b.estado) return EST_BN[b.estado] || EST_BN.activo;
     const hoy = hoyLocal();
-    if (!b.activo) return ["neutro", "Pausado"];
-    if (b.hasta && b.hasta < hoy) return ["mal", "Terminó"];
-    if (b.desde && b.desde > hoy) return ["pend", "Programado"];
-    return ["ok", "En la app"];
+    if (!b.activo) return EST_BN.pausado;
+    if (b.hasta && b.hasta < hoy) return EST_BN.vencido;
+    if (b.desde && b.desde > hoy) return EST_BN.programado;
+    return EST_BN.activo;
+  }
+  // días que le quedan a un banner en la app (para el aviso «vence en N días»)
+  const diasBn = (b) => (b.hasta ? Math.round((new Date(b.hasta + "T12:00") - new Date(hoyLocal() + "T12:00")) / 864e5) : null);
+  const DEST_BN = { web: "Página web", whatsapp: "WhatsApp", pantalla: "Pantalla de la app", codigo: "Código promocional" };
+  const CLI_BN = { todos: "Todos los clientes", nuevos: "Clientes nuevos", recurrentes: "Clientes que ya compraron" };
+  const usdBn = (cent) => "USD " + (Number(cent || 0) / 100).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function publicoBn(b) {
+    const op = S.bnOp || { tiendas: [], franquicias: [] };
+    const p = [];
+    if (b.zonas?.length) p.push("Zona " + b.zonas.join(", "));
+    if (b.franquicias?.length) p.push(b.franquicias.map((id) => op.franquicias.find((f) => f.id === id)?.nombre || "Franquicia " + id).join(", "));
+    if (b.tiendas?.length) p.push(b.tiendas.length === 1 ? (op.tiendas.find((t) => t.id === b.tiendas[0])?.nombre || "1 tienda") : b.tiendas.length + " tiendas");
+    if (b.para !== "tecnico" && b.clientes && b.clientes !== "todos") p.push(CLI_BN[b.clientes]);
+    return p.join(" · ");
   }
   async function anuncios(main) {
-    const [bs] = await Promise.all([api("/admin/banners"), S.dis ? null : api("/admin/interfaz").then((d) => (S.dis = d)).catch(() => null)]);
+    const [bs] = await Promise.all([api("/admin/banners"), S.dis ? null : api("/admin/interfaz").then((d) => (S.dis = d)).catch(() => null),
+      S.bnOp ? null : api("/admin/banners/opciones").then((d) => (S.bnOp = d)).catch(() => null)]);
     const edita = puedeHacer("banners");
-    S.bnFiltro = S.bnFiltro || "todos";
-    const ver = bs.filter((b) => S.bnFiltro === "todos" || b.para === S.bnFiltro || b.para === "todos");
+    S.bnFiltro = S.bnFiltro || "todos"; S.bnEst = S.bnEst || "";
+    const ver = bs.filter((b) => (S.bnFiltro === "todos" || b.para === S.bnFiltro || b.para === "todos") && (!S.bnEst || b.estado === S.bnEst));
+    const cuenta = (e) => bs.filter((b) => b.estado === e).length;
+    const porVencer = bs.filter((b) => b.estado === "activo" && diasBn(b) !== null && diasBn(b) <= 3);
     const grupo = (tipo, titulo, sub) => {
       const l = ver.filter((b) => b.tipo === tipo);
       return `<div class="bn-grupo"><div class="bn-gt"><b>${titulo}</b><span class="total">${sub}</span></div>
         <div class="bn-lista">${l.length ? l.map((b) => { const [cl, tx] = estadoBanner(b);
-          return `<div class="bn-item ${b.activo ? "" : "apagado"}"><div class="bn-mini">${bannerHtml(b)}</div>
-            <div class="bn-info"><div class="bn-chips"><span class="est ${cl}">${tx}</span><span class="est info">${PARA_BN[b.para] || "Clientes"}</span>${b.fondo ? '<span class="est pend">Arte de temporada</span>' : ""}</div>
-              <b>${esc(b.titulo)}</b><span class="total">${b.desde || b.hasta ? `${b.desde ? "Desde " + b.desde : ""} ${b.hasta ? "hasta " + b.hasta : ""}` : "Siempre"} · ${b.clics ?? 0} toque(s)${b.enlace ? " · abre " + esc(b.enlace.replace(/^https?:\/\//, "").slice(0, 30)) : ""}</span></div>
-            ${edita ? `<div class="bn-acc"><button class="btn sec" data-bed="${b.id}">Editar</button><button class="btn sec" data-bon="${b.id}">${b.activo ? "Pausar" : "Activar"}</button></div>` : ""}</div>`; }).join("")
+          const d = diasBn(b), pub = publicoBn(b);
+          return `<div class="bn-item ${b.estado === "activo" || b.estado === "programado" ? "" : "apagado"}"><div class="bn-mini">${bannerHtml(b)}</div>
+            <div class="bn-info"><div class="bn-chips"><span class="est ${cl}">${tx}</span>${b.estado === "activo" && d !== null && d <= 3 ? `<span class="est mal">${d <= 0 ? "Vence hoy" : `Vence en ${d} día${d === 1 ? "" : "s"}`}</span>` : ""}<span class="est info">${PARA_BN[b.para] || "Clientes"}</span>${b.ab ? '<span class="est pend">Prueba A/B</span>' : ""}${b.fondo ? '<span class="est pend">Arte de temporada</span>' : ""}</div>
+              <b>${esc(b.titulo)}</b>${b.aliado_empresa ? `<span class="total">Aliado: ${esc(b.aliado_empresa)}${b.aliado_monto_centavos ? " · " + usdBn(b.aliado_monto_centavos) : ""}</span>` : ""}
+              <span class="total">${b.desde || b.hasta ? `${b.desde ? "Desde " + b.desde : ""} ${b.hasta ? "hasta " + b.hasta : ""}` : "Siempre"} · botón: ${DEST_BN[b.destino] || "Página web"}${pub ? " · " + esc(pub) : ""}</span>
+              <span class="bn-stats"><span><b>${(b.vistas_30 || 0).toLocaleString("es-VE")}</b> vistas</span><span><b>${(b.clics_30 || 0).toLocaleString("es-VE")}</b> toques</span><span><b>${String(b.ctr_30 || 0).replace(".", ",")} %</b> CTR</span><span class="total">últimos 30 días</span></span></div>
+            <div class="bn-acc"><button class="btn sec" data-bst="${b.id}">Estadísticas</button>${edita ? `<button class="btn sec" data-bed="${b.id}">Editar</button>${b.estado !== "borrador" && b.estado !== "vencido" ? `<button class="btn sec" data-bon="${b.id}">${b.activo ? "Pausar" : "Activar"}</button>` : ""}` : ""}</div></div>`; }).join("")
           : `<div class="fin-vacio">No hay banners aquí${S.bnFiltro !== "todos" ? " para " + PARA_BN[S.bnFiltro].toLowerCase() : ""}.</div>`}</div></div>`;
     };
-    main.innerHTML += `<div class="bn-barra"><div class="tabs chica">${Object.entries({ todos: "Todos", cliente: "App del cliente", tecnico: "App del profesional" }).map(([k, t]) => `<button class="${S.bnFiltro === k ? "on" : ""}" data-bf="${k}">${t}</button>`).join("")}</div>
+    main.innerHTML += `${porVencer.length ? `<div class="bn-alerta">⚠ ${porVencer.length === 1 ? `«${esc(porVencer[0].titulo)}» deja de salir en la app el ${porVencer[0].hasta}` : `${porVencer.length} banners dejan de salir en la app en los próximos 3 días`}. Renueva la fecha o prepara el informe para el aliado.</div>` : ""}
+      <div class="bn-estados">${[["", "Todos", bs.length], ...Object.entries(EST_BN).map(([k, [, t]]) => [k, t, cuenta(k)])].map(([k, t, n]) => `<button class="bn-est ${S.bnEst === k ? "on" : ""}" data-be="${k}"><b>${n}</b>${t}</button>`).join("")}</div>
+      <div class="bn-barra"><div class="tabs chica">${Object.entries({ todos: "Todos", cliente: "App del cliente", tecnico: "App del profesional" }).map(([k, t]) => `<button class="${S.bnFiltro === k ? "on" : ""}" data-bf="${k}">${t}</button>`).join("")}</div>
         <span class="total" style="flex:1">Los cambios llegan a la app al guardar, sin publicar una app nueva. Con fechas «desde / hasta» se muestran solos en temporada.</span>
         ${edita ? `<button class="btn sec" data-bnu="aha">＋ Mensaje de AHA HOME</button><button class="btn pri" data-bnu="aliado">＋ Banner de aliado</button>` : ""}</div>
       ${grupo("aha", "Mensajes de AHA HOME", "Carrusel azul del inicio · admite arte de temporada a todo el banner")}
       ${grupo("aliado", "Aliados y promociones", "Tarjetas de colores con el logo del aliado")}`;
     main.querySelectorAll("[data-bf]").forEach((x) => (x.onclick = () => { S.bnFiltro = x.dataset.bf; pintar(true); }));
     main.querySelectorAll("[data-bnu]").forEach((x) => (x.onclick = () => fichaBanner(null, x.dataset.bnu)));
+    main.querySelectorAll("[data-be]").forEach((x) => (x.onclick = () => { S.bnEst = x.dataset.be; pintar(true); }));
+    main.querySelectorAll("[data-bst]").forEach((x) => (x.onclick = () => estadisticasBanner(Number(x.dataset.bst))));
     main.querySelectorAll("[data-bed]").forEach((x) => (x.onclick = () => fichaBanner(bs.find((b) => b.id === Number(x.dataset.bed)))));
     main.querySelectorAll("[data-bon]").forEach((x) => (x.onclick = async () => { const b = bs.find((y) => y.id === Number(x.dataset.bon));
       await api(`/admin/banners/${b.id}`, { method: "PUT", body: { ...b, activo: !b.activo } }); pintar(true); }));
@@ -1213,7 +1239,14 @@
   }
   function fichaBanner(b, tipo) {
     const B = b ? { ...b } : { tipo, para: "cliente", etiqueta: tipo === "aliado" ? "ALIADO" : "", titulo: "", texto: "", boton: tipo === "aliado" ? "VER OFERTA" : "", enlace: "",
-      imagen: "", fondo: "", color: "lima", activo: true, orden: 0, desde: "", hasta: "" };
+      imagen: "", fondo: "", color: "lima", activo: true, orden: 0, desde: "", hasta: "", borrador: true, zonas: [], tiendas: [], franquicias: [], clientes: "todos",
+      destino: "web", whatsapp: "", whatsapp_texto: "", pantalla: "", codigo: "", aliado_empresa: "", aliado_contacto: "", aliado_telefono: "", aliado_correo: "",
+      aliado_monto_centavos: 0, contrato_desde: "", contrato_hasta: "", ab: false, titulo_b: "", texto_b: "", boton_b: "" };
+    ["zonas", "tiendas", "franquicias"].forEach((k) => (B[k] = [...(B[k] || [])]));
+    const op = S.bnOp || { zonas: ["Oeste", "Central", "Este"], tiendas: [], franquicias: [], pantallas: [] };
+    let verB = false;
+    const marcas = (id, lista, sel) => `<div class="bn-marcas" id="${id}">${lista.map(([v, t]) => `<label class="fchk"><input type="checkbox" value="${v}" ${sel.map(String).includes(String(v)) ? "checked" : ""}> ${esc(t)}</label>`).join("")}</div>`;
+    const leer = (id, num) => [...document.querySelectorAll(`#${id} input:checked`)].map((x) => (num ? Number(x.value) : x.value));
     const c = cajonFin(b ? "Editar banner" : B.tipo === "aha" ? "Nuevo mensaje de AHA HOME" : "Nuevo banner de aliado", `
       <div class="bn-prev" id="bnp"></div><div class="total" style="text-align:center;margin:-2px 0 6px">Así se ve en la app</div>
       <label class="flab">¿Quién lo ve?</label><div class="fin-acc" id="bpa">${Object.entries(PARA_BN).map(([k, t]) => `<button class="btn ${B.para === k ? "pri" : "sec"}" data-p="${k}">${t}</button>`).join("")}</div>
@@ -1223,29 +1256,81 @@
       <div id="bsoloali2">${finCampo("bbo", "Texto del botón", B.boton, "text", 'maxlength="30" placeholder="VER OFERTA"')}
         <label class="flab">Color</label><div class="fin-acc" id="bco">${Object.keys(COLOR_BN).map((k) => `<button class="bn-col ${B.color === k ? "on" : ""}" data-c="${k}" title="${k}" style="background:${COLOR_BN[k][0]}"></button>`).join("")}</div>
         <label class="flab">Logo del aliado</label><div class="fin-acc"><label class="btn sec">${B.imagen ? "Cambiar logo" : "Subir logo"}<input type="file" accept="image/png,image/jpeg,image/webp" id="blogo" hidden></label>${B.imagen ? '<button class="btn sec" id="blq">Quitar logo</button>' : ""}</div></div>
-      ${finCampo("ben", "Enlace al tocarlo (opcional)", B.enlace, "url", 'maxlength="300" placeholder="https://"')}
+      <h3 class="bn-sec">Destino del botón</h3>
+      <div class="fin-acc" id="bdst">${Object.entries(DEST_BN).map(([k, t]) => `<button class="btn ${B.destino === k ? "pri" : "sec"}" data-d="${k}">${t}</button>`).join("")}</div>
+      <div data-dv="web">${finCampo("ben", "Página que abre (opcional)", B.enlace, "url", 'maxlength="300" placeholder="https://"')}</div>
+      <div data-dv="whatsapp"><div class="fila2"><div>${finCampo("bwa", "WhatsApp del aliado", B.whatsapp, "tel", 'maxlength="20" placeholder="0412-555-1234"')}</div><div>${finCampo("bwt", "Mensaje que se escribe solo", B.whatsapp_texto, "text", 'maxlength="200" placeholder="Hola, vengo de AHA HOME"')}</div></div></div>
+      <div data-dv="pantalla">${finSel("bpn", "Pantalla de la app que abre", [["", "Elige la pantalla"]].concat(op.pantallas.map((x) => [x.clave, x.nombre])), B.pantalla)}</div>
+      <div data-dv="codigo">${finCampo("bcd", "Código promocional", B.codigo, "text", 'maxlength="30" placeholder="AHA10" style="text-transform:uppercase"')}<div class="total">Al tocar el botón, la app muestra el código para copiarlo y usarlo en la tienda o con el aliado.</div></div>
+      <h3 class="bn-sec">Público</h3>
+      <label class="flab">Zonas (ninguna marcada = todas)</label>${marcas("bzo", op.zonas.map((z) => [z, z]), B.zonas)}
+      ${op.franquicias.length ? `<label class="flab">Franquicias (ninguna = todas)</label>${marcas("bfr", op.franquicias.map((f) => [f.id, f.nombre]), B.franquicias)}` : ""}
+      ${op.tiendas.length ? `<label class="flab">Tiendas (ninguna = todas)</label>${marcas("bts", op.tiendas.map((t) => [t.id, `${t.nombre} · ${t.zona}`]), B.tiendas)}` : ""}
+      <div id="bclis"><label class="flab">Clientes</label><div class="fin-acc" id="bcli">${Object.entries(CLI_BN).map(([k, t]) => `<button class="btn ${B.clientes === k ? "pri" : "sec"}" data-cl="${k}">${t}</button>`).join("")}</div>
+        <div class="total">Nuevo: todavía no tiene un servicio completado. La zona y la tienda del cliente salen de su último pedido; las del profesional, de su tienda.</div></div>
+      <div id="bsoloali3"><h3 class="bn-sec">Ficha del aliado</h3>
+        <div class="fila2"><div>${finCampo("bae", "Empresa", B.aliado_empresa, "text", 'maxlength="120"')}</div><div>${finCampo("bac2", "Persona de contacto", B.aliado_contacto, "text", 'maxlength="120"')}</div></div>
+        <div class="fila2"><div>${finCampo("bat", "Teléfono", B.aliado_telefono, "tel", 'maxlength="30"')}</div><div>${finCampo("bam", "Correo", B.aliado_correo, "email", 'maxlength="160"')}</div></div>
+        <div class="fila2"><div>${finCampo("bcde", "Contrato desde", B.contrato_desde, "date")}</div><div>${finCampo("bcha", "Contrato hasta", B.contrato_hasta, "date")}</div></div>
+        ${finCampo("bmo", "Monto que paga el aliado (USD)", B.aliado_monto_centavos ? (B.aliado_monto_centavos / 100).toFixed(2) : "", "number", 'step="0.01" min="0"')}</div>
+      <h3 class="bn-sec">Prueba A/B</h3>
+      <label class="fchk"><input type="checkbox" id="bab" ${B.ab ? "checked" : ""}> Probar dos versiones: la mitad de las personas ve la A y la otra mitad la B</label>
+      <div id="babx">${finCampo("btb", "Título de la versión B", B.titulo_b, "text", 'maxlength="80"')}${finCampo("bxb", "Texto de la versión B (opcional)", B.texto_b, "text", 'maxlength="160"')}
+        <div id="bsoloali4">${finCampo("bbb", "Botón de la versión B (opcional)", B.boton_b, "text", 'maxlength="30"')}</div>
+        <div class="fin-acc"><button class="btn sec" id="bverb">Ver la versión B</button></div>
+        <div class="total">Cada persona ve siempre la misma versión. En Estadísticas se comparan las dos y, con 30 vistas o más por versión, se indica la ganadora.</div></div>
+      <h3 class="bn-sec">Arte de temporada</h3>
       <label class="flab">Arte a todo el banner (temporadas, campañas)</label>
       <div class="fin-acc"><label class="btn sec">${B.fondo ? "Cambiar arte" : "Subir arte"}<input type="file" accept="image/png,image/jpeg,image/webp" id="bfon" hidden></label>${B.fondo ? '<button class="btn sec" id="bfq">Quitar arte</button>' : ""}</div>
       <div class="total">Imagen horizontal, unos 1200 × 450 px. Ocupa todo el banner. Con arte, el título es solo el nombre del banner; si escribes un texto, sale abajo sobre una franja con el título.</div>
+      <h3 class="bn-sec">Fechas y estado</h3>
       <div class="fila2"><div>${finCampo("bde", "Desde (opcional)", B.desde, "date")}</div><div>${finCampo("bha", "Hasta (opcional)", B.hasta, "date")}</div></div>
       <div class="total">Sin fechas se muestra siempre. Con fechas aparece y desaparece solo (por ejemplo, del 15 al 26 de diciembre).</div>
       ${finCampo("bor", "Orden (los menores van primero)", B.orden, "number", 'step="1"')}
-      <label class="fchk"><input type="checkbox" id="bac" ${B.activo ? "checked" : ""}> Activo</label>
+      <label class="flab">¿Cómo se guarda?</label><div class="fin-acc" id="bbr"><button class="btn ${B.borrador ? "pri" : "sec"}" data-br="1">Borrador (no sale en la app)</button><button class="btn ${B.borrador ? "sec" : "pri"}" data-br="0">Publicar</button></div>
+      <div class="total" id="bbrx"></div>
+      <label class="fchk"><input type="checkbox" id="bac" ${B.activo ? "checked" : ""}> Activo (desmárcalo para pausarlo sin borrarlo)</label>
       ${b ? `<div style="margin-top:14px"><button class="btn sec" id="bbo2" style="color:#E5484D">Eliminar este banner</button></div>` : ""}`,
       async () => {
         Object.assign(B, { etiqueta: $("#bet").value, titulo: $("#btt").value.trim(), texto: $("#btx").value, boton: $("#bbo").value, enlace: $("#ben").value.trim(),
-          desde: $("#bde").value, hasta: $("#bha").value, orden: Number($("#bor").value || 0), activo: $("#bac").checked });
+          desde: $("#bde").value, hasta: $("#bha").value, orden: Number($("#bor").value || 0), activo: $("#bac").checked,
+          whatsapp: $("#bwa").value.trim(), whatsapp_texto: $("#bwt").value, pantalla: $("#bpn").value, codigo: $("#bcd").value.trim().toUpperCase(),
+          zonas: leer("bzo"), franquicias: leer("bfr", true), tiendas: leer("bts", true),
+          aliado_empresa: $("#bae").value.trim(), aliado_contacto: $("#bac2").value.trim(), aliado_telefono: $("#bat").value.trim(), aliado_correo: $("#bam").value.trim(),
+          contrato_desde: $("#bcde").value, contrato_hasta: $("#bcha").value, aliado_monto_centavos: Math.round(Number($("#bmo").value || 0) * 100),
+          ab: $("#bab").checked, titulo_b: $("#btb").value.trim(), texto_b: $("#bxb").value, boton_b: $("#bbb").value });
+        if (B.destino === "whatsapp" && !B.whatsapp) throw new Error("Escribe el WhatsApp del aliado");
+        if (B.destino === "pantalla" && !B.pantalla) throw new Error("Elige la pantalla de la app que abre el botón");
+        if (B.destino === "codigo" && !B.codigo) throw new Error("Escribe el código promocional");
+        if (B.ab && B.titulo_b.length < 2 && !B.texto_b && !B.boton_b) throw new Error("Escribe qué cambia en la versión B (título, texto o botón)");
+        if (B.contrato_desde && B.contrato_hasta && B.contrato_hasta < B.contrato_desde) throw new Error("El contrato termina antes de empezar");
         if (B.titulo.length < 2 && !B.fondo) throw new Error("Escribe un título (o sube un arte)");
         if (B.titulo.length < 2) B.titulo = "Banner de temporada";
         if (B.desde && B.hasta && B.hasta < B.desde) throw new Error("La fecha «hasta» es anterior a «desde»");
         await api(b ? `/admin/banners/${b.id}` : "/admin/banners", { method: b ? "PUT" : "POST", body: { ...B, imagen: B.imagen || "", fondo: B.fondo || "" } });
       }, "Banners y aliados");
     const pinta = () => {
-      Object.assign(B, { etiqueta: $("#bet").value, titulo: $("#btt").value, texto: $("#btx").value, boton: $("#bbo").value });
-      $("#bnp").innerHTML = bannerHtml(B);
-      $("#bsoloali").hidden = $("#bsoloali2").hidden = B.tipo !== "aliado";
+      Object.assign(B, { etiqueta: $("#bet").value, titulo: $("#btt").value, texto: $("#btx").value, boton: $("#bbo").value,
+        titulo_b: $("#btb").value, texto_b: $("#bxb").value, boton_b: $("#bbb").value });
+      const ab = $("#bab").checked;
+      if (!ab) verB = false;
+      $("#bnp").innerHTML = bannerHtml(verB ? { ...B, titulo: B.titulo_b || B.titulo, texto: B.texto_b || B.texto, boton: B.boton_b || B.boton } : B);
+      $("#bnp").nextElementSibling.textContent = ab ? `Así se ve en la app · versión ${verB ? "B" : "A"}` : "Así se ve en la app";
+      $("#bverb").textContent = verB ? "Ver la versión A" : "Ver la versión B";
+      $("#bsoloali").hidden = $("#bsoloali2").hidden = $("#bsoloali3").hidden = $("#bsoloali4").hidden = B.tipo !== "aliado";
+      $("#babx").hidden = !ab;
+      $("#bclis").hidden = B.para === "tecnico";
+      c.querySelectorAll("[data-dv]").forEach((x) => (x.hidden = x.dataset.dv !== B.destino));
+      $("#bbrx").textContent = B.borrador ? "Queda guardado para seguir trabajándolo; nadie lo ve en la app hasta publicarlo."
+        : $("#bde").value && $("#bde").value > hoyLocal() ? `Queda programado: aparece solo el ${$("#bde").value}.` : "Sale en la app al guardar (dentro de sus fechas).";
     };
-    c.querySelectorAll("#bpa [data-p]").forEach((x) => (x.onclick = () => { B.para = x.dataset.p; c.querySelectorAll("#bpa [data-p]").forEach((y) => (y.className = "btn " + (y === x ? "pri" : "sec"))); }));
+    c.querySelectorAll("#bdst [data-d]").forEach((x) => (x.onclick = () => { B.destino = x.dataset.d; c.querySelectorAll("#bdst [data-d]").forEach((y) => (y.className = "btn " + (y === x ? "pri" : "sec"))); pinta(); }));
+    c.querySelectorAll("#bcli [data-cl]").forEach((x) => (x.onclick = () => { B.clientes = x.dataset.cl; c.querySelectorAll("#bcli [data-cl]").forEach((y) => (y.className = "btn " + (y === x ? "pri" : "sec"))); }));
+    c.querySelectorAll("#bbr [data-br]").forEach((x) => (x.onclick = () => { B.borrador = x.dataset.br === "1"; c.querySelectorAll("#bbr [data-br]").forEach((y) => (y.className = "btn " + (y === x ? "pri" : "sec"))); pinta(); }));
+    $("#bverb").onclick = () => { verB = !verB; pinta(); };
+    ["#btb", "#bxb", "#bbb", "#bde"].forEach((s) => ($(s).oninput = pinta));
+    $("#bab").onchange = pinta;
+    c.querySelectorAll("#bpa [data-p]").forEach((x) => (x.onclick = () => { B.para = x.dataset.p; c.querySelectorAll("#bpa [data-p]").forEach((y) => (y.className = "btn " + (y === x ? "pri" : "sec"))); pinta(); }));
     c.querySelectorAll("#bti [data-t]").forEach((x) => (x.onclick = () => { B.tipo = x.dataset.t; c.querySelectorAll("#bti [data-t]").forEach((y) => (y.className = "btn " + (y === x ? "pri" : "sec"))); pinta(); }));
     c.querySelectorAll("#bco [data-c]").forEach((x) => (x.onclick = () => { B.color = x.dataset.c; c.querySelectorAll("#bco [data-c]").forEach((y) => y.classList.toggle("on", y === x)); pinta(); }));
     ["#bet", "#btt", "#btx", "#bbo"].forEach((s) => ($(s).oninput = pinta));
@@ -1255,6 +1340,81 @@
     q("#blq", "imagen"); q("#bfq", "fondo");
     const del = $("#bbo2"); if (del) del.onclick = async () => { if (!confirm("¿Eliminar este banner? No se puede deshacer.")) return; await api(`/admin/banners/${b.id}`, { method: "DELETE" }); c.remove(); pintar(true); };
     pinta();
+  }
+
+  // ---------- Estadísticas de un banner: vistas, toques y CTR por día, prueba A/B e informe para el aliado ----------
+  const numBn = (n) => Number(n || 0).toLocaleString("es-VE");
+  const pctBn = (n) => String(Number(n || 0).toFixed(1)).replace(".", ",") + " %";
+  // barras por día (una sola serie por gráfico, sin doble eje): las vistas en un gráfico y los toques en otro
+  function barrasDia(dias, campo, color, alto = 110) {
+    const max = Math.max(1, ...dias.map((d) => d[campo]));
+    const n = dias.length, w = 100 / n;
+    return `<div class="bn-graf" style="height:${alto}px">${dias.map((d, i) => {
+      const h = d[campo] ? Math.max(3, (d[campo] / max) * (alto - 18)) : 0;
+      return `<div class="bn-bar" style="left:${i * w}%;width:${w}%" data-tip="${d.dia.slice(8)}/${d.dia.slice(5, 7)} · ${numBn(d.vistas)} vistas · ${numBn(d.clics)} toques · CTR ${pctBn(d.ctr)}"><i style="height:${h}px;background:${color}"></i></div>`;
+    }).join("")}<span class="bn-max">${numBn(max)}</span></div>
+      <div class="bn-eje"><span>${dias[0].dia.slice(8)}/${dias[0].dia.slice(5, 7)}</span><span>${dias[n - 1].dia.slice(8)}/${dias[n - 1].dia.slice(5, 7)}</span></div>`;
+  }
+  async function estadisticasBanner(id, dias = 30) {
+    const e = await api(`/admin/banners/${id}/estadisticas?dias=${dias}`);
+    const b = e.banner, [cl, tx] = estadoBanner(b);
+    const abHtml = e.ab ? `<h3 class="bn-sec">Prueba A/B</h3><table class="bn-tab"><thead><tr><th>Versión</th><th>Vistas</th><th>Toques</th><th>CTR</th><th></th></tr></thead><tbody>${["A", "B"].map((v) => {
+        const x = e.ab[v], maxc = Math.max(0.1, e.ab.A.ctr, e.ab.B.ctr);
+        return `<tr><td><b>${v}</b> <span class="total">${esc(v === "A" ? b.titulo : b.titulo_b || b.titulo)}</span>${e.ganador === v ? ' <span class="est ok">Ganadora</span>' : ""}</td><td>${numBn(x.vistas)}</td><td>${numBn(x.clics)}</td><td>${pctBn(x.ctr)}</td>
+          <td style="width:30%"><span class="bn-ctr"><i style="width:${(x.ctr / maxc) * 100}%;background:${v === "A" ? "var(--marino, #21244D)" : "#2A78D6"}"></i></span></td></tr>`; }).join("")}</tbody></table>
+        <div class="total">${e.ganador ? `La versión ${e.ganador} consigue más toques por cada vista. Puedes dejar solo esa: copia su texto a la A y quita la prueba.` : "Aún no hay ganadora: hacen falta al menos 30 vistas por versión."}</div>` : "";
+    const c = cajonFin(`Estadísticas · ${esc(b.titulo)}`, `
+      <div class="bn-chips" style="margin-bottom:10px"><span class="est ${cl}">${tx}</span><span class="est info">${PARA_BN[b.para] || "Clientes"}</span>${b.aliado_empresa ? `<span class="est info">${esc(b.aliado_empresa)}</span>` : ""}</div>
+      <div class="fin-acc" id="bsd">${[7, 30, 90].map((d) => `<button class="btn ${d === dias ? "pri" : "sec"}" data-sd="${d}">${d} días</button>`).join("")}</div>
+      <div class="bn-kpis"><div><span class="total">Vistas</span><b>${numBn(e.total.vistas)}</b></div><div><span class="total">Toques</span><b>${numBn(e.total.clics)}</b></div><div><span class="total">CTR</span><b>${pctBn(e.total.ctr)}</b></div></div>
+      <div class="total" style="margin:-4px 0 10px">CTR: de cada 100 veces que se vio, cuántas lo tocaron. Toques desde que existe: ${numBn(e.clics_historicos)}.</div>
+      <h3 class="bn-sec">Vistas por día</h3>${barrasDia(e.dias, "vistas", "#21244D")}
+      <h3 class="bn-sec">Toques por día</h3>${barrasDia(e.dias, "clics", "#2A78D6", 80)}
+      <details class="bn-det"><summary>Ver la tabla por día</summary><table class="bn-tab"><thead><tr><th>Día</th><th>Vistas</th><th>Toques</th><th>CTR</th></tr></thead>
+        <tbody>${e.dias.slice().reverse().map((d) => `<tr><td>${d.dia}</td><td>${numBn(d.vistas)}</td><td>${numBn(d.clics)}</td><td>${pctBn(d.ctr)}</td></tr>`).join("")}</tbody></table></details>
+      ${abHtml}
+      ${b.tipo === "aliado" ? `<h3 class="bn-sec">Informe para el aliado</h3><div class="total">Un informe con la ficha del aliado y los resultados del periodo, listo para guardar como PDF y enviarlo.</div>
+        <div class="fin-acc" style="margin-top:8px"><button class="btn pri" id="binf">Informe PDF</button></div>` : ""}
+      <div class="bn-tip" id="btip" hidden></div>`, async () => {}, "Banners y aliados");
+    $("#fg").hidden = true;
+    c.querySelectorAll("[data-sd]").forEach((x) => (x.onclick = () => estadisticasBanner(id, Number(x.dataset.sd))));
+    const tip = $("#btip");
+    c.querySelectorAll(".bn-bar").forEach((x) => {
+      x.onmouseenter = () => { tip.textContent = x.dataset.tip; tip.hidden = false; const r = x.getBoundingClientRect(), rc = c.getBoundingClientRect();
+        tip.style.left = Math.min(rc.width - 220, Math.max(8, r.left - rc.left - 90)) + "px"; tip.style.top = (r.top - rc.top + c.scrollTop - 34) + "px"; };
+      x.onmouseleave = () => (tip.hidden = true);
+    });
+    const inf = $("#binf"); if (inf) inf.onclick = () => informeBanner(e, dias);
+  }
+  // Informe del aliado: se arma en una ventana aparte y el navegador lo guarda como PDF (Imprimir → Guardar como PDF)
+  function informeBanner(e, dias) {
+    const b = e.banner, d0 = e.dias[0].dia, d1 = e.dias[e.dias.length - 1].dia;
+    const fila = (k, v) => (v ? `<tr><th>${k}</th><td>${esc(v)}</td></tr>` : "");
+    const max = Math.max(1, ...e.dias.map((d) => d.vistas));
+    const barras = e.dias.map((d, i) => { const h = (d.vistas / max) * 120, w = 640 / e.dias.length;
+      return `<rect x="${i * w + 1}" y="${130 - h}" width="${Math.max(1, w - 2)}" height="${h}" rx="2" fill="#21244D"><title>${d.dia}: ${d.vistas} vistas</title></rect>`; }).join("");
+    const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe ${esc(b.aliado_empresa || b.titulo)} ${d0} a ${d1}</title>
+      <style>body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#1d1f3a;margin:36px;font-size:13px}h1{font-size:22px;margin:0}h2{font-size:15px;margin:26px 0 8px;color:#21244D}
+      .cab{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #CFD72A;padding-bottom:12px}.marca{font-weight:900;font-size:18px;color:#21244D}.marca span{color:#8a8d00}
+      table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e3e4ee}th{color:#5b5e7a;font-weight:600;width:34%}
+      .kpi{display:flex;gap:12px}.kpi div{flex:1;border:1px solid #e3e4ee;border-radius:12px;padding:12px}.kpi b{display:block;font-size:24px;color:#21244D}.kpi span{color:#5b5e7a}
+      .pie{margin-top:30px;color:#8a8ca3;font-size:11px}.t td,.t th{width:auto;text-align:right}.t td:first-child,.t th:first-child{text-align:left}@media print{body{margin:18mm}button{display:none}}</style></head><body>
+      <div class="cab"><div><div class="marca">AHA <span>HOME</span></div><h1>Informe de resultados del banner</h1><div>${esc(b.aliado_empresa || b.titulo)} · del ${d0} al ${d1} (${dias} días)</div></div>
+        <button onclick="print()">Guardar como PDF</button></div>
+      <h2>Ficha del aliado</h2><table>${fila("Empresa", b.aliado_empresa)}${fila("Contacto", b.aliado_contacto)}${fila("Teléfono", b.aliado_telefono)}${fila("Correo", b.aliado_correo)}
+        ${fila("Contrato", b.contrato_desde || b.contrato_hasta ? `${b.contrato_desde || "—"} al ${b.contrato_hasta || "—"}` : "")}${b.aliado_monto_centavos ? fila("Monto de la campaña", usdBn(b.aliado_monto_centavos)) : ""}</table>
+      <h2>Campaña</h2><table>${fila("Banner", b.titulo)}${fila("Texto", b.texto)}${fila("En la app", `${b.desde || "sin fecha de inicio"} al ${b.hasta || "sin fecha de fin"}`)}
+        ${fila("Quién lo ve", [PARA_BN[b.para] || "Clientes", publicoBn(b)].filter(Boolean).join(" · "))}${fila("Botón", `${DEST_BN[b.destino] || "Página web"}${b.destino === "codigo" ? " · " + b.codigo : b.destino === "pantalla" ? "" : b.destino === "whatsapp" ? " · " + b.whatsapp : b.enlace ? " · " + b.enlace : ""}`)}</table>
+      <h2>Resultados</h2><div class="kpi"><div><span>Vistas</span><b>${numBn(e.total.vistas)}</b></div><div><span>Toques</span><b>${numBn(e.total.clics)}</b></div><div><span>CTR</span><b>${pctBn(e.total.ctr)}</b></div>
+        ${b.aliado_monto_centavos && e.total.clics ? `<div><span>Costo por toque</span><b>${usdBn(b.aliado_monto_centavos / e.total.clics)}</b></div>` : ""}</div>
+      <h2>Vistas por día</h2><svg viewBox="0 0 640 140" width="100%" role="img" aria-label="Vistas por día">${barras}<line x1="0" y1="130.5" x2="640" y2="130.5" stroke="#c9cbdb"/></svg>
+      ${e.ab ? `<h2>Prueba A/B</h2><table class="t"><tr><th>Versión</th><th>Vistas</th><th>Toques</th><th>CTR</th></tr>${["A", "B"].map((v) => `<tr><td>${v}${e.ganador === v ? " (ganadora)" : ""}</td><td>${numBn(e.ab[v].vistas)}</td><td>${numBn(e.ab[v].clics)}</td><td>${pctBn(e.ab[v].ctr)}</td></tr>`).join("")}</table>` : ""}
+      <h2>Detalle por día</h2><table class="t"><tr><th>Día</th><th>Vistas</th><th>Toques</th><th>CTR</th></tr>${e.dias.filter((d) => d.vistas || d.clics).map((d) => `<tr><td>${d.dia}</td><td>${numBn(d.vistas)}</td><td>${numBn(d.clics)}</td><td>${pctBn(d.ctr)}</td></tr>`).join("") || '<tr><td colspan="4">Sin vistas en el periodo.</td></tr>'}</table>
+      <div class="pie">Vistas: veces que el banner apareció en la pantalla de inicio de la app. Toques: veces que lo tocaron. CTR: toques por cada 100 vistas. Generado el ${new Date().toLocaleString("es-VE")} desde el panel de AHA HOME.</div>
+      <script>setTimeout(()=>print(),400)<\/script></body></html>`;
+    const w = window.open("", "_blank");
+    if (!w) return alert("El navegador bloqueó la ventana del informe. Permite las ventanas emergentes para este panel.");
+    w.document.write(html); w.document.close();
   }
 
   async function auditoria(main) {

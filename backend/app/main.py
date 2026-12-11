@@ -192,6 +192,9 @@ def _campanas_periodicas() -> None:
                 from .routers.interfaz import publicar_programados
                 if publicar_programados(db):
                     log.info("diseño de la app programado: publicado")
+                from .routers.banners import revisar_vencimientos
+                if revisar_vencimientos(db):
+                    log.info("avisos de banners por vencer enviados")
         except Exception:
             log.exception("falló el envío de notificaciones push programadas")
         time.sleep(30)

@@ -794,6 +794,42 @@ class Banner(Base):
     hasta: Mapped[str] = mapped_column(String(10), default="")
     clics: Mapped[int] = mapped_column(Integer, default=0)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    # --- 1.3.9: estado, público, destino del botón, ficha del aliado y prueba A/B ---
+    borrador: Mapped[bool] = mapped_column(Boolean, default=False)  # borrador: no sale en la app aunque tenga fechas
+    zonas: Mapped[list | None] = mapped_column(JSON)        # zonas de Caracas que lo ven (vacío = todas)
+    tiendas: Mapped[list | None] = mapped_column(JSON)      # ids de tiendas (vacío = todas)
+    franquicias: Mapped[list | None] = mapped_column(JSON)  # ids de franquicias (vacío = todas)
+    clientes: Mapped[str] = mapped_column(String(12), default="todos")  # todos | nuevos | recurrentes
+    destino: Mapped[str] = mapped_column(String(10), default="web")     # web | whatsapp | pantalla | codigo
+    whatsapp: Mapped[str] = mapped_column(String(20), default="")        # número del aliado (58412…)
+    whatsapp_texto: Mapped[str] = mapped_column(String(200), default="")  # mensaje que se escribe solo
+    pantalla: Mapped[str] = mapped_column(String(30), default="")        # pantalla de la app que abre
+    codigo: Mapped[str] = mapped_column(String(30), default="")          # código promocional que se muestra
+    aliado_empresa: Mapped[str] = mapped_column(String(120), default="")
+    aliado_contacto: Mapped[str] = mapped_column(String(120), default="")
+    aliado_telefono: Mapped[str] = mapped_column(String(30), default="")
+    aliado_correo: Mapped[str] = mapped_column(String(160), default="")
+    aliado_monto_centavos: Mapped[int] = mapped_column(Integer, default=0)  # lo que paga el aliado por la campaña (USD)
+    contrato_desde: Mapped[str] = mapped_column(String(10), default="")
+    contrato_hasta: Mapped[str] = mapped_column(String(10), default="")
+    ab: Mapped[bool] = mapped_column(Boolean, default=False)  # prueba A/B: la mitad de las personas ve la versión B
+    titulo_b: Mapped[str] = mapped_column(String(80), default="")
+    texto_b: Mapped[str] = mapped_column(String(160), default="")
+    boton_b: Mapped[str] = mapped_column(String(30), default="")
+    fondo_b: Mapped[str] = mapped_column(String(200), default="")
+    aviso_vence: Mapped[str] = mapped_column(String(10), default="")  # fecha «hasta» de la que ya se avisó que vence
+
+
+class BannerDia(Base):
+    """Estadísticas de cada banner por día y versión (A/B): cuántas veces se vio y cuántas se tocó."""
+    __tablename__ = "banner_dias"
+    __table_args__ = (Index("ix_banner_dia", "banner_id", "dia", "variante", unique=True),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    banner_id: Mapped[int] = mapped_column(ForeignKey("banners.id", ondelete="CASCADE"), index=True)
+    dia: Mapped[str] = mapped_column(String(10))  # AAAA-MM-DD (hora de Caracas)
+    variante: Mapped[str] = mapped_column(String(1), default="A")
+    vistas: Mapped[int] = mapped_column(Integer, default=0)
+    clics: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class CampanaPush(Base):
